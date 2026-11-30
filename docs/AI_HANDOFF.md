@@ -4,8 +4,8 @@ Son yeniləmə: 2026-12-01. Dəyişməyən qaydalar `CLAUDE.md`-dədir; burada y
 
 ## Budaqlar
 
-- `main`: buraxılış budağı (`3e11346`, 2026-11-20). `karyeram/foundation`: əvvəlki iş budağı (çökmə düzəlişi; bu budağa birləşdirilib). `claude/optimistic-keller-f0ke0o`: V1 işləri (dörd tab, yeni server marşrutları), `main`-dən irəlidə, `main`-ə birləşdirilməyib.
-- `claude/blissful-goldberg-116p9n`: 2.5D səhnə təklifi. ADR 0009 ilə əvəz olunub; ondan yalnız pulsuz mərhələ migrasiyası (`6d005f8`) götürülüb. Silinməsi sahibin qərarını gözləyir.
+- `main`: buraxılış budağı (`3e11346`, 2026-11-20). `karyeram/foundation`: əvvəlki iş budağı (çökmə düzəlişi; bu budağa birləşdirilib). `claude/optimistic-keller-f0ke0o`: V1 işləri (dörd tab, yeni server marşrutları), `main`-dən irəlidə. Sahib `main`-ə birləşdirməyə icazə verib, amma bulud sessiyası `main`-ə birbaşa push edə bilmir: birləşdirmə pull request ilə gedir, onu sahib təsdiqləyir. Deploy axınları (`deploy-backend`, `deploy-web`, `android-apk`) birləşdirmədən sonra, bu sıra ilə işə salınmalıdır: köhnə veb və köhnə APK yeni serverlə işləmir (`test_sessions.question_ids` sütunu klientə bağlanır).
+- `claude/blissful-goldberg-116p9n`: 2.5D səhnə təklifi. ADR 0009 ilə əvəz olunub; ondan yalnız pulsuz mərhələ migrasiyası (`6d005f8`) götürülüb. Sahib silinməsinə icazə verib (2026-12-01), amma bulud sessiyası budaq silə bilmir (git və API 403 qaytarır): sahib GitHub-da özü silməlidir. Son commit: `39c0c656a32625c1921c120020c19fbea0c83ec3` (lazım olsa bu nömrədən bərpa olunur).
 - "Pillə" adlı budaq GitHub-da yoxdur (köhnə tətbiq yalnız git tarixçəsindədir). `main`-ə push üçün sahibdən icazə al.
 
 ## Hazır olanlar (testlə təsdiqlənib)
