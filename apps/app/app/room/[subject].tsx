@@ -53,7 +53,7 @@ export default function Room() {
   }
 
   if (view3d && view3dSupported) {
-    const toSimple = () => { setView3d(false); router.replace({ pathname: '/room/[subject]', params: { subject } }) }
+    const toSimple = () => setView3d(false)
     return (
       <>
         {/* Qapıdan keçid səhnənin öz animasiyasıdır: ekranın sürüşməsi onu pozmasın. */}

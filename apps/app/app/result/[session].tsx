@@ -28,12 +28,12 @@ function ResultInner() {
   const r = res.data
   const tone = r.percent >= 80 ? colors.ok : r.percent >= 50 ? colors.warn : colors.bad
 
-  // Test otaqdan başladılıbsa otaq hələ açıqdır: geri qayıdırıq ki, tələbə oturduğu partada qalsın.
   const toRoom = () => {
-    if (from === 'room' && router.canGoBack()) router.back()
-    else if (from === 'home') router.replace('/')
+    // Test hansı ekrandan başlanıbsa o ekran hələ altdadır: geri qayıdırıq ki, tab ikinci dəfə açılmasın.
+    if ((from === 'room' || from === 'home' || from === 'review') && router.canGoBack()) router.back()
     else if (from === 'review') router.replace('/review')
-    else router.replace(subject ? { pathname: '/room/[subject]', params: { subject } } : '/')
+    else if (from === 'home' || !subject) router.replace('/')
+    else router.replace({ pathname: '/room/[subject]', params: { subject } })
   }
 
   const retryMistakes = async () => {

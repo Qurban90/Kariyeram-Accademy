@@ -28,7 +28,7 @@ export default function School() {
   if (!view3dSupported) return <Redirect href="/" />
   if (subjects.isLoading) return <Screen><Loading /></Screen>
 
-  const leave = () => { setView3d(false); router.replace('/') }
+  const leave = () => { setView3d(false); if (router.canGoBack()) router.back(); else router.replace('/') }
   const liveNow = (live.data ?? []).filter((s) => s.state === 'live').length
   const first = profile?.display_name?.split(' ')[0] || ''
   const resume = active.data
