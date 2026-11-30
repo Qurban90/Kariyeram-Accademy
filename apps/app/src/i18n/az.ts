@@ -120,9 +120,6 @@ export const t = {
     minorNote: '18 yaşdan kiçiklər üçün valideyn rejimi sonrakı mərhələdədir.',
   },
   safe: {
-    note: 'Sadələşdirilmiş rejim: əsas ekran bu telefonda iki dəfə açılmadı, ona görə ən sadə görünüş göstərilir. Bütün otaqlar işləyir.',
-    retryFull: 'Tam görünüşü yenidən sına',
-    staged: (n: number, of: number) => `Yoxlama rejimi: ekran hissə-hissə açılır (${n}/${of})`,
     crashTitle: 'Tətbiqdə xəta baş verdi', crashSub: 'Tətbiq bağlanmadı. Bu ekranın şəklini çəkib göndərin, sonra yenidən cəhd edin.',
   },
   hall: {

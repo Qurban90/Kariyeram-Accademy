@@ -6,7 +6,7 @@ import { Text } from '../src/components/Text'
 import * as DocumentPicker from 'expo-document-picker'
 import { Button, Card, Check, Chip, ErrorBox, Field, H, Icon, Loading, P, Screen } from '../src/components/ui'
 import { t } from '../src/i18n/az'
-import { api, ApiFailure } from '../src/lib/api'
+import { api, ApiFailure, type QuestionReportRow } from '../src/lib/api'
 import { useLibrary, useSubjects } from '../src/lib/queries'
 import { supabase } from '../src/lib/supabase'
 import { colors, font, space } from '../src/theme'
@@ -20,7 +20,7 @@ interface StaffQuestion {
 const msg = (e: unknown) => (e instanceof ApiFailure ? e.message : e instanceof Error ? e.message : String(e))
 
 export default function Teacher() {
-  const [tab, setTab] = useState<'questions' | 'codes' | 'analysis' | 'diary' | 'library'>('questions')
+  const [tab, setTab] = useState<'questions' | 'codes' | 'analysis' | 'diary' | 'library' | 'reports'>('questions')
   return (
     <Screen back title={t.teacher.title}>
       <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
@@ -29,9 +29,41 @@ export default function Teacher() {
         <Chip testID="tab-analysis" label={t.teacher.analysis} selected={tab === 'analysis'} onPress={() => setTab('analysis')} />
         <Chip testID="tab-diary" label={t.teacher.diary} selected={tab === 'diary'} onPress={() => setTab('diary')} />
         <Chip testID="tab-library" label={t.library.shelf} selected={tab === 'library'} onPress={() => setTab('library')} />
+        <Chip testID="tab-reports" label={t.report.staffTitle} selected={tab === 'reports'} onPress={() => setTab('reports')} />
       </View>
-      {tab === 'questions' ? <ReviewQueue /> : tab === 'codes' ? <><CodeMaker /><CodeList /></> : tab === 'analysis' ? <Analysis /> : tab === 'diary' ? <DiaryWriter /> : <ShelfManager />}
+      {tab === 'questions' ? <ReviewQueue /> : tab === 'codes' ? <><CodeMaker /><CodeList /></> : tab === 'analysis' ? <Analysis /> : tab === 'diary' ? <DiaryWriter /> : tab === 'reports' ? <Reports /> : <ShelfManager />}
     </Screen>
+  )
+}
+
+/** Tələbələrin bildirdiyi sual xətaları (FR-059): ən çox bildirilən sual öndədir. Müəllim sualı düzəldib bildirişi bağlayır. */
+function Reports() {
+  const qc = useQueryClient()
+  const [err, setErr] = useState<string | null>(null)
+  const [busy, setBusy] = useState<string | null>(null)
+  const q = useQuery({ queryKey: ['staff-reports'], queryFn: async () => (await api.staffReports()).reports })
+  const resolve = async (r: QuestionReportRow, status: 'fixed' | 'rejected') => {
+    setBusy(r.question_id); setErr(null)
+    try { await api.resolveReports(r.question_id, status); await qc.invalidateQueries({ queryKey: ['staff-reports'] }) } catch (e) { setErr(msg(e)) } finally { setBusy(null) }
+  }
+  if (q.isLoading) return <Loading />
+  return (
+    <View style={{ gap: space.md }}>
+      <ErrorBox message={err ?? (q.error ? msg(q.error) : null)} onRetry={q.error ? () => q.refetch() : undefined} />
+      {(q.data ?? []).length === 0 && !q.error ? <P dim>{t.report.staffNone}</P> : null}
+      {(q.data ?? []).map((r, n) => (
+        <Card key={r.question_id} testID={`report-row-${n}`}>
+          <P dim small>{r.topic} · {t.report.staffCount(r.count)}</P>
+          <P>{r.stem}</P>
+          <P small>{r.reasons.map((x) => t.report.reasons[x] ?? x).join(', ')}</P>
+          {r.notes.map((note, i) => <P key={i} dim small>«{note}»</P>)}
+          <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
+            <Button small testID={`report-fixed-${n}`} label={t.report.fixed} loading={busy === r.question_id} onPress={() => resolve(r, 'fixed')} />
+            <Button small variant="ghost" testID={`report-rejected-${n}`} label={t.report.rejected} disabled={busy === r.question_id} onPress={() => resolve(r, 'rejected')} />
+          </View>
+        </Card>
+      ))}
+    </View>
   )
 }
 

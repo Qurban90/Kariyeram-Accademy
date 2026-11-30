@@ -1,18 +1,22 @@
 # AI təhvil sənədi
 
-Son yeniləmə: 2026-11-15. Dəyişməyən qaydalar `CLAUDE.md`-dədir; burada yalnız vəziyyət, qərarlar və növbəti işlər var. İşi bitirəndə bu faylı yenilə, köhnəlmiş sətirləri sil.
+Son yeniləmə: 2026-12-01. Dəyişməyən qaydalar `CLAUDE.md`-dədir; burada yalnız vəziyyət, qərarlar və növbəti işlər var. İşi bitirəndə bu faylı yenilə, köhnəlmiş sətirləri sil.
 
 ## Budaqlar
 
-- `main`: buraxılış budağı. `karyeram/foundation`: iş budağı. Köhnə "Pillə" tətbiqi silinib (yalnız git tarixçəsindədir).
-- 2026-11-16-da `main` = `7d0351e` (APK bu commit-dən, veb `ce091f1`-dən yığılıb; fərq native davranış və diaqnostikadır). Ondan sonrakı commit-lər yalnız `foundation`-dadır. `main`-ə push üçün sahibdən icazə al.
+- `main`: buraxılış budağı (`3e11346`, 2026-11-20). `karyeram/foundation`: əvvəlki iş budağı (çökmə düzəlişi; bu budağa birləşdirilib). `claude/optimistic-keller-f0ke0o`: V1 işləri (dörd tab, yeni server marşrutları), `main`-dən irəlidə, `main`-ə birləşdirilməyib.
+- `claude/blissful-goldberg-116p9n`: 2.5D səhnə təklifi. ADR 0009 ilə əvəz olunub; ondan yalnız pulsuz mərhələ migrasiyası (`6d005f8`) götürülüb. Silinməsi sahibin qərarını gözləyir.
+- "Pillə" adlı budaq GitHub-da yoxdur (köhnə tətbiq yalnız git tarixçəsindədir). `main`-ə push üçün sahibdən icazə al.
 
 ## Hazır olanlar (testlə təsdiqlənib)
 
-Son yoxlama 2026-11-16 (telefonda 3D söndürüldükdən sonra), lokal mühit: tip yoxlaması xətasız, vahid 120/120, veb E2E 33/33 addım (veb kodu dəyişməyib: 3D vebdə qalır). DB 277 yoxlama və inteqrasiya 11/11 sonuncu dəfə 2026-11-15-də keçib (server kodu o vaxtdan dəyişməyib). E2E brauzerin proqram renderi ilədir, real telefon deyil; native kod yolu (3D-siz görünüş) yalnız cihaz izləri ilə təsdiqlənib, avtomatik testlə yox.
+Son yoxlama 2026-12-01, lokal mühit: tip yoxlaması xətasız; vahid testlər 150/150 (23 fayl); DB testləri 15 fayl, 359 yoxlama, hamısı keçdi (yeni: `15_learning_loop`, 25 yoxlama). Veb yığımı (`expo export`) alınır; yeni ekranlar saxta serverlə brauzerdə (390×844, telefon rejimi) açılıb, brauzer xətası yoxdur. **İşə salınmayıb:** inteqrasiya testləri və veb E2E (bu sessiyada Docker yox idi); E2E ssenarisi yeni axına görə yenidən yazılıb, amma bir dəfə də qaçırılmayıb. Native kod yolu heç bir testlə yoxlanmır.
 
+- Dörd tab (ADR 0009): Əsas (hazırlıq, seriya, fənlər, altda tək "növbəti addım"), Fənlər, Təkrar (FSRS növbəsi, səhvlərim, zəif mövzular, gündəlik, şərəf lövhəsi), Paket (kodla aktivləşdirmə, hesab, vebdə 3D tur).
+- Test ekranı: nəticə işarə və yazı ilə ("Düzgün cavab", "Sənin cavabın"), 56 px variantlar, toxunuş titrəməsi (yalnız telefonda), altda sabit düymələr, "Xəta bildir" pəncərəsi. Müəllim otağında "Sual bildirişləri" tabı.
+- Fənn otağı: "Öyrən" (konspekt şkafı geri qayıtdı, boşdursa testə yönləndirir) və "Özünü yoxla"; "Başla" düyməsi altda sabitdir; mövzu sətrində "N sualdan M-i düz".
 - Giriş: telefon və e-poçt OTP (parolsuz), razılıqlar, hesab silmə və ixrac, ikinci giriş üsulu bağlama.
-- 3D məktəb (defolt görünüş, ADR 0008): tam ekran dəhlizdə joystiklə gəzinti, qapının yanında "Daxil ol", fənn sinfində 12 partadan istədiyinə oturma (yaxınlaşıb və ya üstünə toxunub), partada açılan pəncərə (mövzular, test, konspekt), ayağa qalxma, dəhlizə çıxış; testdən sonra tələbə oturduğu partaya qayıdır. Menyuda sadə (2D) görünüş və yüngül rejim.
+- 3D məktəb turu (yalnız veb, Paket tabından; defolt deyil: ADR 0009): tam ekran dəhlizdə joystiklə gəzinti, qapının yanında "Daxil ol", fənn sinfində 12 partadan istədiyinə oturma (yaxınlaşıb və ya üstünə toxunub), partada açılan pəncərə (mövzular, test, konspekt), ayağa qalxma, dəhlizə çıxış; testdən sonra tələbə oturduğu partaya qayıdır. Menyuda sadə (2D) görünüş və yüngül rejim.
 - Qapıdan keçid (2026-11-16, sahibin rəyi ilə): qapı açılanda arxasında sinfin/zalın özü görünür, tələbə qapıdan yeriyib keçir, çıxanda dəhliz görünür və dəhlizdə həmin qapıdan çıxır.
 - Oxu zalı pilləli auditoriyadır (126 yer): yuxarıdan giriş, keçidlə eniş, istədiyin yerə oturma, pəncərədə dərslərin siyahısı. Zaldakı canlı dərsin 3D görünüşü də bu auditoriyadır.
 - Özünü öyrənmə: fənn otaqları, mövzu / qarışıq / səhvlər / sınaq imtahanı, izahlar, FSRS təkrar, gündəlik, seriya və medallar, şərəf lövhəsi, konspekt şkafı (mətn və serverdə möhürlənən PDF).
@@ -32,7 +36,7 @@ Mağazasız sınaq, 10-a yaxın tələbə. Giriş yalnız e-poçtla. Addımlar v
 
 | Hissə | Vəziyyət |
 | --- | --- |
-| Server (Supabase, pulsuz plan, Frankfurt) | `deploy-backend.yml` uğurlu. Management API ilə yoxlanıb: 16 migrasiya, 5 fənn, 6 məkan, cron işi, storage bucket, Auth-da SMTP və OTP şablonları, TOTP aktiv, iki funksiya ACTIVE |
+| Server (Supabase, pulsuz plan, Frankfurt) | **Köhnədir (2026-12-01-də yoxlanıb): bazada 16 migrasiya var, repoda 19.** `20261120000001_security_hardening`, `20261121000001_free_access`, `20261201000001_learning_loop` və yeni funksiya kodu tətbiq olunmayıb; `test_sessions.total` sütunu və `progress` marşrutu yoxdur, yəni yeni tətbiq bu serverlə işləməz. `deploy-backend.yml` işə salınmalıdır. Əvvəlki vəziyyət: `deploy-backend.yml` uğurlu. Management API ilə yoxlanıb: 16 migrasiya, 5 fənn, 6 məkan, cron işi, storage bucket, Auth-da SMTP və OTP şablonları, TOTP aktiv, iki funksiya ACTIVE |
 | Veb | `deploy-web.yml` uğurlu: https://qurban90.github.io/Kariyeram-Accademy/ . Sahib 2026-11-15-də real e-poçt kodu ilə qeydiyyatdan keçdi və razılıqları verdi (bazada təsdiqlənib). AI səhifəni özü aça bilmir (şəbəkə məhdudiyyəti), ona görə görünüş yalnız sahibin sözü ilə təsdiqlənir |
 | E-poçt kodu | SMTP (Gmail) işləyir: sahibin qeydiyyatı real kodla keçdi |
 | Android APK | Yığım işləyir (R8 kiçiltməsi söndürülüb: 2-ci cəhd R8 addımında dayanmışdı, dəqiq xəta oxunmayıb). "pilot" buraxılışındakı fayl 2026-11-16 13:46 UTC yığımıdır (`7d0351e`). **Bu fayl 3D düyməsinə basılanda çökür** (aşağıda "Android-də 3D çökür"); 3D-nin telefonda söndürülməsi iş budağındadır, `main`-ə hələ çıxmayıb və yeni APK yığılmayıb. 3D-yə basmadan istifadə edəndə giriş, zal, otaqlar cihaz izlərinə görə açılır, amma fənn otağı, test və nəticə ekranlarının telefonda açıldığı hələ izlə təsdiqlənməyib |
@@ -43,6 +47,8 @@ Mağazasız sınaq, 10-a yaxın tələbə. Giriş yalnız e-poçtla. Addımlar v
 İlk deployda çıxan və düzəldilən xətalar: `adaptive-icon.png` yox idi; Supabase tokeninin formatı (`sbp_` ilə başlamalıdır); Supabase CLI 3-də `db push` üçün `--remote` lazımdır.
 
 ## Məzmun (repoya yazılmır)
+
+Sahibin ayrıca saytı (Cloudflare, `karyeram-ders.karyeram.workers.dev`): Qanunvericilik üzrə 20 mövzu, 2 186 izahlı sual və 14 interaktiv səsli dərs. Sayt şəxsi kodla açılır (`/api/enter`), düzgün cavablar yalnız mövzu bitəndə gəlir və dərslər öz ikili formatındadır (`lesson.bin`), ona görə məlumat saytdan birbaşa köçürülə bilmir. Mənbə fayllar sahibin kompüterindədir (`Karyeram_Sayt/public/_q`): bulud sessiyası o qovluğa çata bilmədi. Sahib faylları verəndə suallar `scripts/import-questions-api.mts` ilə yüklənir; səsli dərslərin sxemi fayllara baxandan sonra qərarlaşdırılır. 2026-12-01-də bazada: Qanunvericilik 2 mövzu, 208 sual; İnformatika 1 mövzu, 39 sual; qalan fənlər boşdur; konspekt şkafı boşdur.
 
 Mənbə sahibin Google Drive qovluğudur (fənlər üzrə alt qovluqlar). 2026-11-15-də baxılıb:
 
@@ -60,20 +66,26 @@ Mənbə sahibin Google Drive qovluğudur (fənlər üzrə alt qovluqlar). 2026-1
 - Sahibin istəmədən əlavə olunmuş funksiyalar (admin otağı, TOTP, PDF möhürü, şərəf lövhəsi, medallar, FSRS) qalır.
 - Giriş: həm telefon, həm e-poçt; pilotda yalnız e-poçt (`EXPO_PUBLIC_AUTH_METHODS=email`).
 - Dizayn: sadə görünüşdə dəhliz gecə, otağın içi işıqlı sinif. Canlı dərs ekranı tünd qalır.
-- 3D gəzinti vebdə defoltdur (2026-11-15, ADR 0008); native-də donma düzələnə qədər defolt sadə görünüşdür (2026-11-16). Səbəb: sahibin prototipi (claude.ai artefaktı "Karyeram Academy") və müdirin tələbi: tələbə özü gəzsin, istədiyi otağa girsin, istədiyi partaya otursun, pəncərə açılsın. Prototipdən götürülən məntiq: sol joystik / sağ baxış, toxunuşla əşya seçimi, özü yeriyən keçidlər, oturanda məhdud baxış, yüngül rejim, WebGL-siz ehtiyat. Prototipdən fərq: bir ümumi sinif yox, hər fənnin öz sinfi; suallar yalnız serverdən gəlir.
+- V1 planı (2026-12-01, sahibin "publish master plan" sənədi): niş dövlət qulluğu və magistratura özünü öyrənmə; dörd tab defoltdur, 3D tur yalnız vebdə ayrıca qalır (ADR 0009). Tətbiqdə qiymət və satış keçidi yoxdur, giriş kodla açılır (plandakı A seçimi; sahib yekun təsdiq verməyib). Giriş e-poçt OTP ilədir, SMS sonraya qalır (sahib yekun təsdiq verməyib).
+- Əvvəlki qərar (ADR 0008, 2026-11-15): 3D gəzinti vebdə defolt idi; native-də donma düzələnə qədər defolt sadə görünüş idi (2026-11-16). Səbəb: sahibin prototipi (claude.ai artefaktı "Karyeram Academy") və müdirin tələbi: tələbə özü gəzsin, istədiyi otağa girsin, istədiyi partaya otursun, pəncərə açılsın. Prototipdən götürülən məntiq: sol joystik / sağ baxış, toxunuşla əşya seçimi, özü yeriyən keçidlər, oturanda məhdud baxış, yüngül rejim, WebGL-siz ehtiyat. Prototipdən fərq: bir ümumi sinif yox, hər fənnin öz sinfi; suallar yalnız serverdən gəlir.
 - Mağazalara çıxış 2027 yanvara planlaşdırılır; Apple Developer və Google Play ödənişləri ondan əvvəl.
 
 ## Bilinən problemlər və borclar
 
-- **Android-də 3D çökür (səbəb sübutlarla tapıldı, düzəliş yazılıb, telefonda yoxlanmayıb).** Cihaz izləri (server jurnalı, yığım `7d0351e`, iki ayrı işə salma: 2026-11-16 14:26 və 15:00 UTC): giriş, profil, cihaz qeydi, sadə zal ekranı normal açılır və 5 saniyə sabit qalır (`hall_stable`); sonra sahib "3D gəzinti (sınaq)" düyməsinə basır və dərhal `js_fatal: undefined is not a function` gəlir (stek: `loadModuleImplementation` içində, `index.android.bundle:1:445706`), yəni **3D modulu yüklənəndə** (`@react-three/fiber` native girişi, `expo-gl`, `three` və ya onların asılılıqlarından biri) xəta atılır. Bu, ilk APK-dakı çökməni də izah edir: o yığımda native-də 3D defolt idi, girişdən sonra zal ekranı 3D yükləməyə çalışırdı. İlk dəfə bu mövzuda yazdığım "3D-siz yığım da çökdü" nəticəsi əsassız idi: 08:48 UTC-dəki server jurnalı köhnə (`ce091f1`) APK-dan ola bilərdi: yeni APK-nın nə vaxt endirildiyi bilinmirdi (buraxılışın yükləmə sayğacı 08:41-də 0, 08:57-də 1 idi). Düzəliş: telefonda 3D tamam söndürülüb (`view3dSupported` in `src/lib/view3d.ts`; zalda, otaqda, oxu zalında və canlı dərsdə 3D düyməsi native-də göstərilmir, modul heç vaxt yüklənmir). Vebdə 3D dəyişməyib. **Native 3D-ni geri qaytarmaq üçün:** əvvəl xətanın dəqiq yerini tap (`expo export --platform android --no-bytecode` ilə düz JS paketi yığıb `@react-three/fiber/native` və `expo-gl` giriş kodunu, ya da cihazdan `adb logcat`; RN 0.88 + expo-gl 58 + r3f 9.8.2 uyğunluğunu yoxla), development build-də sına, sonra `view3dSupported`-i dəyiş. Telefonda 3D-ni görmək istəyən brauzerdən veb linki aça bilər (bu da real telefonda yoxlanmayıb).
-- **Diaqnostika (müvəqqəti, `src/lib/diag.ts`).** Native tətbiq hər mərhələdə iz buraxır: `app_config`-ə `message=eq.diag|<yığım>|<işə salma>|<sıra>|<mərhələ>|<təfərrüat>` süzgəcli oxuma sorğusu; iz Supabase giriş jurnalında qalır (şəxsi məlumat, kod, token yoxdur). Oxumaq: Management API `GET /v1/projects/{ref}/analytics/endpoints/logs?sql=select timestamp, event_message from logs where event_message like '%diag%' ...` (köhnə `logs.all` silinib; cədvəlin adı `logs`-dur). Tutulmayan JS xətası tətbiqi bağlamır: xəta ekranı göstərilir və `js_fatal` izi gedir. Zal ekranı sabit vəziyyətə (5 san) çatmadan tətbiq bağlansa növbəti açılışda ekran hissə-hissə açılır (`stage_next_N` izləri: son iz çökən hissəni göstərir), ikinci uğursuzluqdan sonra ən sadə ekran (`SafeHall`) göstərilir. Səbəb tapılıb düzəldiləndən sonra mərhələli açılış silinə bilər; iz və xəta ekranı qalmalıdır.
+- **Android-də 3D çökür (səbəb sübutlarla tapılıb, düzəliş telefonda yoxlanmayıb).** Cihaz izləri (yığım `7d0351e`, 2026-11-16): sadə ekran normal açılır və sabit qalır; 3D düyməsinə basılanda `js_fatal: undefined is not a function` (stek `loadModuleImplementation` içində), yəni 3D modulu (`@react-three/fiber` native girişi, `expo-gl`, `three` və ya asılılıqları) yüklənəndə xəta atılır. Düzəliş: telefonda 3D söndürülüb (`view3dSupported`), 3D kodu ekranlara yalnız tənbəl yüklənir. 2026-12-01-də əlavə tapıldı: `main`-dəki (`3e11346`) otaq ekranı `Cinema` → `Exterior3D` vasitəsilə `three`-ni statik yükləyirdi; o commit-dən yığılan APK açılışda çökə bilərdi. İndi `Cinema` tənbəl yüklənir. **Native 3D-ni geri qaytarmaq üçün:** xətanın dəqiq yerini tap (`expo export --platform android --no-bytecode` ilə düz JS paketi, ya da cihazdan `adb logcat`; RN 0.88 + expo-gl 58 + r3f 9.8.2 uyğunluğu), development build-də sına, sonra `view3dSupported`-i dəyiş.
+- **Diaqnostika (`src/lib/diag.ts`).** Native tətbiq mərhələ izi buraxır: `app_config`-ə `message=eq.diag|<yığım>|<işə salma>|<sıra>|<mərhələ>|<təfərrüat>` süzgəcli oxuma sorğusu; iz Supabase giriş jurnalında qalır (şəxsi məlumat, kod, token yoxdur). Oxumaq: `CLAUDE.md`-dəki əmr. Tutulmayan JS xətası tətbiqi bağlamır: xəta ekranı göstərilir və `js_fatal` izi gedir. Mərhələli açılış və ən sadə ekran (`SafeHall`) 2026-12-01-də silinib.
+- **Yeni native kitabxana: `expo-haptics`.** Çağırış anında və qorunaraq yüklənir (`src/lib/haptics.ts`); telefonda yoxlanmayıb.
+- **Səsli dərs yoxdur.** Sxem (`library_items.kind = 'audio'`), imzalı ünvan və pleyer yazılmayıb: mənbə fayllar görülmədən quruluş uydurulmadı.
+- **Veb E2E işə salınmayıb** (yuxarıda). Docker olan mühitdə ilk iş onu qaçırmaqdır.
+- **Su nişanı qatı** əvvəl telefon brauzerində səhifəni üfüqi sürüşdürürdü və modal pəncərələr ekrandan kənara düşürdü; qat indi kəsilir (`Watermark.tsx`).
 
 - 3D-də prototipdəki bəzi əşyalar yoxdur: fəxri məzunlar, müsahibə otağı (105), sinifdə digər tələbələrin avatarları. Qapı lövhəciyində yalnız nömrə var (3D şrifti yalnız rəqəm çəkir); fənnin adı "Daxil ol" düyməsində yazılır.
 - Canlı dərsdə yeri server verir; tələbə orada yeri özü seçmir (zalın girişində isə sərbəst oturur). Canlı dərs ekranı defolt 2D-dir, 3D düymə ilə açılır.
 - Auditoriyanın yan divarları sadədir (pəncərə, panel yoxdur); zalda digər tələbələrin fiqurları yalnız canlı dərsdə görünür.
 
 - Loqo: tətbiqdəki nişan (`Brand.tsx`) və ikonlar loqonun əl ilə çəkilmiş vektor surətidir. Rəsmi fayl (SVG və ya şəffaf PNG) gələndə əvəz olunmalıdır.
-- Hüquqi mətnlər yazılmayıb, amma razılıq toplanır (R-02, kritik). Pilotdan əvvəl ən azı qaralama lazımdır.
+- Hüquqi mətnlər yazılmayıb, amma razılıq toplanır (R-02, kritik). Mağazalar işlək məxfilik siyasəti ünvanı olmadan tətbiqi qəbul etmir.
+- Buraxılış təqvimi: yeni fərdi Google Play hesabında istehsala çıxmaq üçün 12 testerlə 14 günlük qapalı test tələb olunur, yəni ilk Android beta dekabrın ortasına qədər yüklənməlidir. Mağaza hesabları hələ açılmayıb.
 - Sual bankının ekrandan çəkilməsinin tam qarşısı alınmır (R-01); su nişanı və ekran qoruması azaldır.
 - Müəllim və admin otaqlarının quruluşu köhnədir (yalnız yeni rəng, şrift, ikon).
 - `tests/e2e` telefon OTP ilə işləyir; yalnız e-poçt rejimi üçün ayrıca E2E yoxdur.
@@ -84,7 +96,8 @@ Mənbə sahibin Google Drive qovluğudur (fənlər üzrə alt qovluqlar). 2026-1
 
 - 3D məktəb: `apps/app/src/school3d/` (`walk.ts` məntiq və test, `Corridor3D.tsx`, `SchoolCorridor.tsx`, `Room3D.tsx`, `StudyRoom.tsx`, `Auditorium.tsx`, `walls.tsx`, `WalkPad.tsx`, `Rig.tsx`, `Hud.tsx`), `src/lib/view3d.ts`, `src/room/RoomPanel.tsx`, `src/live/LiveListPanel.tsx`.
 - Dizayn: `apps/app/src/theme.ts`, `src/components/ui.tsx`, `Theme.tsx`, `Text.tsx`, `Icon.tsx`, `Brand.tsx`, `Door.tsx`, `RoomScene.tsx`.
-- Ekranlar: `apps/app/app/` (`index` zal, `sign-in`, `room/[subject]`, `test/[session]`, `result/[session]`, `live/[id]`, `teacher`, `admin`, `profile`).
+- Ekranlar: `apps/app/app/` (`(tabs)/index` Əsas, `(tabs)/subjects`, `(tabs)/review`, `(tabs)/pack`, `school` 3D tur, `sign-in`, `room/[subject]`, `test/[session]`, `result/[session]`, `live/[id]`, `teacher`, `admin`, `profile`).
+- Öyrənmə dövrəsi: `apps/app/src/lib/learning.ts` (növbəti addım, test ilə), `startTest.ts`, `weak.ts`, `haptics.ts`, `src/components/TabBar.tsx`, `src/room/RoomPanel.tsx`; server `supabase/migrations/20261201000001_learning_loop.sql`.
 - Server: `supabase/functions/_shared/handlers.ts` (API), `router.ts`, `live.ts`, `staff.ts`, `admin.ts`; `supabase/migrations/`.
 - Deploy: `.github/workflows/`, `.github/scripts/`, `supabase/prod/base.sql`, `docs/DEPLOYMENT.md`.
 - Sahibin addımları: `docs/MANAGER.md`.

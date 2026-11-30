@@ -41,6 +41,12 @@ Migrasiyalar (`supabase/migrations`), ardıcıllıqla:
 | Xidmət | `maintenance_cleanup` (pg_cron: `karyeram-cleanup`, hər gün 00:17 UTC) |
 | Canlı | `live_create_session`, `live_join`, `live_leave`, `live_set_state`, `live_settings`, `live_raise_hand`, `live_lower_hand`, `live_hands_queue`, `live_set_role`, `live_ban`, `live_chat_post`, `live_webhook_event`, `live_attendance` |
 
+### Öyrənmə dövrəsi (2026-12-01)
+
+- `my_progress(p_student)`: mövzu üzrə saylar (dərc olunmuş, görülmüş, son cavabı düz, təkrar vaxtı çatmış) və mövzunun bu tələbəyə açıq olub-olmaması. "Vaxtı çatıb" `@karyeram/core`-dakı `isDue` ilə eynidir (kart yeni deyil və `due` keçmişdədir). Yalnız `service_role`.
+- `question_reports` (sual xətası bildirişləri): bir tələbə, bir sual, bir sətir. RLS: tələbə özününkünü, müəllim/admin (MFA ilə) hamısını oxuyur; yazı yalnız `report_question` RPC ilə. `staff_question_reports` açıq bildirişləri sual üzrə qruplaşdırır, `staff_resolve_reports` bağlayır (audit).
+- `app_config.free_access` (pulsuz mərhələ): açıq olanda bütün mövzular və mətn konspektləri hamıya açıqdır; PDF və canlı dərs abunəli qalır.
+
 ## Saxlama siyasəti
 
 | Məlumat | Müddət | Səbəb |

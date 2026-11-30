@@ -39,6 +39,10 @@
 | `answer` | `device, session, question, chosen: 0..5\|null, ms, chars` | `{accepted, done, correct?, correct_display?, explanation?, option_explanations?, law_ref?, trap?}` | İmtahanda yalnız `accepted, done` |
 | `session/finish` | `session` | nəticə (`already: true` təkrar çağırışda) | İdempotent |
 | `session/review` | `session` | `{watermark, items[]}` | Yalnız bitmiş sessiya, görülmüş suallar |
+| `progress` | yoxdur | `{topics[]: topic_id, subject_id, open, total, seen, correct, due}` | Yalnız saylar; tələbə tokendən götürülür |
+| `question/report` | `question, reason: wrong_answer\|typo\|unclear\|outdated\|other, note?` | `{ok}` | Yalnız tələbəyə göstərilmiş sual; gündə 30; təkrar göndəriş əvvəlkini yeniləyir |
+| `staff/reports` | `subject?` | `{reports[]: question_id, subject_id, topic, stem, count, last_at, reasons[], notes[]}` | Yalnız müəllim/admin; açıq bildirişlər |
+| `staff/reports/resolve` | `question, status: fixed\|rejected` | `{resolved}` | Yalnız müəllim/admin; audit |
 | `live/create` | `venue, title, startsAt, endsAt, access, subject?, description?` | `{session_id}` | Məkan sahibi müəllim və ya admin; ≤ 12 saat |
 | `live/join` | `session` | `{url, token, role, seat, title, state, canPublish, canPublishScreen, chatEnabled, onlyHostAudio}` | 15 dəq əvvəldən; tutum |
 | `live/leave` | `session` | `{ok}` | |
