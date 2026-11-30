@@ -1,5 +1,6 @@
 /** Birbaşa (RLS ilə qorunan) oxumalar. Suallar burada YOXDUR: onlar yalnız Edge API-dən gəlir. */
 import { useQuery } from '@tanstack/react-query'
+import { api } from './api'
 import { supabase } from './supabase'
 
 export interface Subject { id: string; name: string; sort: number }
@@ -97,6 +98,12 @@ export const useActiveSession = () => useQuery({
     if (error) throw new Error(error.message)
     return ((data ?? [])[0] as ActiveSession | undefined) ?? null
   },
+})
+
+/** İrəliləyiş xülasəsi (Əsas, Fənlər, Təkrar ekranları): saylar serverdə hesablanır. */
+export const useProgress = () => useQuery({
+  queryKey: ['progress'],
+  queryFn: async () => (await api.progress()).topics,
 })
 
 export interface LibraryItem { id: string; subject_id: string; topic_id: string | null; title: string; kind: 'text' | 'pdf'; free: boolean; created_at: string }

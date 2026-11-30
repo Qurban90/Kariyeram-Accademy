@@ -7,13 +7,15 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { AppState, Pressable, StyleSheet, View } from 'react-native'
 import { Text } from '../../src/components/Text'
 import { useScreenGuard } from '../../src/components/ScreenGuard'
-import { Badge, Bar, Button, ErrorBox, Loading, P, RoomTheme, Screen, usePalette, useSheet } from '../../src/components/ui'
+import { Badge, Bar, Button, Dock, ErrorBox, Field, Group, Icon, IconButton, Loading, P, RoomTheme, Screen, SelectRow, Sheet, usePalette, useSheet } from '../../src/components/ui'
 import { Watermark } from '../../src/components/Watermark'
 import { t } from '../../src/i18n/az'
-import { api, ApiFailure, type AnswerResult, type Question } from '../../src/lib/api'
-import { font, radius, space, touch, type Palette } from '../../src/theme'
+import { api, ApiFailure, type AnswerResult, type Question, type ReportReason } from '../../src/lib/api'
+import { tapResult, tapSelect } from '../../src/lib/haptics'
+import { font, radius, space, type Palette } from '../../src/theme'
 
 const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F']
+const REASONS: ReportReason[] = ['wrong_answer', 'typo', 'unclear', 'outdated', 'other']
 type Phase = 'loading' | 'asking' | 'sending' | 'feedback' | 'finishing' | 'blocked'
 
 function mmss(s: number) {
@@ -36,6 +38,9 @@ function TestRunnerInner() {
   const deadline = useRef<number | null>(null)
   const timeUpFired = useRef(false)
   const finishing = useRef(false)
+  // Sual xətası bildirişi (FR-059): hər sual üçün ayrıca.
+  const [report, setReport] = useState<{ open: boolean; reason: ReportReason | null; note: string; busy: boolean; err: string | null; sent: boolean }>(
+    { open: false, reason: null, note: '', busy: false, err: null, sent: false })
 
   const finish = useCallback(async () => {
     if (finishing.current) return
@@ -52,6 +57,7 @@ function TestRunnerInner() {
 
   const load = useCallback(async () => {
     setPhase('loading'); setErr(null); setFb(null); setChosen(null)
+    setReport({ open: false, reason: null, note: '', busy: false, err: null, sent: false })
     try {
       const r = await api.next(session)
       if (r.done) { await finish(); return }
@@ -98,11 +104,24 @@ function TestRunnerInner() {
         return
       }
       setFb(r); setChosen(choice); setPhase('feedback')
+      if (typeof r.correct === 'boolean') tapResult(r.correct)
     } catch (e) {
       const f = e as ApiFailure
       if (f.code === 'out_of_order') { await load(); return } // cavab artıq qəbul olunub (təkrar göndəriş)
       if (f.code === 'time_up' || f.code === 'session_closed') { await finish(); return } // imtahan vaxtı bitib: server sessiyanı bağlayıb
       setErr(f); setPhase(f.code === 'network' || f.code === 'timeout' ? 'asking' : 'blocked')
+    }
+  }
+
+  const sendReport = async () => {
+    if (!q) return
+    if (!report.reason) { setReport((r) => ({ ...r, err: t.report.pick })); return }
+    setReport((r) => ({ ...r, busy: true, err: null }))
+    try {
+      await api.reportQuestion(q.question_id, report.reason, report.note.trim() || undefined)
+      setReport((r) => ({ ...r, open: false, busy: false, sent: true }))
+    } catch (e) {
+      setReport((r) => ({ ...r, busy: false, err: e instanceof ApiFailure ? e.message : String(e) }))
     }
   }
 
@@ -131,7 +150,24 @@ function TestRunnerInner() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.board }}>
       <Screen back title={t.test.question(q.position, q.total)}
-        right={left !== null ? <Text style={[st.timer, left < 60 && { color: colors.bad }]} accessibilityLabel={`${t.test.timeLeft} ${mmss(left)}`}>{mmss(Math.max(0, left))}</Text> : null}>
+        dock={(
+          <Dock>
+            {phase === 'feedback' ? (
+              <Button testID="next" label={fb?.done ? t.test.finish : t.test.next} onPress={() => (fb?.done ? finish() : load())} style={st.act} />
+            ) : (
+              <View style={{ flexDirection: 'row', gap: space.sm }}>
+                <Button testID="skip" variant="quiet" label={t.test.skip} onPress={() => submit(null)} disabled={phase !== 'asking'} style={[st.act, { flex: 1 }]} />
+                <Button testID="confirm" label={t.test.confirm} onPress={() => submit(chosen)} disabled={chosen === null} loading={phase === 'sending'} style={[st.act, { flex: 2 }]} />
+              </View>
+            )}
+          </Dock>
+        )}
+        right={(
+          <View style={st.headRight}>
+            {left !== null ? <Text style={[st.timer, left < 60 && { color: colors.bad }]} accessibilityLabel={`${t.test.timeLeft} ${mmss(left)}`}>{mmss(Math.max(0, left))}</Text> : null}
+            <IconButton testID="report-open" icon="flag" label={t.report.open} onPress={() => setReport((r) => ({ ...r, open: true, err: null }))} />
+          </View>
+        )}>
         <Bar value={(100 * (q.position - 1)) / q.total} />
         <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
           <Badge label={t.test.levels[q.level]} />
@@ -144,20 +180,30 @@ function TestRunnerInner() {
         <View style={{ gap: space.sm }} accessibilityRole="radiogroup">
           {q.options.map((o, i) => {
             const isChosen = chosen === i
+            // Nəticə rənglə yanaşı işarə və yazı ilə də göstərilir (WCAG 1.4.1: yalnız rəngə bağlı məlumat olmaz).
+            const right = !!showResult && i === fb!.correct_display
+            const wrong = !!showResult && isChosen && !right
             let border: string = colors.line, bg: string = colors.surface
-            if (showResult) {
-              if (i === fb!.correct_display) { border = colors.ok; bg = colors.okWash }
-              else if (isChosen) { border = colors.bad; bg = colors.badWash }
-            } else if (isChosen) { border = colors.gold; bg = colors.goldWash }
+            if (right) { border = colors.ok; bg = colors.okWash }
+            else if (wrong) { border = colors.bad; bg = colors.badWash }
+            else if (isChosen) { border = colors.gold; bg = colors.goldWash }
             const oe = showResult ? fb!.option_explanations?.[i] : undefined
+            const verdict = right ? (isChosen ? `${t.test.rightAnswer}, ${t.test.yourAnswer.toLocaleLowerCase('az')}` : t.test.rightAnswer) : wrong ? t.test.yourAnswer : null
             return (
               <Pressable key={i} testID={`opt-${i}`} accessibilityRole="radio" aria-checked={isChosen} aria-disabled={phase !== 'asking'}
-                accessibilityLabel={`${LETTERS[i]}. ${o}`}
-                onPress={phase === 'asking' ? () => setChosen(i) : undefined}
-                style={[st.opt, { borderColor: border, backgroundColor: bg }]}>
-                <View style={[st.letter, isChosen && { backgroundColor: colors.gold, borderColor: colors.gold }]}><Text style={[st.letterTxt, isChosen && { color: colors.ink }]}>{LETTERS[i]}</Text></View>
+                accessibilityLabel={verdict ? `${LETTERS[i]}. ${o}. ${verdict}` : `${LETTERS[i]}. ${o}`}
+                onPress={phase === 'asking' ? () => { if (chosen !== i) tapSelect(); setChosen(i) } : undefined}
+                style={[st.opt, { borderColor: border, backgroundColor: bg }, (right || wrong) && { borderWidth: 2 }]}>
+                {right || wrong ? (
+                  <View style={[st.letter, { backgroundColor: right ? colors.ok : colors.bad, borderColor: right ? colors.ok : colors.bad }]}>
+                    <Icon name={right ? 'check' : 'x'} size={18} color={colors.surfaceTop} strokeWidth={2.6} />
+                  </View>
+                ) : (
+                  <View style={[st.letter, isChosen && { backgroundColor: colors.gold, borderColor: colors.gold }]}><Text style={[st.letterTxt, isChosen && { color: colors.ink }]}>{LETTERS[i]}</Text></View>
+                )}
                 <View style={{ flex: 1, gap: 4 }}>
-                  <Text style={st.optTxt} selectable={false}>{o}</Text>
+                  <Text style={st.optTxt} selectable={false}>{right || wrong ? `${LETTERS[i]}. ${o}` : o}</Text>
+                  {verdict ? <Text testID={right ? 'verdict-right' : 'verdict-wrong'} style={[st.verdict, { color: right ? colors.ok : colors.bad }]}>{verdict}</Text> : null}
                   {oe ? <Text style={st.optExp}>{oe}</Text> : null}
                 </View>
               </Pressable>
@@ -177,16 +223,21 @@ function TestRunnerInner() {
 
         <ErrorBox message={err?.message} />
 
-        {phase === 'feedback' ? (
-          <Button testID="next" label={fb?.done ? t.test.finish : t.test.next} onPress={() => (fb?.done ? finish() : load())} />
-        ) : (
-          <View style={{ flexDirection: 'row', gap: space.sm }}>
-            <Button testID="skip" variant="quiet" label={t.test.skip} onPress={() => submit(null)} disabled={phase !== 'asking'} style={{ flex: 1 }} />
-            <Button testID="confirm" label={t.test.confirm} onPress={() => submit(chosen)} disabled={chosen === null} loading={phase === 'sending'} style={{ flex: 2 }} />
-          </View>
-        )}
+        {report.sent ? <P small style={{ color: colors.ok }}>{t.report.sent}</P> : null}
         <P dim small style={{ textAlign: 'center' }}>{t.test.leaveConfirm}</P>
       </Screen>
+      <Sheet testID="report-sheet" visible={report.open} title={t.report.title} onClose={() => setReport((r) => ({ ...r, open: false }))}>
+        <Group>
+          {REASONS.map((r) => (
+            <SelectRow key={r} testID={`report-${r}`} title={t.report.reasons[r]!} selected={report.reason === r}
+              onPress={() => setReport((x) => ({ ...x, reason: r, err: null }))} />
+          ))}
+        </Group>
+        <Field testID="report-note" label={t.report.note} placeholder={t.report.notePh} value={report.note} maxLength={500} multiline
+          onChangeText={(v) => setReport((x) => ({ ...x, note: v }))} style={{ minHeight: 88, textAlignVertical: 'top', paddingTop: space.md }} />
+        <ErrorBox message={report.err} />
+        <Button testID="report-send" label={t.report.send} onPress={sendReport} loading={report.busy} />
+      </Sheet>
       <Watermark value={q.watermark} />
     </View>
   )
@@ -195,7 +246,10 @@ function TestRunnerInner() {
 const makeSt = (colors: Palette) => StyleSheet.create({
   timer: { color: colors.ivory, fontVariant: ['tabular-nums'], fontFamily: font.serif, fontSize: font.h3 + 1, paddingHorizontal: space.sm },
   stem: { color: colors.ivory, fontSize: 19, lineHeight: 29, fontWeight: '500' },
-  opt: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md, minHeight: touch + 12, padding: space.md + 2, borderRadius: radius.md + 2, borderWidth: 1 },
+  opt: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md, minHeight: 56, padding: space.md + 2, borderRadius: radius.md + 2, borderWidth: 1 },
+  verdict: { fontSize: font.small, fontWeight: '700' },
+  act: { minHeight: 54 },
+  headRight: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
   letter: { width: 32, height: 32, borderRadius: 16, borderWidth: 1, borderColor: colors.lineStrong, alignItems: 'center', justifyContent: 'center' },
   letterTxt: { color: colors.ivoryDim, fontWeight: '600' },
   optTxt: { color: colors.ivory, fontSize: font.body, lineHeight: 23, paddingTop: 4 },

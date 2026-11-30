@@ -1,6 +1,6 @@
 /**
- * Görünüş seçimi: 3D məktəb və ya sadə (2D) görünüş. Seçim cihazda saxlanılır və bütün ekranlar üçün ortaqdır.
- * Defolt: vebdə 3D; telefonda (native) həmişə sadə görünüş (3D telefonda çökür, bax `view3dSupported`).
+ * Görünüş rejimi: sadə görünüş (defolt, dörd tab) və ya 3D məktəb turu. Rejim bütün ekranlar üçün ortaqdır.
+ * Telefonda (native) həmişə sadə görünüş (3D telefonda çökür, bax `view3dSupported`).
  *
  * Qoruma (yalnız native): 3D səhnə açılmazdan əvvəl "açılır" nişanı yazılır və səhnə sabit işləyəndə silinir.
  * Tətbiq 3D açılarkən donub bağlanarsa nişan qalır; növbəti açılışda tətbiq sadə görünüşə qayıdır, yoxsa hər açılışda yenə donardı.
@@ -9,7 +9,6 @@ import { useCallback, useEffect, useState } from 'react'
 import { Platform } from 'react-native'
 import { secureStorage } from './storage'
 
-const KEY = 'karyeram.view3d'
 const PENDING = 'karyeram.view3d.pending'
 const native = Platform.OS !== 'web'
 /**
@@ -19,58 +18,31 @@ const native = Platform.OS !== 'web'
  * `docs/AI_HANDOFF.md`-dəki "Android-də 3D" bəndinə bax.
  */
 export const view3dSupported = !native
-let current: boolean | null = null
-let loading: Promise<void> | null = null
-/** Əvvəlki açılışda 3D yarımçıq qalıb (donma və ya bağlanma): istifadəçiyə bir dəfə bildirilir. */
-let fellBack = false
-const subs = new Set<(v: boolean | null) => void>()
+let current = false
+const subs = new Set<(v: boolean) => void>()
 
 function emit(v: boolean) {
   current = v
   subs.forEach((f) => f(v))
 }
 
-export function setView3d(v: boolean, persist = true) {
+/**
+ * 3D rejimi seans daxilindədir və saxlanmır: tətbiq həmişə sadə görünüşlə (dörd tab) açılır,
+ * 3D yalnız "3D məktəb turu" ekranından yandırılır və oradan çıxanda sönür (ADR 0009).
+ */
+export function setView3d(v: boolean) {
   if (v && !view3dSupported) return
-  emit(v)
-  if (persist) secureStorage.setItem(KEY, v ? '1' : '0').catch(() => {})
+  if (v !== current) emit(v)
 }
 
-async function load() {
-  if (!view3dSupported) { emit(false); return }
-  try {
-    const [saved, pending] = await Promise.all([secureStorage.getItem(KEY), native ? secureStorage.getItem(PENDING) : Promise.resolve(null)])
-    if (current !== null) return
-    if (pending === '1') {
-      fellBack = true
-      await secureStorage.setItem(KEY, '0').catch(() => {})
-      await secureStorage.removeItem(PENDING).catch(() => {})
-      emit(false)
-      return
-    }
-    emit(saved === null ? !native : saved === '1')
-  } catch {
-    if (current === null) emit(!native)
-  }
-}
-
-/** null: seçim hələ oxunur. */
-export function useView3d(): [boolean | null, (v: boolean, persist?: boolean) => void] {
+export function useView3d(): [boolean, (v: boolean) => void] {
   const [v, set] = useState(current)
   useEffect(() => {
     subs.add(set)
     set(current)
-    if (current === null) loading ??= load()
     return () => { subs.delete(set) }
   }, [])
   return [v, setView3d]
-}
-
-/** Əvvəlki açılışda 3D yarımçıq qalıbsa bir dəfə true qaytarır (bildiriş göstərmək üçün). */
-export function take3dFallback(): boolean {
-  const f = fellBack
-  fellBack = false
-  return f
 }
 
 /**

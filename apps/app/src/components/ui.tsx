@@ -22,16 +22,20 @@ export { RoomTheme, usePalette, useSheet } from './Theme'
 
 /* ───────────────────────── Konteynerlər ───────────────────────── */
 
-export function Screen({ children, scroll = true, title, back, right, padded = true, glow }: {
+export function Screen({ children, scroll = true, title, back, right, padded = true, glow, tab, dock }: {
   children: ReactNode; scroll?: boolean; title?: string; back?: boolean | (() => void); right?: ReactNode; padded?: boolean
   /** Yuxarıdan düşən fənər işığı: giriş və məktəb zalı kimi "qarşılama" ekranları üçün. */
   glow?: boolean
+  /** Tab ekranı: alt təhlükəsiz sahəni tab paneli tutur. */
+  tab?: boolean
+  /** Sürüşən məzmunun altında sabit qalan sahə: əsas əməl baş barmağın çatdığı yerdə durur (bax `StepDock`). */
+  dock?: ReactNode
 }) {
   const colors = usePalette()
   const s = useSheet(makeS)
   const body = <View style={[padded && s.pad, { gap: space.lg, flexGrow: 1 }]}>{children}</View>
   return (
-    <SafeAreaView style={s.screen} edges={['top', 'left', 'right', 'bottom']}>
+    <SafeAreaView style={s.screen} edges={tab ? ['top', 'left', 'right'] : ['top', 'left', 'right', 'bottom']}>
       <StatusBar style={colors === roomColors ? 'dark' : 'light'} />
       {glow ? <View style={s.lamp} /> : null}
       {(title || back) && (
@@ -49,7 +53,8 @@ export function Screen({ children, scroll = true, title, back, right, padded = t
           <View style={{ minWidth: touch, alignItems: 'flex-end' }}>{right}</View>
         </View>
       )}
-      {scroll ? <ScrollView contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled">{body}</ScrollView> : body}
+      {scroll ? <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled">{body}</ScrollView> : body}
+      {dock}
     </SafeAreaView>
   )
 }
@@ -406,6 +411,68 @@ export function Bar({ value, color }: { value: number; color?: string }) {
   )
 }
 
+/**
+ * Ekranın tək əsas əməli: məzmunun altında, tab panelinin üstündə sabit durur. Qızılı düymə yalnız buradadır.
+ * Telefonu bir əllə tutan tələbənin baş barmağı bura çatır; yuxarıdakı məzmun yalnız oxunur.
+ */
+export function StepDock({ label, title, sub, action, onPress, loading, testID }: {
+  label: string; title: string; sub?: string; action: string; onPress: () => void; loading?: boolean; testID?: string
+}) {
+  const s = useSheet(makeS)
+  return (
+    <View style={s.dock}>
+      <View style={s.dockIn}>
+        <View style={{ gap: 2 }}>
+          <Text style={s.dockLabel}>{label}</Text>
+          <Text style={s.dockTitle} numberOfLines={2} accessibilityRole="header">{title}</Text>
+          {sub ? <Text style={s.rowSub} numberOfLines={2}>{sub}</Text> : null}
+        </View>
+        <Button testID={testID} label={action} onPress={onPress} loading={loading} style={s.dockBtn} />
+      </View>
+    </View>
+  )
+}
+
+/** Sürüşən məzmunun altında sabit düymə sahəsi (məs. testdə "Cavabla"): əməl həmişə baş barmağın altındadır. */
+export function Dock({ children }: { children: ReactNode }) {
+  const s = useSheet(makeS)
+  return <View style={[s.dock, s.dockPlain]}><View style={s.dockIn}>{children}</View></View>
+}
+
+/** Adı, faizi və zolağı olan göstərici (hazırlıq, mənimsəmə). Rəqəm zolaqla yanaşı yazılır: rəngə bağlı deyil. */
+export function Meter({ label, value, caption, testID }: { label: string; value: number; caption?: string; testID?: string }) {
+  const s = useSheet(makeS)
+  const v = Math.max(0, Math.min(100, Math.round(value)))
+  return (
+    <View style={{ gap: 6 }} testID={testID}>
+      <View style={s.meterHead}>
+        <Text style={s.label}>{label}</Text>
+        <Text style={s.meterValue}>{v}%</Text>
+      </View>
+      <Bar value={v} />
+      {caption ? <Text style={s.rowSub}>{caption}</Text> : null}
+    </View>
+  )
+}
+
+/** Boş vəziyyət: nə olduğunu deyir və bir əməl təklif edir (boş ekran çıxılmaz yer olmamalıdır). */
+export function Empty({ icon, title, sub, action, onAction, testID }: {
+  icon: IconName; title: string; sub?: string; action?: string; onAction?: () => void; testID?: string
+}) {
+  const colors = usePalette()
+  const s = useSheet(makeS)
+  return (
+    <View style={s.empty} testID={testID}>
+      <View style={s.rowIcon}><Icon name={icon} size={20} color={colors.gold} /></View>
+      <View style={{ gap: 4 }}>
+        <H level={3}>{title}</H>
+        {sub ? <P dim small>{sub}</P> : null}
+      </View>
+      {action && onAction ? <Button small variant="ghost" label={action} onPress={onAction} testID={testID ? `${testID}-action` : undefined} style={{ alignSelf: 'flex-start' }} /> : null}
+    </View>
+  )
+}
+
 const makeS = (colors: Palette) => {
   const f = fxOf(colors)
   return StyleSheet.create({
@@ -470,6 +537,16 @@ const makeS = (colors: Palette) => {
 
   badge: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', borderWidth: 1, borderRadius: 6, paddingHorizontal: 10, paddingVertical: 4 },
   bar: { height: 6, borderRadius: radius.pill, backgroundColor: colors.line, overflow: 'hidden' },
+
+  dock: { backgroundColor: colors.surfaceHi, borderTopWidth: 1, borderTopColor: colors.goldLine, paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: space.md },
+  dockPlain: { backgroundColor: colors.surface, borderTopColor: colors.line },
+  dockIn: { gap: space.md, maxWidth: 760 - space.lg * 2, width: '100%', alignSelf: 'center' },
+  dockLabel: { color: colors.goldBright, fontSize: font.small, fontWeight: '600' },
+  dockTitle: { color: colors.ivory, fontFamily: type.display, fontSize: 21, lineHeight: 27, letterSpacing: -0.1 },
+  dockBtn: { minHeight: 54 },
+  meterHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: space.md },
+  meterValue: { color: colors.ivory, fontFamily: type.display, fontSize: font.h2, lineHeight: 26, fontVariant: ['tabular-nums'] },
+  empty: { gap: space.md, padding: space.lg, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, borderStyle: 'dashed' },
 
   otpRow: { flexDirection: 'row', gap: space.sm },
   otpHidden: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, opacity: 0, fontSize: 17 },

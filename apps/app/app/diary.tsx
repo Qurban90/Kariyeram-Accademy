@@ -1,5 +1,4 @@
 /** Gündəlik (FR-027/028): test nəticələri, müəllim qiymətləri və qeydləri; "səhvlər harada çoxdur". */
-import { weakTopics, type Tally } from '@karyeram/core/src/scoring.ts'
 import { router } from 'expo-router'
 import { useMemo } from 'react'
 import { View } from 'react-native'
@@ -10,24 +9,12 @@ import { progressFrom } from '../src/lib/progress'
 import { useDiary } from '../src/lib/queries'
 import { colors, font, space } from '../src/theme'
 import { fmtDateTime } from '../src/lib/dates'
-
-type TopicPayload = Record<string, { name: string; total: number; correct: number; wrong: number; blank: number }>
+import { weakFromDiary } from '../src/lib/weak'
 
 export default function Diary() {
   const diary = useDiary()
 
-  const weak = useMemo(() => {
-    const agg: Record<string, Tally & { name: string }> = {}
-    for (const e of diary.data ?? []) {
-      if (e.kind !== 'test') continue
-      const by = (e.payload.by_topic ?? {}) as TopicPayload
-      for (const [id, x] of Object.entries(by)) {
-        const a = (agg[id] ??= { name: x.name, total: 0, correct: 0, wrong: 0, blank: 0, percent: 0 })
-        a.total += x.total; a.correct += x.correct; a.wrong += x.wrong; a.blank += x.blank
-      }
-    }
-    return weakTopics(agg, 5).slice(0, 5).map((w) => ({ ...w, name: agg[w.topicId]!.name }))
-  }, [diary.data])
+  const weak = useMemo(() => weakFromDiary(diary.data ?? []), [diary.data])
 
   const prog = useMemo(() => progressFrom(diary.data ?? []), [diary.data])
 

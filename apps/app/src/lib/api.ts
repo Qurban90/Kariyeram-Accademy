@@ -8,6 +8,7 @@ import { errorText } from '../i18n/az'
 import { setAppStatus } from './appStatus'
 import { getDeviceId } from './device'
 import { getNavSegment } from './nav'
+import type { TopicProgress } from './learning'
 import { supabase } from './supabase'
 
 export class ApiFailure extends Error {
@@ -23,7 +24,7 @@ export class ApiFailure extends Error {
  * klient növbəti suala keçir; session/start — yeni sessiya köhnəni bağlayır.
  */
 const RETRY_ONCE = new Set(['answer', 'session/start'])
-const IDEMPOTENT = new Set(['question/next', 'session/finish', 'session/review', 'live/hands', 'live/attendance', 'account/export', 'account/consent', 'device/claim', 'board', 'staff/analysis'])
+const IDEMPOTENT = new Set(['progress', 'question/report', 'staff/reports', 'question/next', 'session/finish', 'session/review', 'live/hands', 'live/attendance', 'account/export', 'account/consent', 'device/claim', 'board', 'staff/analysis'])
 
 /** Etibarlı token: vaxtı bitməyə 30 saniyə qalıbsa əvvəlcədən yenilənir (fon vəziyyətindən qayıdışda köhnə token getmir). */
 async function freshToken(): Promise<string> {
@@ -160,6 +161,12 @@ export interface ItemStat {
   distractors: { index: number; share: number; upperShare: number }[]; flags: string[]
 }
 
+export type ReportReason = 'wrong_answer' | 'typo' | 'unclear' | 'outdated' | 'other'
+export interface QuestionReportRow {
+  question_id: string; subject_id: string; topic: string; stem: string; count: number; last_at: string
+  reasons: ReportReason[]; notes: string[]
+}
+
 export interface BoardRow { rank: number | null; name: string; score: number | null; total: number; me: boolean }
 export interface BoardResult { since: string; minTotal: number; top: BoardRow[]; me: BoardRow | null }
 
@@ -209,6 +216,12 @@ export const api = {
     call<AnswerResult>('answer', b, { device: true }),
   finish: (session: string) => call<SessionResult>('session/finish', { session }),
   review: (session: string) => call<{ watermark: number | string; items: ReviewItem[] }>('session/review', { session }),
+  /** Mövzu üzrə saylar (dərc olunmuş, görülmüş, düz, təkrar vaxtı çatmış). Sual mətni yoxdur. */
+  progress: () => call<{ topics: TopicProgress[] }>('progress'),
+  reportQuestion: (question: string, reason: ReportReason, note?: string) =>
+    call<{ ok: boolean }>('question/report', note ? { question, reason, note } : { question, reason }),
+  staffReports: (subject?: string) => call<{ reports: QuestionReportRow[] }>('staff/reports', subject ? { subject } : {}),
+  resolveReports: (question: string, status: 'fixed' | 'rejected') => call<{ resolved: number }>('staff/reports/resolve', { question, status }),
 
   liveJoin: (session: string) => call<LiveJoin>('live/join', { session }),
   liveLeave: (session: string) => call('live/leave', { session }),

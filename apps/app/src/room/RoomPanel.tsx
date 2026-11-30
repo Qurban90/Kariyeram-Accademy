@@ -1,15 +1,18 @@
 /**
- * Fənn otağının məzmunu: mövzular, test rejimləri, sual sayı, başlat düyməsi və konspekt şkafı.
+ * Fənn otağının məzmunu, iki bölmədə:
+ *  - "Öyrən": bu fənnin dərsləri və konspektləri (tətbiqin içində açılır), altında müəllimlə əlaqə.
+ *  - "Özünü yoxla": mövzular (hər birində irəliləyiş), test rejimləri, sual sayı və başlat düyməsi.
  * Sadə görünüşdə səhifənin özüdür, 3D sinifdə partada açılan pəncərənin içidir.
  */
 import { router } from 'expo-router'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Linking, StyleSheet, View } from 'react-native'
-import { Button, Card, Chip, ErrorBox, Group, H, Icon, Loading, P, Section, SelectRow, usePalette, type IconName } from '../components/ui'
+import { Button, Card, Chip, Dock, Empty, ErrorBox, Group, H, Icon, ListRow, Loading, P, Section, Segmented, SelectRow, usePalette, type IconName } from '../components/ui'
 import { t } from '../i18n/az'
-import { api, ApiFailure, type Mode } from '../lib/api'
+import { ApiFailure, type Mode } from '../lib/api'
 import { config } from '../config'
-import { hasAccess, useEnrollments, useTopics } from '../lib/queries'
+import { hasAccess, useEnrollments, useLibrary, useProgress, useTopics } from '../lib/queries'
+import { startTest } from '../lib/startTest'
 import { space } from '../theme'
 
 const SIZES = [10, 20, 30, 50] as const
@@ -19,21 +22,91 @@ const MODES: { mode: Mode; title: string; sub: string; icon: IconName }[] = [
   { mode: 'mistakes', title: t.room.mistakes, sub: t.room.mistakesSub, icon: 'repeat' },
   { mode: 'exam', title: t.room.exam, sub: t.room.examSub, icon: 'timer' },
 ]
+type Tab = 'learn' | 'check'
 
-export function RoomPanel({ subject }: { subject: string }) {
-  const colors = usePalette()
+export function RoomPanel({ subject, initial, onDock }: {
+  subject: string
+  /** Açılışda göstərilən bölmə; verilməsə dərs varsa "Öyrən", yoxdursa "Özünü yoxla". */
+  initial?: Tab
+  /** Verilibsə "Başla" düyməsi səhifənin altında sabit sahədə göstərilir (ekran onu `Screen dock`-a qoyur). */
+  onDock?: (node: ReactNode) => void
+}) {
   const topics = useTopics(subject)
   const enr = useEnrollments()
+  const library = useLibrary(subject)
+  const [picked, setPicked] = useState<Tab | null>(initial ?? null)
+
+  if (topics.isLoading || (picked === null && library.isLoading)) return <Loading />
+  const tab: Tab = picked ?? ((library.data ?? []).length ? 'learn' : 'check')
+  const access = hasAccess(enr.data, subject)
+
+  return (
+    <View style={{ gap: space.lg }}>
+      <Segmented<Tab> value={tab} onChange={setPicked} options={[
+        { value: 'learn', label: t.learn.learn, icon: 'bookOpen', testID: 'room-tab-learn' },
+        { value: 'check', label: t.learn.check, icon: 'target', testID: 'room-tab-check' },
+      ]} />
+      {tab === 'learn'
+        ? <Learn subject={subject} access={!!access} onCheck={() => setPicked('check')} />
+        : <Check subject={subject} access={!!access} onDock={onDock} />}
+    </View>
+  )
+}
+
+function Learn({ subject, access, onCheck }: { subject: string; access: boolean; onCheck: () => void }) {
+  const colors = usePalette()
+  const library = useLibrary(subject)
+  const items = library.data ?? []
+  return (
+    <View style={{ gap: space.lg }}>
+      <ErrorBox message={library.error ? (library.error as Error).message : null} onRetry={() => library.refetch()} />
+      {items.length ? (
+        <Section title={t.learn.materials}>
+          <Group>
+            {items.map((x, i) => {
+              const can = access || x.free
+              return (
+                <ListRow key={x.id} testID={`lib-${i}`} icon={x.kind === 'pdf' ? 'file' : 'bookOpen'} title={x.title}
+                  sub={can ? (x.kind === 'pdf' ? t.library.pdf : t.library.text) : t.library.locked}
+                  right={can ? undefined : <Icon name="lock" size={18} color={colors.ivoryFaint} />}
+                  onPress={can
+                    ? () => router.push({ pathname: '/library/[id]', params: { id: x.id, kind: x.kind, title: x.title } })
+                    : () => router.navigate('/pack')} />
+              )
+            })}
+          </Group>
+        </Section>
+      ) : library.isLoading ? <Loading /> : (
+        <Empty testID="learn-empty" icon="bookOpen" title={t.learn.empty} sub={t.learn.emptySub} action={t.learn.emptyBtn} onAction={onCheck} />
+      )}
+
+      {/* Müəllimlə əlaqə əlavə dəstəkdir: dərsin yerini tutmur. */}
+      <Card testID="room-contact">
+        <H level={3}>{t.learn.help}</H>
+        <P dim small>{t.learn.helpSub}</P>
+        <View style={st.contactRow}>
+          <Button testID="room-call" small icon="phone" variant="ghost" label={`${t.contact.call}: ${config.contactPhoneDisplay}`} style={{ flexGrow: 1 }}
+            onPress={() => void Linking.openURL(`tel:${config.contactPhone}`)} />
+          <Button testID="room-live" small icon="screen" variant="ghost" label={t.contact.live} style={{ flexGrow: 1 }}
+            onPress={() => router.push('/live')} />
+        </View>
+      </Card>
+    </View>
+  )
+}
+
+function Check({ subject, access, onDock }: { subject: string; access: boolean; onDock?: (node: ReactNode) => void }) {
+  const colors = usePalette()
+  const topics = useTopics(subject)
+  const progress = useProgress()
   const [mode, setMode] = useState<Mode>('topic')
   const [size, setSize] = useState<number>(10)
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
 
-  const access = hasAccess(enr.data, subject)
   const open = useMemo(() => (topics.data ?? []).filter((x) => access || x.free), [topics.data, access])
-
-  if (topics.isLoading) return <Loading />
+  const stat = useMemo(() => new Map((progress.data ?? []).map((r) => [r.topic_id, r])), [progress.data])
 
   const toggle = (id: string) => setPicked((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n })
 
@@ -49,15 +122,28 @@ export function RoomPanel({ subject }: { subject: string }) {
     }
     setBusy(true)
     try {
-      const r = await api.start({ subject, mode, topicIds, size: mode === 'exam' ? undefined : size })
-      // from=room: nəticədən sonra bu otağa (oturduğu partaya) qayıdır.
-      router.push({ pathname: '/test/[session]', params: { session: r.session_id, subject, from: 'room' } })
+      // from=room: nəticədən sonra bu otağa qayıdır.
+      await startTest({ subject, mode, topicIds, size: mode === 'exam' ? undefined : size }, 'room')
     } catch (e) {
       setErr(e instanceof ApiFailure ? e.message : String(e))
     } finally {
       setBusy(false)
     }
   }
+
+  // Sabit "Başla" düyməsi: uzun mövzu siyahısında da baş barmağın altında qalır.
+  const startRef = useRef(start)
+  startRef.current = start
+  useEffect(() => {
+    if (!onDock) return
+    onDock(
+      <Dock>
+        <ErrorBox message={err} />
+        <Button testID="start-test" label={t.room.start} onPress={() => { void startRef.current() }} loading={busy} style={{ minHeight: 54 }} />
+      </Dock>,
+    )
+  }, [onDock, busy, err])
+  useEffect(() => () => onDock?.(null), [onDock])
 
   return (
     <View style={{ gap: space.lg }}>
@@ -73,9 +159,11 @@ export function RoomPanel({ subject }: { subject: string }) {
         <Group>
           {(topics.data ?? []).map((x) => {
             const can = access || x.free
+            const p = stat.get(x.id)
+            const sub = !can ? t.room.locked : p && p.total > 0 ? t.learn.topicProgress(p.correct, p.total) : !access && x.free ? t.room.free : undefined
             return (
               <SelectRow key={x.id} testID={`topic-${x.sort}`} disabled={!can || mode !== 'topic'} locked={!can} selected={mode === 'topic' && picked.has(x.id)}
-                title={x.name} sub={!can ? t.room.locked : !access && x.free ? t.room.free : undefined} onPress={() => toggle(x.id)} />
+                title={x.name} sub={sub} onPress={() => toggle(x.id)} />
             )
           })}
         </Group>
@@ -84,7 +172,10 @@ export function RoomPanel({ subject }: { subject: string }) {
       <View style={st.modes}>
         {MODES.map((m) => (
           <Card key={m.mode} testID={`mode-${m.mode}`} label={m.title} onPress={() => setMode(m.mode)} tone={mode === m.mode ? 'gold' : 'plain'} style={st.mode}>
-            <Icon name={m.icon} size={22} color={mode === m.mode ? colors.gold : colors.ivoryDim} />
+            <View style={st.modeHead}>
+              <Icon name={m.icon} size={22} color={mode === m.mode ? colors.gold : colors.ivoryDim} />
+              {mode === m.mode ? <Icon name="check" size={18} color={colors.goldBright} strokeWidth={2.4} /> : null}
+            </View>
             <H level={3}>{m.title}</H>
             <P dim small>{m.sub}</P>
           </Card>
@@ -99,25 +190,12 @@ export function RoomPanel({ subject }: { subject: string }) {
           </View>
         </View>
       )}
-      <ErrorBox message={err} />
-      <Button testID="start-test" label={t.room.start} onPress={start} loading={busy} />
-
-      {/* Materiallar tətbiqdə paylanmır: izah canlı dərsdə, PDF yalnız kurs tələbələrinə göndərilir. */}
-      <Card tone="gold" testID="room-contact">
-        <View style={st.contactHead}>
-          <Icon name="phone" size={20} color={colors.gold} />
-          <H level={3}>{t.contact.title}</H>
-        </View>
-        <P dim small>{t.contact.lead}</P>
-        <P style={st.phone}>{config.contactPhoneDisplay}</P>
-        <View style={st.contactRow}>
-          <Button testID="room-call" small icon="phone" label={t.contact.call} style={{ flex: 1 }}
-            onPress={() => void Linking.openURL(`tel:${config.contactPhone}`)} />
-          <Button testID="room-live" small icon="screen" variant="ghost" label={t.contact.live} style={{ flex: 1 }}
-            onPress={() => router.push('/live')} />
-        </View>
-        <P dim small>{t.contact.free}</P>
-      </Card>
+      {onDock ? null : (
+        <>
+          <ErrorBox message={err} />
+          <Button testID="start-test" label={t.room.start} onPress={start} loading={busy} style={{ minHeight: 54 }} />
+        </>
+      )}
     </View>
   )
 }
@@ -126,7 +204,6 @@ const st = StyleSheet.create({
   note: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm },
   modes: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md },
   mode: { flexBasis: '47%', flexGrow: 1, minWidth: 150 },
-  contactHead: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  modeHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm, minHeight: 26 },
   contactRow: { flexDirection: 'row', gap: space.md, flexWrap: 'wrap' },
-  phone: { fontSize: 20, fontWeight: '700', letterSpacing: 0.5 },
 })

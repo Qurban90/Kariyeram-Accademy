@@ -2,10 +2,10 @@
 import { router, Stack, useFocusEffect } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import { useCallback, useState } from 'react'
-import { IconButton, Loading, Screen } from '../../src/components/ui'
+import { IconButton, Screen } from '../../src/components/ui'
 import { t } from '../../src/i18n/az'
 import { useAuth } from '../../src/lib/auth'
-import { useView3d } from '../../src/lib/view3d'
+import { useView3d, view3dSupported } from '../../src/lib/view3d'
 import { LiveListPanel } from '../../src/live/LiveListPanel'
 import { Room3D } from '../../src/school3d/Room3D'
 
@@ -16,8 +16,7 @@ export default function LiveList() {
   const [focused, setFocused] = useState(true)
   useFocusEffect(useCallback(() => { setFocused(true); return () => setFocused(false) }, []))
 
-  if (view3d === null) return <Screen><Loading /></Screen>
-  if (view3d) {
+  if (view3d && view3dSupported) {
     return (
       <>
         {/* Qapıdan keçid səhnənin öz animasiyasıdır: ekranın sürüşməsi onu pozmasın. */}
@@ -25,7 +24,7 @@ export default function LiveList() {
         <StatusBar style="light" />
         <Room3D kind="hall" roomNo="" name={t.live.title} active={focused}
           onExit={() => (router.canGoBack() ? router.back() : router.replace('/'))}
-          onSimple={() => setView3d(false)} onFail={() => setView3d(false, false)}>
+          onSimple={() => setView3d(false)} onFail={() => setView3d(false)}>
           <LiveListPanel create={staff} />
         </Room3D>
       </>
