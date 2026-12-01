@@ -25,6 +25,7 @@ export interface Ctx {
 type Handler = (ctx: Ctx, body: Record<string, unknown>) => Promise<unknown>
 
 const MODES = ['topic', 'mixed', 'mistakes', 'exam'] as const
+const REPORT_REASONS = ['wrong_answer', 'typo', 'unclear', 'outdated', 'other'] as const
 
 export const routes: Record<string, Handler> = {
   // Hesab
@@ -71,6 +72,12 @@ export const routes: Record<string, Handler> = {
     p_title: str(b, 'title', 1, 140)!, p_grade: str(b, 'grade', 1, 10, true) ?? null, p_text: str(b, 'text', 0, 2000, true) ?? null,
   })),
   'staff/analysis': (c, b) => itemAnalysis(c.db, c.userId, str(b, 'subject', 1, 40)!),
+  'staff/reports': async (c, b) => unwrap(await c.db.rpc<Record<string, unknown>>('staff_question_reports', {
+    p_staff: c.userId, p_subject: str(b, 'subject', 1, 40, true) ?? null,
+  })),
+  'staff/reports/resolve': async (c, b) => unwrap(await c.db.rpc<Record<string, unknown>>('staff_resolve_reports', {
+    p_staff: c.userId, p_question: uuid(b, 'question'), p_status: oneOf(b, 'status', ['fixed', 'rejected'])!,
+  })),
   'staff/question/status': async (c, b) => unwrap(await c.db.rpc<Record<string, unknown>>('staff_set_question_status', {
     p_staff: c.userId, p_question: uuid(b, 'question'), p_status: oneOf(b, 'status', ['draft', 'review', 'published', 'retired'])!,
   })),
@@ -113,6 +120,12 @@ export const routes: Record<string, Handler> = {
   }),
   'session/finish': (c, b) => finish(c.db, c.userId, { session: uuid(b, 'session') }),
   'session/review': (c, b) => reviewSession(c.db, c.userId, { session: uuid(b, 'session') }),
+
+  // İrəliləyiş xülasəsi (mövzu üzrə saylar: sual mətni və cavab yoxdur) və sual xətası bildirişi
+  'progress': async (c) => ({ topics: await c.db.rpc<unknown[]>('my_progress', { p_student: c.userId }) }),
+  'question/report': async (c, b) => unwrap(await c.db.rpc<Record<string, unknown>>('report_question', {
+    p_student: c.userId, p_question: uuid(b, 'question'), p_reason: oneOf(b, 'reason', REPORT_REASONS)!, p_note: str(b, 'note', 0, 500, true) ?? null,
+  })),
 
   // Canlı oxu zalı
   'live/create': (c, b) => live.create(c.db, c.userId, {

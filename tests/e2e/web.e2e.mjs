@@ -69,17 +69,36 @@ const HOST_DB = '994500000002'
 sql(`delete from auth.users where phone in ('${PHONE_DB}', '${HOST_DB}')`)
 sql(`delete from public.library_items where title like 'E2E:%'`)
 sql(`delete from public.questions q where q.stem = '[E2E] Yoxlama sualı' and not exists (select 1 from public.answers a where a.question_id = q.id)`)
+// Ssenari abunə qaydasını yoxlayır (pulsuz mövzu açıq, ödənişli bağlı, kodla açılır). 20261121000001 migrasiyası pulsuz mərhələ
+// bayrağını (app_config.free_access) açıq qoyur və onda bütün mövzular açıq görünür; DB testlərindəki kimi (supabase/tests/run.sh)
+// bayraq burada söndürülür və sonda əvvəlki dəyərinə qaytarılır.
+const freeAccessWas = sql(`select free_access from public.app_config limit 1`)
+sql(`update public.app_config set free_access = false`)
+// Müəllimlər üçün MFA defolt məcburidir (20261120000001). Ssenaridəki müəllim addımları TOTP qoşulmazdan əvvəl gedir,
+// ona görə bayraq yalnız bu lokal test bazasında söndürülür və sonda qaytarılır; MFA qaydasının özü DB testlərində (12, 13) yoxlanır.
+const staffMfaWas = sql(`select staff_mfa_required from public.app_config limit 1`)
+sql(`update public.app_config set staff_mfa_required = false`)
 
 const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'] })
 const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, locale: 'az-AZ', acceptDownloads: true })
-// Tətbiq defolt olaraq 3D məktəblə açılır. Köhnə addımlar sadə (2D) görünüşdə gedir; 3D ayrıca addımda yoxlanır.
-const simpleView = () => { try { if (localStorage.getItem('karyeram.view3d') === null) localStorage.setItem('karyeram.view3d', '0') } catch { /* yaddaş yoxdur */ } }
-await ctx.addInitScript(simpleView)
+// Tətbiq həmişə sadə görünüşlə (dörd tab: Əsas, Fənlər, Təkrar, Paket) açılır. 3D məktəb ayrıca turdur: Paket tabından
+// açılır (/school), yalnız həmin seansda yanılı qalır və saxlanmır (ADR 0009). Ona görə 3D addımları turu özü açır.
 const page = await ctx.newPage()
 const consoleErrors = []
 page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text()) })
 const shot = (n) => page.screenshot({ path: join(SHOTS, `${n}.png`) })
 const tid = (id) => page.getByTestId(id)
+
+/**
+ * Fənn otağının paneli iki bölməlidir: "Öyrən" (learn) və "Özünü yoxla" (check). Şkafda dərs varsa "Öyrən" ilə,
+ * yoxdursa "Özünü yoxla" ilə açılır. Lazım olan bölməni açır: panel yüklənənə qədər gözləyir, artıq seçilibsə toxunmur.
+ */
+async function roomTab(which, pg = page) {
+  const tab = pg.getByTestId(`room-tab-${which}`)
+  await tab.waitFor({ timeout: 20000 })
+  if ((await tab.getAttribute('aria-selected')) !== 'true') await tab.click()
+  await pg.locator(`[data-testid="room-tab-${which}"][aria-selected="true"]`).waitFor({ timeout: 10000 })
+}
 
 /** UI ilə qeydiyyat: telefon OTP + razılıqlar. */
 async function signUp(pg, phone, name) {
@@ -138,6 +157,18 @@ try {
     await shot('04-mekteb-zali')
   })
 
+  await step('əsas ekran: hazırlıq, tək "növbəti addım" və dörd tab (Əsas, Fənlər, Təkrar, Paket)', async () => {
+    await tid('readiness').waitFor({ timeout: 15000 })
+    await tid('next-step').waitFor({ timeout: 15000 }) // saylar serverin `progress` marşrutundan gəlir
+    expect(await tid('resume-test').count() === 0, 'yarımçıq test olmadan "Testə davam et" görünür')
+    for (const name of ['index', 'subjects', 'review', 'pack']) await tid(`tab-${name}`).waitFor()
+    expect((await tid('tab-index').getAttribute('aria-selected')) === 'true', '"Əsas" tabı seçili deyil')
+    await tid('tab-subjects').click()
+    await tid('subject-informatika').waitFor({ timeout: 15000 })
+    await tid('tab-index').click()
+    await tid('readiness').waitFor({ timeout: 10000 })
+  })
+
   const canvasReady = (id) => page.waitForFunction((x) => { const c = document.querySelector(`[data-testid="${x}"] canvas`); return !!c && c.width > 0 }, id, { timeout: 30000 })
   const walkerState = () => page.evaluate(() => { const w = globalThis.__karyeramWalker; return w ? { x: w.x, z: w.z, yaw: w.yaw, eye: w.eye, mode: w.mode } : null })
   /** Giriş qatına barmaq hadisələri göndərir (joystik: sol tərəf, baxış: sağ tərəf). */
@@ -151,8 +182,10 @@ try {
     ev('pointerup', c, d)
   }, [pad, id, x0, y0, x1, y1, holdMs])
 
-  await step('3D məktəb: joystiklə dəhlizdə gəzinti və baxış', async () => {
-    await tid('toggle-3d').click()
+  await step('3D məktəb turu (Paket tabından): joystiklə dəhlizdə gəzinti və baxış', async () => {
+    await tid('tab-pack').click()
+    await tid('toggle-3d').click() // "3D məktəb turu" sətri: /school açılır
+    await page.waitForURL((u) => u.pathname === '/school', { timeout: 15000 })
     await canvasReady('corridor-3d')
     await page.waitForFunction(() => !!globalThis.__karyeramWalker, null, { timeout: 30000 })
     await page.waitForTimeout(1500)
@@ -188,6 +221,7 @@ try {
     await tid('desk-window').waitFor({ timeout: 20000 }) // partaya gedir, oturur, pəncərə açılır
     const seated = await walkerState()
     expect(seated.mode === 'seated' && seated.eye < 1.3, `oturmadı: ${JSON.stringify(seated)}`)
+    await roomTab('check') // pəncərənin içi fənn otağının panelidir
     await tid('topic-1').waitFor()
     await tid('start-test').waitFor()
     await page.waitForTimeout(500)
@@ -202,6 +236,7 @@ try {
     expect(Math.abs(still.z - seated.z) < 0.01, 'oturan tələbə yerindən tərpəndi')
     expect(Math.abs(still.yaw - seated.yaw) > 0.05, 'oturanda baxış dönmədi')
     await tid('open-window').click()
+    await roomTab('check')
     await tid('topic-1').waitFor()
     await tid('window-close').click()
     await tid('stand-up').click()
@@ -227,7 +262,7 @@ try {
     await tid('menu-exit').click() // qapıya gedir, qapı açılır, arxasında dəhliz görünür, qapıdan çıxır
     await page.waitForFunction(() => (globalThis.__karyeramWalker?.z ?? 0) > 5.6, null, { timeout: 30000 })
     await shot('04g-3d-sinifden-cixis')
-    await page.waitForURL((u) => u.pathname === '/', { timeout: 30000 })
+    await page.waitForURL((u) => u.pathname === '/school', { timeout: 30000 })
     await canvasReady('corridor-3d')
     // Dəhlizə həmin qapıdan çıxır və qapının qarşısında dayanır (dəhlizin içində).
     await page.waitForFunction(() => { const w = globalThis.__karyeramWalker; return !!w && w.mode === 'walk' && Math.abs(w.x) < 1.6 }, null, { timeout: 20000 })
@@ -274,28 +309,37 @@ try {
     await tid('window-close').click()
     await tid('room-menu-open').click()
     await tid('menu-exit').click()
-    await page.waitForURL((u) => u.pathname === '/', { timeout: 40000 })
+    await page.waitForURL((u) => u.pathname === '/school', { timeout: 40000 })
     await canvasReady('corridor-3d')
     await page.waitForFunction(() => { const w = globalThis.__karyeramWalker; return !!w && w.mode === 'walk' }, null, { timeout: 20000 })
+    // Turdan çıxış: menyudakı "Sadə görünüş" 3D rejimini söndürür və tələbəni gəldiyi Paket tabına qaytarır.
+    // Paket tabının eyni adlı (toggle-3d) sətri turun altında gizli qalır, ona görə düymə menyunun içində axtarılır.
     await tid('hud-menu').click()
-    await tid('toggle-3d').click() // növbəti addımlar üçün sadə görünüşə qayıt (seçim yadda saxlanılır)
+    await tid('school-menu').getByTestId('toggle-3d').click()
+    await page.waitForURL((u) => u.pathname === '/pack', { timeout: 15000 })
+    await tid('corridor-3d').waitFor({ state: 'detached', timeout: 15000 })
+    await tid('tab-index').click()
     await tid('door-informatika').waitFor({ timeout: 10000 })
   })
 
   await step('fənn otağı: pulsuz mövzu açıq, ödənişli bağlı', async () => {
     await tid('door-informatika').click()
     await page.waitForURL('**/room/informatika', { timeout: 10000 })
+    await roomTab('check')
+    // Turdan çıxandan sonra otaq sadə görünüşdə açılır: partaya oturmadan mövzular səhifənin özündədir.
+    expect(await tid('room-3d').count() === 0, '3D turdan çıxandan sonra otaq yenə 3D açıldı')
     await tid('topic-1').waitFor()
     expect((await tid('topic-2').getAttribute('aria-disabled')) === 'true', 'ödənişli mövzu açıq görünür')
     expect((await tid('topic-1').getAttribute('aria-disabled')) !== 'true', 'pulsuz mövzu bağlı görünür')
     await tid('topic-1').click()
     expect((await tid('topic-1').getAttribute('aria-checked')) === 'true', 'mövzu seçilmədi')
     await tid('size-10').click()
+    await tid('start-test').waitFor() // "Başla" səhifənin altında sabitdir
     await shot('05-fenn-otagi')
   })
 
   let answered = 0
-  await step('mövzu testi: serverdən sual, cavab, izah, su nişanı', async () => {
+  await step('mövzu testi: serverdən sual, cavab, yazılı nəticə, izah, su nişanı, sual xətası bildirişi, otağa qayıdış', async () => {
     await tid('start-test').click()
     await page.waitForURL('**/test/**', { timeout: 15000 })
     for (let i = 0; i < 12; i++) {
@@ -306,9 +350,25 @@ try {
       await tid('confirm').click()
       await tid('feedback').waitFor({ timeout: 15000 })
       answered++
+      // Nəticə rənglə yanaşı yazı ilə də göstərilir: düzgün variantda verdict-right, səhv seçilmiş variantda verdict-wrong.
+      const mine = tid(`opt-${i % 2}`)
+      const marks = (await mine.getByTestId('verdict-right').count()) + (await mine.getByTestId('verdict-wrong').count())
+      expect(marks === 1, 'seçilən variantda yazılı nəticə (verdict-right / verdict-wrong) yoxdur')
+      expect(await tid('verdict-right').count() === 1, 'düzgün variant yazı ilə göstərilmir')
       if (i === 0) {
-        expect(await page.getByText(/№ \d+/).first().count() > 0, 'su nişanı yoxdur')
+        // Yalnız görünən element sayılır: altda gizli qalan Paket tabının hesab sətrində də "№" var, o, su nişanı deyil.
+        expect(await page.getByText(/№ \d+/).filter({ visible: true }).count() > 0, 'su nişanı yoxdur')
         await shot('06-test-izah')
+        // Sual xətası bildirişi (FR-059): başlıqdakı bayraq düyməsi pəncərəni açır, səbəb seçilir, göndərilir, pəncərə bağlanır.
+        await tid('report-open').click()
+        await tid('report-sheet').waitFor({ timeout: 10000 })
+        await tid('report-typo').click()
+        expect((await tid('report-typo').getAttribute('aria-checked')) === 'true', 'bildiriş səbəbi seçilmədi')
+        await shot('06b-xeta-bildir')
+        await tid('report-send').click()
+        await tid('report-sheet').waitFor({ state: 'hidden', timeout: 15000 })
+        await page.getByText('Bildiriş göndərildi. Müəllim baxacaq.').waitFor({ timeout: 10000 })
+        expect(sql(`select count(*) from public.question_reports r join auth.users u on u.id = r.student_id where u.phone = '${PHONE_DB}' and r.reason = 'typo' and r.status = 'open'`) === '1', 'sual bildirişi bazaya yazılmadı')
       }
       const next = tid('next')
       const label = await next.innerText()
@@ -320,6 +380,10 @@ try {
     await tid('review-1').waitFor({ timeout: 15000 })
     await shot('07-netice')
     expect(sql(`select count(*) from public.answers a join public.test_sessions s on s.id = a.session_id join auth.users u on u.id = s.student_id where u.phone = '${PHONE_DB}'`) === String(answered), 'cavab sayı uyğun deyil')
+    // Test otaqdan başlanıb: nəticədəki "Otağa qayıt" yeni ekran açmır, altda qalan həmin otağa qaytarır.
+    await tid('result-back').click()
+    await page.waitForURL((u) => u.pathname === '/room/informatika', { timeout: 10000 })
+    await tid('start-test').waitFor({ timeout: 10000 })
   })
 
   await step('gündəlik: test nəticəsi, seriya və zəif mövzular', async () => {
@@ -329,8 +393,10 @@ try {
     await shot('08-gundelik')
   })
 
-  await step('şərəf lövhəsi: öz vəziyyəti, razılıq olmadan gizli, Kabinetdən açılır', async () => {
+  await step('şərəf lövhəsi (Təkrar tabından): öz vəziyyəti, razılıq olmadan gizli, Kabinetdən açılır', async () => {
     await page.goto(`http://127.0.0.1:${PORT}/`)
+    await tid('tab-review').click() // gündəlik və şərəf lövhəsi Təkrar tabındadır
+    await tid('go-diary').waitFor({ timeout: 15000 })
     await tid('go-board').click()
     await tid('board-me').waitFor({ timeout: 15000 })
     await page.getByText('Adınız başqalarına görünmür.').waitFor()
@@ -341,25 +407,30 @@ try {
     expect(sql(`select show_on_board from public.profiles p join auth.users u on u.id = p.id where u.phone = '${PHONE_DB}'`) === 't', 'razılıq yazılmadı')
   })
 
-  await step('yarımçıq test: zalda "Davam et" kartı, eyni yerdən davam edir', async () => {
+  await step('yarımçıq test: əsas ekranda növbəti addım "Testə davam et" olur, eyni yerdən davam edir', async () => {
     await page.goto(`http://127.0.0.1:${PORT}/room/informatika`)
+    await roomTab('check')
     await tid('mode-mixed').click()
     await tid('size-10').click()
     await tid('start-test').click()
     await tid('stem').waitFor({ timeout: 15000 })
     await tid('opt-0').click(); await tid('confirm').click(); await tid('feedback').waitFor({ timeout: 15000 })
     await page.goto(`http://127.0.0.1:${PORT}/`)  // tətbiq "bağlandı"
-    await tid('resume-card').waitFor({ timeout: 15000 })
-    expect((await tid('resume-card').innerText()).includes('1/'), 'kartda irəliləyiş yoxdur')
+    await tid('resume-test').waitFor({ timeout: 15000 })
+    expect(await tid('next-step').count() === 0, 'yarımçıq test varkən başqa "növbəti addım" təklif olunur')
+    expect(await page.getByText(/\b1\/\d+ sual cavablanıb/).count() > 0, 'əsas əməldə irəliləyiş (1/N) yoxdur')
     await tid('resume-test').click()
     await page.getByText(/^Sual 2 \/ \d+$/).waitFor({ timeout: 15000 })
   })
 
-  await step('kabinet: yanlış kod rədd olunur, ixrac faylı endirilir', async () => {
-    await page.goto(`http://127.0.0.1:${PORT}/profile`)
+  await step('paket və kabinet: yanlış kod Paket tabında rədd olunur, Kabinetdə ixrac faylı endirilir', async () => {
+    await page.goto(`http://127.0.0.1:${PORT}/pack`)
     await tid('code').fill('AAAA-BBBB-CCCC')
     await tid('redeem').click()
     await page.getByText('Kod yanlışdır.').waitFor({ timeout: 15000 })
+    await shot('09b-paket')
+    await tid('go-profile').click() // Kabinet Paket tabındakı hesab sətrindən açılır
+    await page.waitForURL((u) => u.pathname === '/profile', { timeout: 10000 })
     const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }), tid('export').click()])
     expect(dl.suggestedFilename().startsWith('karyeram-melumatlarim-'), 'ixrac faylının adı')
     await shot('09-kabinet')
@@ -396,7 +467,6 @@ try {
 
   // ---- Müəllim (host) ↔ tələbə: iki ayrı brauzer konteksti, eyni LiveKit otağı ----
   const hctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, deviceScaleFactor: 1, locale: 'az-AZ', permissions: ['camera', 'microphone'] })
-  await hctx.addInitScript(simpleView)
   const host = await hctx.newPage()
   const htid = (id) => host.getByTestId(id)
   let hostLive = ''
@@ -449,11 +519,13 @@ try {
 
   await step('tələbə müəllimin kodunu aktivləşdirir → ödənişli mövzu açılır', async () => {
     const sp = await ctx.newPage()
-    await sp.goto(`http://127.0.0.1:${PORT}/profile`)
+    await sp.goto(`http://127.0.0.1:${PORT}/pack`) // kod forması Kabinetdən Paket tabına köçüb
     await sp.getByTestId('code').fill(teacherCode.toLowerCase())
     await sp.getByTestId('redeem').click()
     await sp.getByText(/İnformatika fənninə giriş .* tarixinədək açıldı/).waitFor({ timeout: 15000 })
+    await sp.getByTestId('sub-informatika').waitFor({ timeout: 15000 }) // aktiv paket siyahıda görünür
     await sp.goto(`http://127.0.0.1:${PORT}/room/informatika`)
+    await roomTab('check', sp)
     await sp.getByTestId('topic-2').waitFor()
     expect((await sp.getByTestId('topic-2').getAttribute('aria-disabled')) !== 'true', 'ödənişli mövzu açılmadı')
     await sp.close()
@@ -507,7 +579,6 @@ try {
     expect(sql(`select count(*) from auth.mfa_factors f join auth.users u on u.id = f.user_id where u.phone = '${HOST_DB}' and f.status = 'verified'`) === '1', 'faktor təsdiqlənmədi')
     // Yeni cihazda giriş: telefon OTP-dən sonra autentifikator kodu soruşulur.
     const c2 = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'az-AZ' })
-    await c2.addInitScript(simpleView)
     const p2 = await c2.newPage()
     await p2.goto(`http://127.0.0.1:${PORT}/sign-in`)
     await p2.getByTestId('phone').fill(HOST_LOCAL)
@@ -571,7 +642,9 @@ try {
 
     const sp = await ctx.newPage()
     await sp.goto(`http://127.0.0.1:${PORT}/room/informatika`)
-    await sp.getByText('E2E: Say sistemləri konspekti').click()
+    await roomTab('learn', sp) // şkafın siyahısı "Öyrən" bölməsindədir (sətirlər: lib-<sıra>)
+    const shelf = sp.getByTestId(/^lib-\d+$/)
+    await shelf.filter({ hasText: 'E2E: Say sistemləri konspekti' }).click()
     await sp.getByTestId('library-body').getByText('Onaltılıqda A=10, F=15.').waitFor({ timeout: 15000 })
     expect(await sp.getByText(/№ \d+/).count() > 0, 'konspektdə su nişanı yoxdur')
     await sp.goBack()
@@ -580,7 +653,7 @@ try {
     sp.on('request', (r) => { if (r.url().includes('/storage/v1/object/')) signed.push(r.url()) })
     const [resp] = await Promise.all([
       sp.waitForResponse((r) => r.url().endsWith('/functions/v1/api/library/pdf'), { timeout: 20000 }),
-      sp.getByText('E2E: PDF konspekt').click(),
+      shelf.filter({ hasText: 'E2E: PDF konspekt' }).click(),
     ])
     expect(resp.status() === 200 && resp.headers()['content-type'] === 'application/pdf', 'PDF cavabı deyil: ' + resp.status())
     const { PDFDocument } = require('pdf-lib')
@@ -697,6 +770,9 @@ try {
     expect(sql(`select count(*) from auth.users where phone = '${PHONE_DB}'`) === '0', 'auth istifadəçisi silinmədi')
   })
 } finally {
+  // Pulsuz mərhələ bayrağı əvvəlki dəyərinə qaytarılır (lokal baza başqa işlər üçün dəyişmiş qalmasın).
+  try { if (staffMfaWas === 't') sql(`update public.app_config set staff_mfa_required = true`) } catch (e) { console.log('staff_mfa_required əvvəlki dəyərinə qaytarılmadı: ' + e.message.split('\n')[0]) }
+  try { if (freeAccessWas === 't') sql(`update public.app_config set free_access = true`) } catch (e) { console.log('free_access əvvəlki dəyərinə qaytarılmadı: ' + e.message.split('\n')[0]) }
   console.log(results.join('\n'))
   const serious = consoleErrors.filter((e) => !/favicon|DevTools|Download the React DevTools/.test(e))
   if (serious.length) console.log(`\nBrauzer konsol xətaları (${serious.length}):\n` + serious.slice(0, 10).map((e) => '  - ' + e.slice(0, 200)).join('\n'))

@@ -45,6 +45,11 @@ const ICONS = {
   mail: [['r', 3, 5, 18, 14, 2], ['p', 'M3.5 7l8.5 6 8.5-6']],
   volume: [['p', 'M4 10v4h3.5L12 18V6L7.5 10H4zM15.5 9a4 4 0 010 6M18 6.5a7.5 7.5 0 010 11']],
   ban: [['c', 12, 12, 9], ['p', 'M5.7 5.7l12.6 12.6']],
+  home: [['p', 'M4 11.5l8-7.5 8 7.5M6 10v10h4.5v-6h3v6H18V10']],
+  flag: [['p', 'M6 21V4M6 4.5h11.5l-2.5 4 2.5 4H6']],
+  target: [['c', 12, 12, 8.5], ['c', 12, 12, 4], ['p', 'M12 12h.01']],
+  play: [['p', 'M8 5.5v13l11-6.5-11-6.5z']],
+  cube: [['p', 'M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3zM4 7.5l8 4.5 8-4.5M12 12v9']],
 } as const satisfies Record<string, readonly Shape[]>
 
 export type IconName = keyof typeof ICONS

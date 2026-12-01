@@ -1,4 +1,4 @@
-/** Kabinet: profil, abunə kodu (FR-030), abunələr, məlumat ixracı (FR-007), razılıqlar, hesab silmə (FR-006), çıxış. */
+/** Kabinet: profil, giriş üsulları, məlumat ixracı (FR-007), razılıqlar, hesab silmə (FR-006), çıxış. Abunə kodu (FR-030) Paket tabındadır. */
 import { maskPhone } from '@karyeram/core/src/phone.ts'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { router } from 'expo-router'
@@ -10,10 +10,8 @@ import { t } from '../src/i18n/az'
 import { api, ApiFailure } from '../src/lib/api'
 import { useAuth } from '../src/lib/auth'
 import { saveJson } from '../src/lib/download'
-import { useEnrollments, useSubjects } from '../src/lib/queries'
 import { supabase } from '../src/lib/supabase'
 import { colors, space } from '../src/theme'
-import { fmtDate } from '../src/lib/dates'
 import { MfaSetup } from '../src/components/Mfa'
 
 /** Hər klaviaturada İ hərfi olmaya bilər: "sil", "SIL", "SİL" eyni təsdiq sayılır, serverə dəqiq "SİL" gedir. */
@@ -24,8 +22,6 @@ const msg = (e: unknown) => (e instanceof ApiFailure ? e.message : e instanceof 
 export default function Profile() {
   const { profile, session, signOut, refreshProfile } = useAuth()
   const qc = useQueryClient()
-  const enr = useEnrollments()
-  const subjects = useSubjects()
   const consents = useQuery({
     queryKey: ['consents'],
     queryFn: async () => {
@@ -34,29 +30,12 @@ export default function Profile() {
       return data as { doc: string; version: string; revoked_at: string | null }[]
     },
   })
-  const [code, setCode] = useState('')
-  const [codeMsg, setCodeMsg] = useState<string | null>(null)
-  const [codeErr, setCodeErr] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [del, setDel] = useState('')
   const [showDel, setShowDel] = useState(false)
 
-  const subjectName = (id: string) => subjects.data?.find((s) => s.id === id)?.name ?? id
   const active = (doc: string) => (consents.data ?? []).some((c) => c.doc === doc && !c.revoked_at)
-
-  const redeem = async () => {
-    setCodeErr(null); setCodeMsg(null)
-    const c = code.trim().toUpperCase()
-    if (!/^[A-Z0-9]{4}-?[A-Z0-9]{4}-?[A-Z0-9]{4}$/.test(c)) { setCodeErr(t.profile.codeFormat); return }
-    setBusy('code')
-    try {
-      const r = await api.redeem(c)
-      setCodeMsg(t.profile.redeemed(subjectName(r.subject_id), r.access_until ? fmtDate(r.access_until) : '—'))
-      setCode('')
-      await qc.invalidateQueries({ queryKey: ['enrollments'] })
-    } catch (e) { setCodeErr(msg(e)) } finally { setBusy(null) }
-  }
 
   const exportData = async () => {
     setBusy('export'); setErr(null)
@@ -96,20 +75,6 @@ export default function Profile() {
       </Card>
 
       <LinkIdentity />
-
-      <H level={2}>{t.profile.redeem}</H>
-      <Field testID="code" label={t.profile.redeem} placeholder={t.profile.redeemPh} value={code} onChangeText={setCode}
-        autoCapitalize="characters" autoCorrect={false} maxLength={14} error={codeErr} />
-      {codeMsg ? <P style={{ color: colors.ok }}>{codeMsg}</P> : null}
-      <Button testID="redeem" label={t.profile.redeemBtn} onPress={redeem} loading={busy === 'code'} />
-
-      <H level={2}>{t.profile.subscriptions}</H>
-      {(enr.data ?? []).length === 0 ? <P dim>{t.profile.noSubs}</P> : (enr.data ?? []).map((e) => (
-        <View key={e.subject_id} style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-          <P>{subjectName(e.subject_id)}</P>
-          <P dim small>{fmtDate(e.access_until)}</P>
-        </View>
-      ))}
 
       {staff && (
         <>

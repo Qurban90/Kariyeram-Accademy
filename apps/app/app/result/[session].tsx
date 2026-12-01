@@ -28,10 +28,12 @@ function ResultInner() {
   const r = res.data
   const tone = r.percent >= 80 ? colors.ok : r.percent >= 50 ? colors.warn : colors.bad
 
-  // Test otaqdan başladılıbsa otaq hələ açıqdır: geri qayıdırıq ki, tələbə oturduğu partada qalsın.
   const toRoom = () => {
-    if (from === 'room' && router.canGoBack()) router.back()
-    else router.replace(subject ? { pathname: '/room/[subject]', params: { subject } } : '/')
+    // Test hansı ekrandan başlanıbsa o ekran hələ altdadır: geri qayıdırıq ki, tab ikinci dəfə açılmasın.
+    if ((from === 'room' || from === 'home' || from === 'review') && router.canGoBack()) router.back()
+    else if (from === 'review') router.replace('/review')
+    else if (from === 'home' || !subject) router.replace('/')
+    else router.replace({ pathname: '/room/[subject]', params: { subject } })
   }
 
   const retryMistakes = async () => {
@@ -69,7 +71,7 @@ function ResultInner() {
 
         <ErrorBox message={err} />
         {r.wrong + r.blank > 0 && subject ? <Button testID="retry-mistakes" label={t.result.retryMistakes} onPress={retryMistakes} loading={busy} /> : null}
-        <Button variant="ghost" label={t.result.backToRoom} onPress={toRoom} />
+        <Button variant="ghost" testID="result-back" label={from === 'home' || from === 'review' ? t.result.backHome : t.result.backToRoom} onPress={toRoom} />
 
         <H level={2}>{t.result.review}</H>
         {rev.isLoading && <Loading />}
