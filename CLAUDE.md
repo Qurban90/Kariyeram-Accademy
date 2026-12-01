@@ -103,7 +103,7 @@ Bu bölmə görülən işlərin sıra ilə qısa xülasəsidir ki, yeni sessiya 
 
 ### Hazırkı vəziyyət (2026-12-01)
 
-- **Kod:** dörd tablı öyrənmə paneli, yeni test ekranı, irəliləyiş xülasəsi və sual xətası bildirişi yazılıb (budaq `claude/optimistic-keller-f0ke0o`, `main`-dən irəlidə). Lokal yoxlama: tip yoxlaması, vahid testlər, DB testləri keçir; veb yığımı saxta serverlə brauzerdə açılıb. Veb E2E yeni axına uyğunlaşdırılıb, amma işə salınmayıb.
+- **Kod:** dörd tablı öyrənmə paneli, yeni test ekranı, irəliləyiş xülasəsi və sual xətası bildirişi yazılıb və `main`-ə birləşdirilib (pull request #1, `16a8ffe`). Lokal yoxlama: tip yoxlaması, vahid testlər (150), DB testləri (359 yoxlama), inteqrasiya (12/12) və tam veb E2E (34/34) keçir.
 - **Server (istehsal):** hələ köhnədir. `20261120000001` və sonrakı migrasiyalar, yeni API marşrutları tətbiq olunmayıb: `deploy-backend.yml` işə salınmalıdır (sahibin icazəsi ilə). Ona qədər yeni tətbiq istehsal serveri ilə işləməz (`progress` marşrutu və `test_sessions.total` sütunu yoxdur).
 - **Android:** çökmənin səbəbi 3D modulunun telefonda yüklənməsidir. Telefonda 3D söndürülüb və 3D kodu ekranlara yalnız tənbəl yüklənir. Bu budaqdan yeni APK yığılmayıb və telefonda yoxlanmayıb.
 - **Məzmun:** bazada 247 sual var (Qanunvericilik 208, İnformatika 39). Sahibin saytındakı (`karyeram-ders.karyeram.workers.dev`) 2 186 sual və səsli dərslər köçürülməyib: sayt şəxsi kodla bağlıdır, mənbə fayllar sahibin kompüterindədir.
@@ -129,7 +129,7 @@ Bu bölmə görülən işlərin sıra ilə qısa xülasəsidir ki, yeni sessiya 
 
 ### Növbəti addım (buradan davam et)
 
-1. Sıra (hər biri üçün sahibdən ayrıca icazə): `main`-ə birləşdirmə → `deploy-backend.yml` (migrasiyalar və funksiyalar) → `deploy-web.yml` → `android-apk.yml`. Server tətbiqdən əvvəl yenilənməlidir. APK-dan sonra sahib telefonda yoxlayır: giriş, Əsas ekran, "növbəti addım" ilə test, izah, nəticə, Təkrar, Paket. `js_fatal` gəlməməlidir; `home_data` izi görünməlidir.
+1. Sıra (hər biri üçün sahibdən ayrıca icazə): ~~`main`-ə birləşdirmə~~ (olub, 12-01) → `deploy-backend.yml` (migrasiyalar və funksiyalar) → `deploy-web.yml` → `android-apk.yml`. Deploydan sonra sahib Kabinetdən iki mərhələli qorumanı (TOTP) qoşmalıdır, yoxsa müəllim otağı açılmır. Server tətbiqdən əvvəl yenilənməlidir. APK-dan sonra sahib telefonda yoxlayır: giriş, Əsas ekran, "növbəti addım" ilə test, izah, nəticə, Təkrar, Paket. `js_fatal` gəlməməlidir; `home_data` izi görünməlidir.
 2. İzləri oxumaq (bulud sessiyasında Supabase Management API-nin açarı proksi tərəfindən əlavə olunur, başlıqda yer tutucu yazılır):
 
 ```bash
@@ -149,9 +149,9 @@ fetch(u,{headers:{Authorization:"Bearer sbp_placeholder"}}).then(async r=>{const
 
 ### Bulud sessiyasının məhdudiyyətləri
 
-- Docker bu mühitdə həmişə olmur: olmayanda lokal Supabase qalxmır, inteqrasiya və veb E2E işə salınmır (DB testləri lokal Postgres ilə işləyir). İşə salmadığını "işə salınmayıb" yaz.
+- Docker bu mühitdə həmişə olmur (2026-12-01-də işləyirdi: `dockerd` əl ilə qaldırılır): olmayanda lokal Supabase qalxmır, inteqrasiya və veb E2E işə salınmır (DB testləri lokal Postgres ilə işləyir). İşə salmadığını "işə salınmayıb" yaz. E2E-də brauzer: `E2E_CHROMIUM=/opt/pw-browsers/chromium`.
 - Android emulyatoru işə salmaq olmur (KVM yoxdur, `dl.google.com` bağlıdır). Telefonda yoxlamanı yalnız sahib edə bilər; "telefonda işləyir" demə, sahib təsdiqləməyibsə.
-- `*.supabase.co` və `qurban90.github.io` buradan açılmır; yalnız Management API (`api.supabase.com`) əlçatandır.
+- Şəbəkə mühitin ayarından asılıdır. 2026-12-01-dən `kariyeram-accademy` mühitində şəbəkə tam açıqdır: `ccnwynpcjqtilngounvd.supabase.co`, `qurban90.github.io` və `www.figma.com` açılır; əvvəl yalnız Management API (`api.supabase.com`) əlçatan idi. Mühitin quraşdırma skripti yeni sessiyada `npm ci` edir.
 - Lokal test steki hər sessiyada (bəzən sessiya ortasında da) sönür, yenidən qaldırmaq lazımdır:
 
 ```bash
