@@ -17,7 +17,7 @@
 
 - Sualların strukturlu ixracı: fənn, mövzu, sual, variantlar, düzgün cavab, **hər variant üçün izah**, çətinlik, tələli işarəsi, qanun istinadı. Şablonu biz hazırlayacağıq.
 - İlk sınaq üçün 100 suallıq bir paket (İnformatika təklif olunur).
-- Sualların və izahların müəllif hüququnun sizə məxsus olduğunun təsdiqi.
+- Sualların və izahların müəllif hüququnun sizə məxsus olduğunun təsdiqi. (2026-12-02: sahib həll olunduğunu dedi; Qanunvericiliyin 2 181 sualı bazaya yükləndi. Yazılı sənədi özünüzdə saxlayın.)
 
 ## Hüquqi
 
