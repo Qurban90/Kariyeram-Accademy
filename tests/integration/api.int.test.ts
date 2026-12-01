@@ -4,7 +4,7 @@
  */
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { signHS256 } from '../../supabase/functions/_shared/jwt.ts'
 import { totp } from '../util/totp.mjs'
 
@@ -71,7 +71,19 @@ async function mfaUp(token: string): Promise<{ token: string; factor: string; se
 const DOCS = ['terms', 'privacy', 'age18']
 const dev = () => `dev-${randomUUID().replace(/-/g, '')}`
 
-beforeAll(() => {
+/** API konfiqurasiyanı 1 saniyə keşləyir (lokalda APP_CONFIG_TTL_MS=1000): dəyişiklikdən sonra gözlə. */
+const settle = () => new Promise((r) => setTimeout(r, 1300))
+/** Pulsuz mərhələ və məcburi MFA bayraqları: testlər onları açıq şəkildə qoyur, defolta güvənmir. */
+const setFlags = (f: { free?: boolean; staffMfa?: boolean }) => sql(`update public.app_config set
+  free_access = ${f.free === undefined ? 'free_access' : f.free}, staff_mfa_required = ${f.staffMfa === undefined ? 'staff_mfa_required' : f.staffMfa}`)
+let savedFlags = ''
+
+beforeAll(async () => {
+  // Baza vəziyyəti: kodla abunə və MFA-sız müəllim axınları yoxlanır, ona görə hər iki bayraq söndürülür.
+  // Yeni defoltlar (pulsuz mərhələ açıq, MFA məcburi) aşağıda ayrıca testlərdə yoxlanır; sonda əvvəlki dəyərlər qaytarılır.
+  savedFlags = sql(`select free_access::text || ',' || staff_mfa_required::text from public.app_config`)
+  setFlags({ free: false, staffMfa: false })
+  await settle()
   // İdempotentlik: əvvəlki işdən qalan test istifadəçiləri silinir (kaskad).
   sql(`delete from auth.users where phone like '9945000000%' or email like 'itest-%@karyeram.test'`)
   sql(`insert into public.subjects (id, name) values ('itest', 'İnformatika (test)') on conflict do nothing;
@@ -83,6 +95,11 @@ beforeAll(() => {
               case when i <= 15 then 'aaaaaaaa-0000-4000-8000-000000000001'::uuid else 'aaaaaaaa-0000-4000-8000-000000000002'::uuid end,
               'İnteqrasiya sualı ' || i, '["A","B","C","D"]', i % 4, '["a","b","c","d"]', 'İzah ' || i, 'published'
        from generate_series(1, 30) i on conflict do nothing;`)
+})
+
+afterAll(() => {
+  const [free, staffMfa] = savedFlags.split(',')
+  if (free && staffMfa) sql(`update public.app_config set free_access = ${free}, staff_mfa_required = ${staffMfa}`)
 })
 
 describe('telefon OTP və qorunan test axını', () => {
@@ -134,6 +151,26 @@ describe('telefon OTP və qorunan test axını', () => {
     expect([401, 403, 404]).toContain(rpc.status)
     const s = await api(t, 'session/start', { device, subject: 'itest', mode: 'topic', topicIds: ['aaaaaaaa-0000-4000-8000-000000000002'], size: 10 })
     expect(s.status).toBe(404)
+  })
+
+  it('pulsuz mərhələ (app_config.free_access): abunəsiz tələbə ödənişli mövzunu açır, söndürüləndə yenə bağlanır', async () => {
+    const paid = { device, subject: 'itest', mode: 'topic', topicIds: ['aaaaaaaa-0000-4000-8000-000000000002'], size: 10 }
+    try {
+      setFlags({ free: true })
+      const open = await api(t, 'session/start', paid)
+      expect(open.status, JSON.stringify(open.json)).toBe(200)
+      expect(open.json.total).toBe(10)
+      const p = await api(t, 'progress')
+      expect(p.status, JSON.stringify(p.json)).toBe(200)
+      expect(p.json.topics.find((x: { topic_id: string }) => x.topic_id === 'aaaaaaaa-0000-4000-8000-000000000002')).toMatchObject({ open: true, total: 15 })
+      // Yarımçıq test bağlanır ki, növbəti cəhd aktiv testə ilişməsin.
+      expect((await api(t, 'session/finish', { session: open.json.session_id })).status).toBe(200)
+    } finally {
+      setFlags({ free: false })
+    }
+    const p = await api(t, 'progress')
+    expect(p.json.topics.find((x: { topic_id: string }) => x.topic_id === 'aaaaaaaa-0000-4000-8000-000000000002')).toMatchObject({ open: false })
+    expect((await api(t, 'session/start', paid)).status).toBe(404)
   })
 
   it('yanlış giriş və tokensiz sorğu', async () => {
@@ -304,6 +341,23 @@ describe('müəllim/admin iki mərhələli qoruma (real GoTrue TOTP)', () => {
     const before = await http('/rest/v1/questions?select=id&limit=1', { method: 'GET', token: t0.token })
     expect(before.json.length).toBe(1)
 
+    // Defolt (istehsal) vəziyyəti: MFA hamı üçün məcburidir → MFA qoşmamış işçi aal1 ilə nə marşruta, nə sual bankına çatır.
+    try {
+      setFlags({ staffMfa: true })
+      await settle()
+      const gated = await api(t0.token, 'staff/codes/list', {})
+      expect(gated.status).toBe(403)
+      expect(gated.json.error).toBe('mfa_required')
+      expect((await api(t0.token, 'live/create', {})).json.error).toBe('mfa_required')
+      const closed = await http('/rest/v1/questions?select=id&limit=1', { method: 'GET', token: t0.token })
+      expect(closed.json).toEqual([])
+      // Tələbə axınına toxunmur: adi marşrut aal1 ilə işləyir.
+      expect((await api(t0.token, 'progress')).status).toBe(200)
+    } finally {
+      setFlags({ staffMfa: false })
+      await settle()
+    }
+
     const up = await mfaUp(t0.token)
     expect((await api(up.token, 'admin/audit', {})).status).toBe(200)
     // Köhnə aal1 token: MFA artıq qoşulub → müəllim marşrutları və sual bankı bağlı.
@@ -312,6 +366,15 @@ describe('müəllim/admin iki mərhələli qoruma (real GoTrue TOTP)', () => {
     expect(after.json).toEqual([])
     const withAal2 = await http('/rest/v1/questions?select=id&limit=1', { method: 'GET', token: up.token })
     expect(withAal2.json.length).toBe(1)
+    // Məcburi rejimdə aal2 kifayətdir.
+    try {
+      setFlags({ staffMfa: true })
+      await settle()
+      expect((await api(up.token, 'staff/codes/list', {})).status).toBe(200)
+    } finally {
+      setFlags({ staffMfa: false })
+      await settle()
+    }
     // Yanlış kod qəbul olunmur.
     const c = await http(`/auth/v1/factors/${up.factor}/challenge`, { token: up.token, body: {} })
     const bad = await http(`/auth/v1/factors/${up.factor}/verify`, { token: up.token, body: { challenge_id: c.json.id, code: totp(up.secret) === '000000' ? '111111' : '000000' } })

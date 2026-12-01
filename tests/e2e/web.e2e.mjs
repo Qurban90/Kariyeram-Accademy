@@ -78,8 +78,17 @@ sql(`update public.app_config set free_access = false`)
 // ona görə bayraq yalnız bu lokal test bazasında söndürülür və sonda qaytarılır; MFA qaydasının özü DB testlərində (12, 13) yoxlanır.
 const staffMfaWas = sql(`select staff_mfa_required from public.app_config limit 1`)
 sql(`update public.app_config set staff_mfa_required = false`)
+// Bayraqlar əvvəlki dəyərinə qaytarılır (lokal baza başqa işlər üçün dəyişmiş qalmasın). Brauzer açılmasa da çağırılır.
+const restoreFlags = () => {
+  try { if (staffMfaWas === 't') sql(`update public.app_config set staff_mfa_required = true`) } catch (e) { console.log('staff_mfa_required əvvəlki dəyərinə qaytarılmadı: ' + e.message.split('\n')[0]) }
+  try { if (freeAccessWas === 't') sql(`update public.app_config set free_access = true`) } catch (e) { console.log('free_access əvvəlki dəyərinə qaytarılmadı: ' + e.message.split('\n')[0]) }
+}
 
-const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'] })
+// E2E_CHROMIUM: Playwright-in öz brauzeri yüklənməyən mühitdə (məs. bulud sessiyası) hazır Chromium-un yolu.
+const browser = await chromium.launch({
+  executablePath: process.env.E2E_CHROMIUM || undefined,
+  args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'],
+}).catch((e) => { restoreFlags(); throw e })
 const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, locale: 'az-AZ', acceptDownloads: true })
 // Tətbiq həmişə sadə görünüşlə (dörd tab: Əsas, Fənlər, Təkrar, Paket) açılır. 3D məktəb ayrıca turdur: Paket tabından
 // açılır (/school), yalnız həmin seansda yanılı qalır və saxlanmır (ADR 0009). Ona görə 3D addımları turu özü açır.
@@ -770,9 +779,7 @@ try {
     expect(sql(`select count(*) from auth.users where phone = '${PHONE_DB}'`) === '0', 'auth istifadəçisi silinmədi')
   })
 } finally {
-  // Pulsuz mərhələ bayrağı əvvəlki dəyərinə qaytarılır (lokal baza başqa işlər üçün dəyişmiş qalmasın).
-  try { if (staffMfaWas === 't') sql(`update public.app_config set staff_mfa_required = true`) } catch (e) { console.log('staff_mfa_required əvvəlki dəyərinə qaytarılmadı: ' + e.message.split('\n')[0]) }
-  try { if (freeAccessWas === 't') sql(`update public.app_config set free_access = true`) } catch (e) { console.log('free_access əvvəlki dəyərinə qaytarılmadı: ' + e.message.split('\n')[0]) }
+  restoreFlags()
   console.log(results.join('\n'))
   const serious = consoleErrors.filter((e) => !/favicon|DevTools|Download the React DevTools/.test(e))
   if (serious.length) console.log(`\nBrauzer konsol xətaları (${serious.length}):\n` + serious.slice(0, 10).map((e) => '  - ' + e.slice(0, 200)).join('\n'))
