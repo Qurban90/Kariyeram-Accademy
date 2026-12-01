@@ -35,6 +35,16 @@ describe('sual idxalı', () => {
     expect(r.questions.map((q) => q.stem)).toEqual(['S7'])
     expect(r.warnings.some((w) => w.row === 8 && w.message.includes('2 variantın izahı'))).toBe(true)
   })
+  it('eyni mətn, fərqli variantlar: təkrar deyil', () => {
+    const csv = [HEAD,
+      'qanun;T;Hansı fikir doğrudur?;a;b;c;d;A;;;;;;;;',
+      'qanun;T;hansı fikir doğrudur?;e;f;g;h;B;;;;;;;;',
+      'qanun;T;Hansı fikir doğrudur?;d;c;b;a;C;;;;;;;;', // birinci ilə eyni variantlar (sıra fərqi): təkrar
+    ].join('\n')
+    const r = validateRows(parseCsv(csv))
+    expect(r.questions.map((q) => q.options[0])).toEqual(['a', 'e'])
+    expect(r.errors.map((e) => e.row)).toEqual([4])
+  })
   it('məcburi sütun yoxdursa', () => {
     expect(validateRows(parseCsv('fenn;sual\nx;y')).errors.map((e) => e.message)).toContain('Sütun yoxdur: movzu')
   })
