@@ -92,10 +92,19 @@ Mənbə sahibin Google Drive qovluğudur (fənlər üzrə alt qovluqlar). 2026-1
 - Gitleaks: tarixçədəki yeganə tapıntı RFC 6238 test açarıdır (`.gitleaksignore`); istisna tam tarixçə üzərində lokal yoxlanmayıb.
 - `.claude/skills/`-də üçüncü tərəf skill-ləri var (təxminən 10 MB); tətbiq koduna aid deyil.
 
+## Figma faylı (2026-12-01)
+
+"Karyeram Accademy · V1 mobil": https://www.figma.com/design/yYqhE7E9U71nZkohbbV0Wn . Koddan sonra qurulub; mənbə həmişə `theme.ts` və `ui.tsx`-dir, fərq olsa Figma düzəldilir.
+
+- Səhifələr: Tokenlər, Komponentlər, Ekranlar. Dəyişənlər: `Rəng` (gecə, `colors`), `Rəng · Sinif` (işıqlı, `roomColors`), `Ölçü` (boşluq və künc). İki palitra bir kolleksiyanın iki rejimi deyil, iki ayrı kolleksiyadır: sahibin Figma planı (Starter) kolleksiyada bir rejimə icazə verir.
+- Komponentlər: Button, Badge, Meter, ListRow, Group, StepDock, TabBar, Empty, AnswerOption və 15 ikon. Ekranlar (390×844): Əsas, Əsas · yeni tələbə, Fənlər, Təkrar, Paket, Test · cavabdan sonra.
+- **Yoxlanmayıb:** altı ekranın şəkillə müqayisəsi aparılmayıb. Figma-nın Starter planındakı alət çağırışı limiti quruluş zamanı bitdi ("You've reached the Figma MCP tool call limit"), ondan sonra oxuma çağırışı da rədd olunur. Yalnız iki komponent lövhəsinə şəkillə baxılıb. Limit açılanda ilk iş: ekranları `use_figma` daxilində `node.screenshot()` ilə çəkib veb yığımının ekran şəkilləri ilə tutuşdurmaq (`get_screenshot`-un verdiyi `www.figma.com` ünvanı bulud sessiyasından açılmır). İlk baxılası yerlər: test ekranında su nişanı və başlığın mərkəzlənməsi, "İzah:" sözünün qalınlığı, Paket ekranında kod sahəsi, tabdakı say nişanı.
+- Fraunces Medium Figma-da ayrıca üslub deyil: Regular + dəyişən ox `wght 500`.
+
 ## Əsas fayllar
 
 - 3D məktəb: `apps/app/src/school3d/` (`walk.ts` məntiq və test, `Corridor3D.tsx`, `SchoolCorridor.tsx`, `Room3D.tsx`, `StudyRoom.tsx`, `Auditorium.tsx`, `walls.tsx`, `WalkPad.tsx`, `Rig.tsx`, `Hud.tsx`), `src/lib/view3d.ts`, `src/room/RoomPanel.tsx`, `src/live/LiveListPanel.tsx`.
-- Dizayn: `apps/app/src/theme.ts`, `src/components/ui.tsx`, `Theme.tsx`, `Text.tsx`, `Icon.tsx`, `Brand.tsx`, `Door.tsx`, `RoomScene.tsx`.
+- Dizayn: `apps/app/src/theme.ts`, `src/components/ui.tsx`, `Theme.tsx`, `Text.tsx`, `Icon.tsx`, `Brand.tsx`, `TabBar.tsx`, `RoomScene.tsx`.
 - Ekranlar: `apps/app/app/` (`(tabs)/index` Əsas, `(tabs)/subjects`, `(tabs)/review`, `(tabs)/pack`, `school` 3D tur, `sign-in`, `room/[subject]`, `test/[session]`, `result/[session]`, `live/[id]`, `teacher`, `admin`, `profile`).
 - Öyrənmə dövrəsi: `apps/app/src/lib/learning.ts` (növbəti addım, test ilə), `startTest.ts`, `weak.ts`, `haptics.ts`, `src/components/TabBar.tsx`, `src/room/RoomPanel.tsx`; server `supabase/migrations/20261201000001_learning_loop.sql`.
 - Server: `supabase/functions/_shared/handlers.ts` (API), `router.ts`, `live.ts`, `staff.ts`, `admin.ts`; `supabase/migrations/`.
