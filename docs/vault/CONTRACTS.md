@@ -27,38 +27,47 @@ Yeni marşrut və sxem dəyişikliyi yoxdur.
 - **T3:** mövcud kontrakt dəyişmir. `library_items(subject_id, title, kind text|pdf, free, topic_id)`, oxuma `useLibrary(subject)`, yazı `staff/library/add` (`subject, title, kind, free, body?, path?, bytes?`). Əlavə olunan yalnız toplu yükləmə skriptidir (`scripts/import-library.mts`, sual idxalı ilə eyni üslub: `--dry-run`, `--sql <fayl>`); repoya məzmun yazılmır.
 - **UI ↔ data razılaşması (T3):** "Öyrən" boşdursa `Empty testID="learn-empty"`; "Özünü yoxla"da mövzu yoxdursa `Empty testID="check-empty"`. Mövcud `testID`-lər dəyişmir.
 
-## Dalğa 2 `draft` (Gate 1-dən sonra dondurulur; Paket ekranı [[DECISIONS#A1]] cavabını gözləyir)
+## Dalğa 2 `draft` (Gate 1-dən sonra dondurulur; alış hissəsi mağaza hesablarını gözləyir)
 
 Sahibin qərarlarına əsaslanır: [[DECISIONS#Q2]], [[DECISIONS#Q3]], [[DECISIONS#S1]].
 
-### T4 · Hook sualları və sinxronizasiya
+### T4 · Hook sualları, girişsiz səviyyə testi və sinxronizasiya
 
 Lokal açarlar (`secureStorage`):
 
 | Açar | Dəyər |
 | --- | --- |
 | `karyeram.hooks` | `{ goal: 'dq' \| 'magistr' \| 'both', dailyMinutes: 10 \| 20 \| 40, level: 'new' \| 'some' \| 'strong', at: ISO }` |
-| `karyeram.welcome.seen` | `'1'` (hook ekranı bir dəfə göstərilir) |
+| `karyeram.diag` | `{ items: { question: uuid, chosen: 0..5 \| null, ms: number }[], at: ISO }` |
+| `karyeram.welcome.seen` | `'1'` (qarşılama axını bir dəfə göstərilir) |
 
-Axın: `/welcome` (girişsiz açıq, hook sualları, "Keç" var) → `/sign-in` (OTP) → `/onboarding` (razılıqlar, `account/consent`) → `onboarding/complete` (hook cavabları hesaba yazılır, lokal açar silinir) → mini səviyyə testi (`diagnostic/start`, [[DECISIONS#A3]]) → nəticə → Paket ekranı → Əsas.
+Axın: `/welcome` (girişsiz açıq; hook sualları, "Keç" var) → girişsiz mini səviyyə testi (hər fəndən 1 sual) → nəticə ekranı → `/sign-in` (OTP) → `/onboarding` (razılıqlar, `account/consent`) → `onboarding/complete` (hook cavabları və test cavabları bir çağırışla hesaba yazılır, lokal açarlar silinir) → Paket ekranı (yalnız `store_enabled` açıqdırsa) → Əsas.
 
-Yeni marşrutlar (hər ikisi giriş və razılıq tələb edir):
+Girişsiz marşrutlar (yalnız `apikey`; JWT tələb olunmur; IP üzrə limit: dəqiqədə 10, gündə 100):
 
 | Marşrut | Gövdə | Cavab | Qayda |
 | --- | --- | --- | --- |
-| `onboarding/complete` | `hooks: { goal, dailyMinutes, level } \| null` | `{ onboarding_done_at }` | Bir tranzaksiya, idempotent: təkrar çağırış ilk yazılmış dəyəri saxlayır və eyni cavabı qaytarır |
-| `diagnostic/start` | `device` | `{ session_id, total, subjects: string[] }` | Dərc olunmuş sualı olan hər fəndən 1 sual; sessiya rejimi `diagnostic`; mövcud `question/next`, `answer`, `session/finish` ilə davam edir |
+| `public/diagnostic` | yoxdur | `{ items: { question: uuid, subject: string, subject_name: string, stem: string, options: string[] }[] }` | Dərc olunmuş və `diagnostic = true` işarəli sualı olan hər fəndən təsadüfi 1 sual. Düzgün cavab və izah **yoxdur** |
+| `public/diagnostic/answer` | `question: uuid, chosen: 0..5 \| null` | `{ correct: boolean, correct_index: number, explanation: string \| null }` | Yalnız `diagnostic = true` suallar üçün; başqa sual `404 not_found` |
 
-Sxem (əlavə): `profiles.onboarding_done_at timestamptz null`, `profiles.study_prefs jsonb null` (`goal`, `dailyMinutes`, `level`); `test_sessions.mode`-a `diagnostic` dəyəri.
+Girişli marşrut (razılıqdan sonra):
+
+| Marşrut | Gövdə | Cavab | Qayda |
+| --- | --- | --- | --- |
+| `onboarding/complete` | `hooks: { goal, dailyMinutes, level } \| null`, `diagnostic: { question: uuid, chosen: 0..5 \| null, ms: number }[] \| null` | `{ onboarding_done_at, diagnostic: { total: number, correct: number, bySubject: { subject: string, correct: boolean }[] } \| null }` | Bir tranzaksiya, idempotent (təkrar çağırış ilk yazılanı saxlayır və eyni cavabı qaytarır). Server cavabları özü yoxlayır; `diagnostic` olmayan sual, təkrarlanan sual və 10-dan çox element `400 bad_diagnostic` |
+
+Sxem (əlavə): `questions.diagnostic boolean not null default false` (+ qismən indeks), `profiles.onboarding_done_at timestamptz null`, `profiles.study_prefs jsonb null`, `profiles.diagnostic_result jsonb null`, `app_config.store_enabled boolean not null default false`.
 
 Qaydalar:
-- Mövcud istifadəçi: migrasiya `onboarded_at` dolu olan hər profilə `onboarding_done_at = onboarded_at` yazır; onlar `/welcome`, mini test və Paket ekranına düşmür.
-- Hook cavabı olmayan (atlamış) istifadəçi üçün `hooks: null` göndərilir; `onboarding_done_at` yenə yazılır.
-- Şəbəkə xətası: lokal açar silinmir, növbəti açılışda təkrar göndərilir (itki yoxdur).
+- Mövcud istifadəçi: migrasiya `onboarded_at` dolu olan hər profilə `onboarding_done_at = onboarded_at` yazır; onlar `/welcome`-ə və Paket ekranına düşmür.
+- Mövcud hesabın e-poçtu ilə girən qonaq: `onboarding_done_at` artıq doludur, lokal qonaq məlumatı atılır, onboarding təkrarlanmır.
+- Atlamış istifadəçi üçün `hooks: null`, `diagnostic: null`; `onboarding_done_at` yenə yazılır.
+- Şəbəkə xətası: lokal açarlar silinmir, növbəti açılışda təkrar göndərilir (itki yoxdur).
+- Girişsiz marşrutlar `questions` RLS-ini dəyişmir: oxu `service_role` ilə Edge funksiyada, yalnız `diagnostic` sualları ([[DECISIONS#A3]], ADR 0011).
 
 ### T4 · Paket ekranı (mağaza ödənişi) `#blocked` ([[DECISIONS#A1]])
 
-Kontur: mağaza alışı klientdə (`react-native-purchases` və ya `expo-iap`, Worker A rəsmi sənədlə seçir), alışın təsdiqi serverdə (mağaza bildirişi → Edge funksiya → `enrollments`, `source = 'store'`). Klient heç vaxt özü abunə yazmır. `code/redeem` marşrutu serverdə qalır, tətbiqdəki kod ekranı çıxarılır. Paket nişanı üçün `profile` cavablarında `premium: boolean` (aktiv `enrollments` sətrindən hesablanır).
+Kontur: mağaza alışı klientdə (`react-native-purchases` və ya `expo-iap`, Worker A rəsmi sənədlə seçir), alışın təsdiqi serverdə (mağaza bildirişi → Edge funksiya → `enrollments`, `source = 'store'`). Klient heç vaxt özü abunə yazmır. Mağaza hesabları açılana qədər alış düyməsi yazılmır və `store_enabled = false` ikən ekran axında göstərilmir. `code/redeem` marşrutu serverdə qalır, tətbiqdəki kod ekranı çıxarılır. Paket nişanı üçün profil cavablarında `premium: boolean` (aktiv `enrollments` sətrindən serverdə hesablanır).
 
 ### T5 · Tur statusu
 
