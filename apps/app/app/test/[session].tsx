@@ -1,6 +1,6 @@
 /**
  * Test ekranı. Suallar serverdən bir-bir gəlir; cavab açarı klientdə yoxdur, yalnız cavabdan sonra (imtahanda — sonda) gəlir.
- * Su nişanı + ekran qoruması (SEC-008). Kursor serverdədir: tətbiq bağlansa, test eyni yerdən davam edir.
+ * Ekran qoruması (SEC-008); su nişanı bu ekranda göstərilmir, nəticə baxışında qalır. Kursor serverdədir: tətbiq bağlansa, test eyni yerdən davam edir.
  */
 import { router, useLocalSearchParams } from 'expo-router'
 import { useCallback, useEffect, useRef, useState } from 'react'
