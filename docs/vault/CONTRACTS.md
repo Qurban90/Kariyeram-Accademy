@@ -37,8 +37,8 @@ Lokal açarlar (`secureStorage`):
 
 | Açar | Dəyər |
 | --- | --- |
-| `karyeram.hooks` | `{ goal: 'dq' | 'magistr' | 'both', dailyMinutes: 10 | 20 | 40, level: 'new' | 'some' | 'strong', at: ISO }` |
-| `karyeram.diag` | `{ items: { question: uuid, chosen: 0..5 | null, ms: number }[], at: ISO }` |
+| `karyeram.hooks` | `{ goal: 'dq' \| 'magistr' \| 'both', dailyMinutes: 10 \| 20 \| 40, level: 'new' \| 'some' \| 'strong', at: ISO }` |
+| `karyeram.diag` | `{ items: { question: uuid, chosen: 0..5 \| null, ms: number }[], at: ISO }` |
 | `karyeram.welcome.seen` | `'1'` (qarşılama axını bir dəfə göstərilir) |
 
 Axın: `/welcome` (girişsiz açıq; hook sualları, "Keç" var) → girişsiz mini səviyyə testi (hər fəndən 1 sual) → nəticə ekranı → `/sign-in` (OTP) → `/onboarding` (razılıqlar, `account/consent`) → `onboarding/complete` (hook cavabları və test cavabları bir çağırışla hesaba yazılır, lokal açarlar silinir) → Paket ekranı (yalnız `store_enabled` açıqdırsa) → Əsas.
@@ -48,13 +48,13 @@ Girişsiz marşrutlar (yalnız `apikey`; JWT tələb olunmur; IP üzrə limit: d
 | Marşrut | Gövdə | Cavab | Qayda |
 | --- | --- | --- | --- |
 | `public/diagnostic` | yoxdur | `{ items: { question: uuid, subject: string, subject_name: string, stem: string, options: string[] }[] }` | Dərc olunmuş və `diagnostic = true` işarəli sualı olan hər fəndən təsadüfi 1 sual. Düzgün cavab və izah **yoxdur** |
-| `public/diagnostic/answer` | `question: uuid, chosen: 0..5 | null` | `{ correct: boolean, correct_index: number, explanation: string | null }` | Yalnız `diagnostic = true` suallar üçün; başqa sual `404 not_found` |
+| `public/diagnostic/answer` | `question: uuid, chosen: 0..5 \| null` | `{ correct: boolean, correct_index: number, explanation: string \| null }` | Yalnız `diagnostic = true` suallar üçün; başqa sual `404 not_found` |
 
 Girişli marşrut (razılıqdan sonra):
 
 | Marşrut | Gövdə | Cavab | Qayda |
 | --- | --- | --- | --- |
-| `onboarding/complete` | `hooks: { goal, dailyMinutes, level } | null`, `diagnostic: { question: uuid, chosen: 0..5 | null, ms: number }[] | null` | `{ onboarding_done_at, diagnostic: { total: number, correct: number, bySubject: { subject: string, correct: boolean }[] } | null }` | Bir tranzaksiya, idempotent (təkrar çağırış ilk yazılanı saxlayır və eyni cavabı qaytarır). Server cavabları özü yoxlayır; `diagnostic` olmayan sual, təkrarlanan sual və 10-dan çox element `400 bad_diagnostic` |
+| `onboarding/complete` | `hooks: { goal, dailyMinutes, level } \| null`, `diagnostic: { question: uuid, chosen: 0..5 \| null, ms: number }[] \| null` | `{ onboarding_done_at, diagnostic: { total: number, correct: number, bySubject: { subject: string, correct: boolean }[] } \| null }` | Bir tranzaksiya, idempotent (təkrar çağırış ilk yazılanı saxlayır və eyni cavabı qaytarır). Server cavabları özü yoxlayır; `diagnostic` olmayan sual, təkrarlanan sual və 10-dan çox element `400 bad_diagnostic` |
 
 Sxem (əlavə): `questions.diagnostic boolean not null default false` (+ qismən indeks), `profiles.onboarding_done_at timestamptz null`, `profiles.study_prefs jsonb null`, `profiles.diagnostic_result jsonb null`, `app_config.store_enabled boolean not null default false`.
 
