@@ -27,3 +27,6 @@ apps/app/dist/
 
 # Lokal AI köməkçi konfiqurasiyası/skill-ləri repoya yazılmır
 .claude/
+
+# Obsidian-ın lokal ayarları (hər kompüterdə fərqlidir)
+docs/vault/.obsidian/
