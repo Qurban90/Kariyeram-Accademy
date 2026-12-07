@@ -119,9 +119,18 @@ npm run import:library -- manifest.csv --dry-run
 npm run import:library -- manifest.csv --sql ../idxal/konspekt.sql --ref <project-ref>
 ```
 
-Hər hansı sətirdə xəta varsa heç bir fayl yazılmır (çıxış kodu 1). `--sql` repodan kənarda iki fayl yazır:
+Hər hansı sətirdə xəta varsa heç bir fayl yazılmır (çıxış kodu 1). `--sql` üçün `--ref` məcburidir. Repodan kənarda üç fayl yazılır və **bu sıra ilə** işə salınır (repo qovluğunda, Git Bash; əmr sonda bu sıranı çap edir):
 
-1. `konspekt.upload.sh`: hər PDF üçün `npx supabase storage cp ... ss:///library/<fənn>/<uuid>.pdf --remote=<ref>`. Yol fənn + başlıq + faylın sha256-sından alınır (təkrar yükləmə eyni yola düşür). Əvvəl bu işə salınır (repo qovluğunda, Git Bash).
-2. `konspekt.sql`: bir `DO` bloku (hamısı və ya heç biri). Hər sətir `staff_library_add` ilə yazılır, yəni müəllim otağının yazdığı sətirdən fərqlənmir (`created_by` = `--staff` nömrəli müəllim/admin, defolt 1; audit `library_add`). Eyni fənn + başlıq artıq varsa atlanır. PDF `storage.objects`-də yoxdursa və ya ölçüsü fərqlidirsə heç nə yazılmır. Siyahı manifest sırası ilə görünsün deyə `created_at` sətir nömrəsi qədər saniyə geri çəkilir. İşə salmaq: `npx supabase db query --remote=<ref> --yes -f konspekt.sql`.
+1. **Yükləmə** `konspekt.upload.sh`: hər PDF üçün `npx supabase storage cp ... ss:///library/<fənn>/<uuid>.pdf --remote=<ref>`. Uğursuz `cp` olsa da siyahı sona qədər gedir, sonda uğursuzlar sadalanır və çıxış kodu 1 olur.
+2. **Sınaq** `konspekt.sinaq.sql`: əsl SQL ilə eynidir, amma sonda `SINAQ` istisnası ilə hər şeyi geri qaytarır (yazılacaq/atlanacaq sayı mesajdadır). PDF storage-də yoxdursa ilk belə PDF-də dayanır, ona görə sınaq yalnız yükləmədən **sonra** tam işləyir.
+3. **Əsl işə salma** `konspekt.sql`: bir `DO` bloku (hamısı və ya heç biri). Hər sətir `staff_library_add` ilə yazılır, yəni müəllim otağının yazdığı sətirdən fərqlənmir (`created_by` = `--staff` nömrəli müəllim/admin, defolt 1; audit `library_add`). Eyni fənn + başlıq artıq varsa atlanır. PDF `storage.objects`-də yoxdursa, metadata-da ölçüsü yoxdursa və ya ölçü fayldan fərqlidirsə heç nə yazılmır. Siyahı manifest sırası ilə görünsün deyə `created_at` sətir nömrəsi qədər saniyə geri çəkilir.
 
-`--rollback`: SQL hər şeyi yoxlayır və sonda `SINAQ` istisnası ilə geri qaytarır (istehsalda zərərsiz sınaq). Token və ya açar lazım deyil: Supabase CLI-nin öz girişi işlədilir.
+```bash
+npx supabase db query --remote=<ref> --yes -f konspekt.sinaq.sql
+```
+
+```bash
+npx supabase db query --remote=<ref> --yes -f konspekt.sql
+```
+
+PDF yolu yalnız fənn + başlıqdan alınır (təkrar qaydası ilə eyni: böyük-kiçik hərf fərq etmir), faylın məzmunundan yox. Təkrar işə salmada fayl eyni yola düşür, yetim fayl yaranmır; fayl artıq varsa `cp` xəta verə bilər (gözləniləndir, SQL storage-i özü yoxlayır). **Məhdudiyyət:** eyni başlıqla yeni məzmun yükləmək konspekti düzgün əvəz etmir: SQL sətri atlayır (`bytes` köhnə qalır), `cp` isə eyni yoldakı faylın üzərinə ya yazır, ya xəta verir (CLI-nin bu davranışı yoxlanmayıb). Əvəz etmək üçün əvvəl köhnəsini müəllim otağından sil (`staff/library/delete` faylı da silir), sonra yenidən idxal et. Token və ya açar lazım deyil: Supabase CLI-nin öz girişi işlədilir.
