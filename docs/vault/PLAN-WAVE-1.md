@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 phase: 1
 owner: orchestrator
 updated: 2026-12-07

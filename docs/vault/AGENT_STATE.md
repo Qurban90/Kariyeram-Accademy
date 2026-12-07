@@ -67,9 +67,9 @@ Lint əmri repoda yoxdur (`package.json`): qapılarda "lint" əvəzinə tip yoxl
 
 | ID | Tapşırıq | Sahib | Status |
 | --- | --- | --- | --- |
-| T1 | Qeydiyyatda klaviatura inputları örtür | B | `#p0` planlaşdırılıb |
-| T2 | Aktiv testdə su nişanı gizlənir | B (+ A: `SECURITY.md`) | `#p0` planlaşdırılıb |
-| T3 | İnformatika dərsləri | A (yükləmə aləti) + B (boş vəziyyət) + orkestrator (real konspektlərin yüklənməsi, Q7) | `#p0` səbəb tapılıb; video hissəsi `#blocked` (A2) |
+| T1 | Qeydiyyatda klaviatura inputları örtür | B | `#done` (kod və rəy); telefonda yoxlama gözlənir |
+| T2 | Aktiv testdə su nişanı gizlənir | B (+ A: `SECURITY.md`) | `#done`; E2E işə salınmayıb; vebdə risk R-09 (sahibin seçimi gözlənir) |
+| T3 | İnformatika dərsləri | A (yükləmə aləti) + B (boş vəziyyət) + orkestrator (real konspektlərin yüklənməsi, Q7) | `#done`: 16 PDF istehsalda; tətbiqdə açılması sahibin hesabı ilə yoxlanmayıb; səsli dərslər T10 |
 | T4 | Hook sualları → girişsiz mini test → giriş → Paket | A + B | `#p1` kontrakt qaralaması; alış hissəsi `#blocked` (mağaza hesabları) |
 | T5 | Sadələşdirmə + 3 addımlı tur | B + A | `#p1` kontrakt qaralaması |
 | T6 | Ümumi sual sayının çıxarılması | B | `#p1` planlaşdırılıb (D-03) |
@@ -83,7 +83,7 @@ Lint əmri repoda yoxdur (`package.json`): qapılarda "lint" əvəzinə tip yoxl
 | Qapı | Şərt | Status |
 | --- | --- | --- |
 | Gate 0 | Sahib planı və Q1–Q8-i təsdiqləyir | keçdi (2026-12-07; açıq qalan: A1b qiymət və hədlər) |
-| Gate 1 | Kod review, sadələşdirmə, təzə yoxlama çıxışı, T1 üçün telefon yoxlaması siyahısı | — |
+| Gate 1 | Kod review, sadələşdirmə, təzə yoxlama çıxışı, T1 üçün telefon yoxlaması siyahısı | keçdi (2026-12-07, `19b5391`): typecheck 0, vahid 189/189, DB testləri 16 fayl, veb yığımı; yekun rəy və təkrar rəy "birləşdirməyə hazır". Açıq: telefon yoxlaması, E2E (Docker), push/deploy (sahibin icazəsi) |
 | Gate 2 | Dizayn tənqidi, əlçatanlıq, kod review, yoxlama | — |
 | Gate 3 | Təhlükəsizlik auditi, əlçatanlıq, QA, tam yoxlama, budaqların birləşdirilməsi | — |
 
@@ -96,3 +96,4 @@ Lint əmri repoda yoxdur (`package.json`): qapılarda "lint" əvəzinə tip yoxl
 - 2026-12-07 · İstehsal: İnformatikanın 16 konspekt PDF-i yükləndi (sahibin icazəsi, Q7). İlk cəhddə skript `C:/...` mənbəyinə görə 16/16 uğursuz oldu (heç nə yazılmadı); nisbi yolla yükləndi, alət düzəldildi və istehsalda təkrar yoxlandı (16 "artıq var", say dəyişmədi).
 - 2026-12-07 · Gate 1 (davam edir): iki budaq münaqişəsiz birləşdirildi (`7c85eb0`, backend worktree-də). Birləşmiş kod: typecheck 0, vahid 178/178, DB testləri keçdi, veb yığımı quruldu; giriş ekranı vebdə 390×844 və 360×640-da yoxlandı. Yekun budaq rəyi: kritik yoxdur, "düzəlişlərlə hazır" (SECURITY R-09 və STRIDE sətri, ScreenGuard şərhi, AI_HANDOFF); düzəlişlər işçilərə qaytarıldı. Rəy raundları: T1 3, T3 UI 2, T3 backend 3.
 - 2026-12-07 · T10 kəşfi (səsli dərslər): [[DECISIONS#A2]]. Sahibin seçimi gözlənir (A: saytda qalır, B: tətbiqin içinə köçür).
+- 2026-12-07 · Gate 1 bağlandı. Üç budaq `19b5391`-dədir (`karyeram/roadmap-9`, `-backend`, `-ui`); `main`-dən 33 commit irəlidə, push olunmayıb. Yekun düzəliş dalğası: SECURITY R-09 Orta → Kritik (vebdə test ekranı qorumasız), `%PDF-` yoxlaması, `16_library_import.test.sql` (17 yoxlama), `roomState.ts` + 7 test, `Sheet` konteksti. Növbəti: Dalğa 2-nin dizayn təklifi (hook sualları, tur, tablar, profil şəkli) və kontraktın dondurulması.
