@@ -68,7 +68,7 @@ Native tətbiq açılış mərhələlərinin adını və tutulmayan JS xətasın
 
 | ID | Risk | Ehtimal | Təsir | Səviyyə | Plan |
 | --- | --- | --- | --- | --- | --- |
-| R-01 | Sual bankı başqa telefonla ekrandan çəkilərək köçürülür | Yüksək | Yüksək | **Kritik** | Tam qarşısı alınmır. Su nişanı mənbəni göstərir, limitlər həcmi azaldır, müqavilədə cərimə bəndi (hüquqi) |
+| R-01 | Sual bankı başqa telefonla ekrandan çəkilərək köçürülür | Yüksək | Yüksək | **Kritik** | Tam qarşısı alınmır. Su nişanı mənbəni göstərir, limitlər həcmi azaldır, müqavilədə cərimə bəndi (hüquqi). **Dəyişiklik (2026-12-07, sahibin qərarı, D-02):** aktiv test ekranında (`app/test/[session].tsx`) su nişanı artıq göstərilmir; nəticə baxışında və konspekt ekranında qalır, ekran qoruması (`expo-screen-capture`) dəyişmir. Nəticə: sual ekranının şəklində tələbə nömrəsi olmur, sızan şəklin mənbəyini nömrə ilə tapmaq mümkün deyil |
 | R-02 | Hüquqi mətnlər (şərtlər, məxfilik) hələ yazılmayıb, amma razılıq toplanır | Yüksək | Yüksək | **Kritik** | İstehsala çıxmazdan əvvəl hüquqşünas mətnləri yazmalı, versiya `legal_documents`-ə əlavə olunmalı. Bu, buraxılış bloklayıcısıdır |
 | R-03 | Məlumatın saxlanma yeri qanuna uyğun deyil | Orta | Yüksək | **Yüksək** | Hüquqi rəy; Supabase regionu buna görə seçiləcək |
 | R-04 | Native build-lər (iOS/Android) heç vaxt işə salınmayıb | Yüksək | Yüksək | **Yüksək** | EAS development build, real cihazda yoxlama (ekran qoruması, LiveKit, SecureStore) |
