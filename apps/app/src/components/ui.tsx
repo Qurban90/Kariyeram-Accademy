@@ -3,17 +3,17 @@
  * Vizual qayda: səthlər sakit və tünddür, qızılı yalnız seçimi və növbəti addımı göstərir (bax theme.ts).
  */
 import { router } from 'expo-router'
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ComponentRef, type ReactNode, type RefObject } from 'react'
+import { useContext, useRef, useState, type ComponentRef, type ReactNode } from 'react'
 import {
-  ActivityIndicator, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions,
+  ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions,
   type StyleProp, type TextInputProps, type TextStyle, type ViewStyle,
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { t } from '../i18n/az'
 import { StatusBar } from 'expo-status-bar'
-import { scrollDelta } from '../lib/keyboard'
 import { font, fx, fxOf, radius, roomColors, space, touch, type, type Palette } from '../theme'
 import { Icon, type IconName } from './Icon'
+import { KeyboardFocusContext, useKeyboardScroll } from './KeyboardScroll'
 import { Text } from './Text'
 import { usePalette, useSheet } from './Theme'
 
@@ -23,14 +23,6 @@ export { RoomTheme, usePalette, useSheet } from './Theme'
 
 /* ───────────────────────── Konteynerlər ───────────────────────── */
 
-type InputRef = RefObject<ComponentRef<typeof TextInput> | null>
-
-/** Fokuslanmış sahənin altında əsas düymə (54–56 px) və boşluq üçün saxlanılan məsafə. */
-const KEYBOARD_BELOW = 88
-
-/** Klaviatura rejimində olan `Screen` fokuslanan sahələri bu kontekstlə izləyir. */
-const KeyboardFocusContext = createContext<((input: InputRef) => void) | null>(null)
-
 export function Screen({ children, scroll = true, title, back, right, padded = true, glow, tab, dock, keyboard }: {
   children: ReactNode; scroll?: boolean; title?: string; back?: boolean | (() => void); right?: ReactNode; padded?: boolean
   /** Yuxarıdan düşən fənər işığı: giriş və məktəb zalı kimi "qarşılama" ekranları üçün. */
@@ -39,100 +31,16 @@ export function Screen({ children, scroll = true, title, back, right, padded = t
   tab?: boolean
   /** Sürüşən məzmunun altında sabit qalan sahə: əsas əməl baş barmağın çatdığı yerdə durur (bax `StepDock`). */
   dock?: ReactNode
-  /** Formalı ekran: klaviatura açıldıqda məzmunu yığır və fokuslanmış sahəni altındakı düymə ilə görünən zonaya sürüşdürür. */
+  /**
+   * Formalı ekran: klaviatura açıldıqda məzmunu yığır və fokuslanmış sahəni altındakı düymə ilə görünən zonaya sürüşdürür.
+   * `dock` klaviaturadan yayınan sahənin xaricində qalır, ona görə `keyboard` ekranı `dock`-a güvənməməlidir.
+   */
   keyboard?: boolean
 }) {
   const colors = usePalette()
   const s = useSheet(makeS)
   const activeKeyboard = Boolean(keyboard && scroll && Platform.OS !== 'web')
-  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null)
-  const offsetY = useRef(0)
-  const focusedRef = useRef<InputRef | null>(null)
-  const keyboardTopRef = useRef<number | null>(null)
-  const activeRef = useRef(false)
-  const rafOuter = useRef<number | null>(null)
-  const rafInner = useRef<number | null>(null)
-
-  const cancelPending = useCallback(() => {
-    if (rafOuter.current != null) { cancelAnimationFrame(rafOuter.current); rafOuter.current = null }
-    if (rafInner.current != null) { cancelAnimationFrame(rafInner.current); rafInner.current = null }
-  }, [])
-
-  const ensureVisible = useCallback(() => {
-    if (!activeRef.current) return
-    const scrollNode = scrollRef.current
-    const inputNode = focusedRef.current?.current
-    const kbTop = keyboardTopRef.current
-    if (!scrollNode || !inputNode || kbTop == null) return
-    scrollNode.measureInWindow((_sx, sy, _sw, sh) => {
-      if (!activeRef.current) return
-      const currentInput = focusedRef.current?.current
-      if (!currentInput || sh <= 0) return
-      currentInput.measureInWindow((_fx, fy, _fw, fh) => {
-        if (!activeRef.current) return
-        const currentScroll = scrollRef.current
-        const currentKbTop = keyboardTopRef.current
-        if (!currentScroll || currentKbTop == null || fh <= 0) return
-        const scrollBottom = sy + sh
-        const visibleBottom = currentKbTop > 0 ? Math.min(scrollBottom, currentKbTop) : scrollBottom
-        const delta = scrollDelta(fy, fy + fh, sy, visibleBottom, KEYBOARD_BELOW)
-        if (delta !== 0) {
-          const nextY = Math.max(0, offsetY.current + delta)
-          if (nextY !== offsetY.current) {
-            currentScroll.scrollTo({ y: nextY, animated: true })
-          }
-        }
-      })
-    })
-  }, [])
-
-  // İki kadr gözləyirik ki, `KeyboardAvoidingView` (xüsusən Android-də) yeni hündürlüyü tətbiq etsin.
-  const scheduleEnsureVisible = useCallback(() => {
-    cancelPending()
-    rafOuter.current = requestAnimationFrame(() => {
-      rafOuter.current = null
-      rafInner.current = requestAnimationFrame(() => {
-        rafInner.current = null
-        ensureVisible()
-      })
-    })
-  }, [cancelPending, ensureVisible])
-
-  const onInputFocus = useCallback((input: InputRef) => {
-    focusedRef.current = input
-    if (keyboardTopRef.current != null) {
-      scheduleEnsureVisible()
-    }
-  }, [scheduleEnsureVisible])
-
-  useEffect(() => {
-    if (!activeKeyboard) {
-      activeRef.current = false
-      keyboardTopRef.current = null
-      return
-    }
-    activeRef.current = true
-    const initialTop = Keyboard.metrics()?.screenY ?? null
-    keyboardTopRef.current = initialTop
-    if (initialTop != null && focusedRef.current?.current) {
-      scheduleEnsureVisible()
-    }
-    const showSub = Keyboard.addListener('keyboardDidShow', (e) => {
-      keyboardTopRef.current = e.endCoordinates.screenY
-      scheduleEnsureVisible()
-    })
-    const hideSub = Keyboard.addListener('keyboardDidHide', () => {
-      keyboardTopRef.current = null
-      cancelPending()
-    })
-    return () => {
-      activeRef.current = false
-      cancelPending()
-      showSub.remove()
-      hideSub.remove()
-    }
-  }, [activeKeyboard, cancelPending, scheduleEnsureVisible])
-
+  const { scrollRef, onInputFocus, onScroll, onContentSizeChange } = useKeyboardScroll(activeKeyboard)
   const body = <View style={[padded && s.pad, { gap: space.lg, flexGrow: 1 }]}>{children}</View>
   return (
     <SafeAreaView style={s.screen} edges={tab ? ['top', 'left', 'right'] : ['top', 'left', 'right', 'bottom']}>
@@ -161,7 +69,8 @@ export function Screen({ children, scroll = true, title, back, right, padded = t
               style={{ flex: 1 }}
               contentContainerStyle={{ flexGrow: 1 }}
               keyboardShouldPersistTaps="handled"
-              onScroll={(e) => { offsetY.current = e.nativeEvent.contentOffset.y }}
+              onScroll={onScroll}
+              onContentSizeChange={onContentSizeChange}
               scrollEventThrottle={16}
             >
               {body}
