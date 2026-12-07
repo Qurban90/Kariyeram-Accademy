@@ -14,6 +14,7 @@ import { config } from '../config'
 import { hasAccess, useEnrollments, useLibrary, useProgress, useTopics } from '../lib/queries'
 import { startTest } from '../lib/startTest'
 import { space } from '../theme'
+import { checkState, learnEmpty, type LearnEmpty } from './roomState'
 
 const SIZES = [10, 20, 30, 50] as const
 const MODES: { mode: Mode; title: string; sub: string; icon: IconName }[] = [
@@ -39,7 +40,7 @@ export function RoomPanel({ subject, initial, onDock }: {
   if (topics.isLoading || (picked === null && library.isLoading)) return <Loading />
   const tab: Tab = picked ?? ((library.data ?? []).length ? 'learn' : 'check')
   const access = hasAccess(enr.data, subject)
-  const hasTopics = (topics.data ?? []).length > 0
+  const empty = learnEmpty((topics.data ?? []).length, !!topics.error)
 
   return (
     <View style={{ gap: space.lg }}>
@@ -48,13 +49,13 @@ export function RoomPanel({ subject, initial, onDock }: {
         { value: 'check', label: t.learn.check, icon: 'target', testID: 'room-tab-check' },
       ]} />
       {tab === 'learn'
-        ? <Learn subject={subject} access={!!access} hasTopics={hasTopics} onCheck={() => setPicked('check')} />
+        ? <Learn subject={subject} access={!!access} empty={empty} onCheck={() => setPicked('check')} />
         : <Check subject={subject} access={!!access} onDock={onDock} />}
     </View>
   )
 }
 
-function Learn({ subject, access, hasTopics, onCheck }: { subject: string; access: boolean; hasTopics: boolean; onCheck: () => void }) {
+function Learn({ subject, access, empty, onCheck }: { subject: string; access: boolean; empty: LearnEmpty; onCheck: () => void }) {
   const colors = usePalette()
   const library = useLibrary(subject)
   const items = library.data ?? []
@@ -79,9 +80,9 @@ function Learn({ subject, access, hasTopics, onCheck }: { subject: string; acces
         </Section>
       ) : library.isLoading ? <Loading /> : library.error ? null : (
         <Empty testID="learn-empty" icon="bookOpen" title={t.learn.empty}
-          sub={hasTopics ? t.learn.emptySub : t.learn.emptySubSoon}
-          action={hasTopics ? t.learn.emptyBtn : t.room.otherSubjects}
-          onAction={hasTopics ? onCheck : () => router.navigate('/subjects')} />
+          sub={empty === 'toCheck' ? t.learn.emptySub : empty === 'toSubjects' ? t.learn.emptySubSoon : undefined}
+          action={empty === 'toCheck' ? t.learn.emptyBtn : empty === 'toSubjects' ? t.room.otherSubjects : undefined}
+          onAction={empty === 'toCheck' ? onCheck : empty === 'toSubjects' ? () => router.navigate('/subjects') : undefined} />
       )}
 
       {/* Müəllimlə əlaqə əlavə dəstəkdir: dərsin yerini tutmur. */}
@@ -138,20 +139,17 @@ function Check({ subject, access, onDock }: { subject: string; access: boolean; 
   // Sabit "Başla" düyməsi: uzun mövzu siyahısında da baş barmağın altında qalır.
   const startRef = useRef(start)
   startRef.current = start
-  const noTopics = (topics.data ?? []).length === 0
-  const empty = !topics.isLoading && !topics.error && noTopics
-  const failed = !!topics.error && noTopics
-  const unusable = empty || failed
+  const state = checkState((topics.data ?? []).length, !!topics.error)
   useEffect(() => {
     if (!onDock) return
-    if (unusable) { onDock(null); return }
+    if (state !== 'ready') { onDock(null); return }
     onDock(
       <Dock>
         <ErrorBox message={err} />
         <Button testID="start-test" label={t.room.start} onPress={() => { void startRef.current() }} loading={busy} style={{ minHeight: 54 }} />
       </Dock>,
     )
-  }, [onDock, busy, err, unusable])
+  }, [onDock, busy, err, state])
   useEffect(() => () => onDock?.(null), [onDock])
 
   return (
@@ -164,12 +162,10 @@ function Check({ subject, access, onDock }: { subject: string; access: boolean; 
       ) : null}
       <ErrorBox message={topics.error ? (topics.error as Error).message : null} onRetry={() => topics.refetch()} />
 
-      {unusable ? (
-        empty ? (
-          <Empty testID="check-empty" icon="target" title={t.room.noTopics} sub={t.room.noTopicsSub}
-            action={t.room.otherSubjects} onAction={() => router.navigate('/subjects')} />
-        ) : null
-      ) : (
+      {state === 'empty' ? (
+        <Empty testID="check-empty" icon="target" title={t.room.noTopics} sub={t.room.noTopicsSub}
+          action={t.room.otherSubjects} onAction={() => router.navigate('/subjects')} />
+      ) : state === 'failed' ? null : (
         <>
           <Section title={t.room.topics}>
             <Group>

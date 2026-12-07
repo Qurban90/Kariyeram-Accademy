@@ -34,6 +34,7 @@ export function Screen({ children, scroll = true, title, back, right, padded = t
   /**
    * Formalı ekran: klaviatura açıldıqda məzmunu yığır və fokuslanmış sahəni altındakı düymə ilə görünən zonaya sürüşdürür.
    * `dock` klaviaturadan yayınan sahənin xaricində qalır, ona görə `keyboard` ekranı `dock`-a güvənməməlidir.
+   * `scroll={false}` olduqda və vebdə təsiri yoxdur.
    */
   keyboard?: boolean
 }) {
@@ -194,20 +195,22 @@ export function Sheet({ visible, onClose, title, children, testID }: { visible: 
   const wide = width >= 640
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
-      <View style={[s.scrim, wide ? { justifyContent: 'center', alignItems: 'center', padding: space.xl } : { justifyContent: 'flex-end' }]}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityRole="button" accessibilityLabel={t.common.close} />
-        <View testID={testID} style={[s.sheet, wide ? s.sheetWide : s.sheetNarrow]} accessibilityViewIsModal role="dialog" aria-modal aria-label={title}>
-          {!wide ? <View style={s.grabber} /> : null}
-          <View style={s.sheetHead}>
-            <H level={2} style={{ flex: 1 }}>{title}</H>
-            <Pressable accessibilityRole="button" accessibilityLabel={t.common.close} onPress={onClose} hitSlop={8}
-              style={({ pressed }) => [s.closeBtn, pressed && { backgroundColor: colors.line }]}>
-              <Icon name="x" size={18} color={colors.ivoryDim} />
-            </Pressable>
+      <KeyboardFocusContext.Provider value={null}>
+        <View style={[s.scrim, wide ? { justifyContent: 'center', alignItems: 'center', padding: space.xl } : { justifyContent: 'flex-end' }]}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityRole="button" accessibilityLabel={t.common.close} />
+          <View testID={testID} style={[s.sheet, wide ? s.sheetWide : s.sheetNarrow]} accessibilityViewIsModal role="dialog" aria-modal aria-label={title}>
+            {!wide ? <View style={s.grabber} /> : null}
+            <View style={s.sheetHead}>
+              <H level={2} style={{ flex: 1 }}>{title}</H>
+              <Pressable accessibilityRole="button" accessibilityLabel={t.common.close} onPress={onClose} hitSlop={8}
+                style={({ pressed }) => [s.closeBtn, pressed && { backgroundColor: colors.line }]}>
+                <Icon name="x" size={18} color={colors.ivoryDim} />
+              </Pressable>
+            </View>
+            <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: space.md }} style={{ flexShrink: 1 }}>{children}</ScrollView>
           </View>
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: space.md }} style={{ flexShrink: 1 }}>{children}</ScrollView>
         </View>
-      </View>
+      </KeyboardFocusContext.Provider>
     </Modal>
   )
 }
