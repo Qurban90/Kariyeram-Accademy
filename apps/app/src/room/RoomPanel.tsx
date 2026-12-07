@@ -76,7 +76,7 @@ function Learn({ subject, access, onCheck }: { subject: string; access: boolean;
             })}
           </Group>
         </Section>
-      ) : library.isLoading ? <Loading /> : (
+      ) : library.isLoading ? <Loading /> : library.error ? null : (
         <Empty testID="learn-empty" icon="bookOpen" title={t.learn.empty} sub={t.learn.emptySub} action={t.learn.emptyBtn} onAction={onCheck} />
       )}
 
@@ -134,15 +134,17 @@ function Check({ subject, access, onDock }: { subject: string; access: boolean; 
   // Sabit "Başla" düyməsi: uzun mövzu siyahısında da baş barmağın altında qalır.
   const startRef = useRef(start)
   startRef.current = start
+  const empty = !topics.isLoading && !topics.error && (topics.data ?? []).length === 0
   useEffect(() => {
     if (!onDock) return
+    if (empty) { onDock(null); return }
     onDock(
       <Dock>
         <ErrorBox message={err} />
         <Button testID="start-test" label={t.room.start} onPress={() => { void startRef.current() }} loading={busy} style={{ minHeight: 54 }} />
       </Dock>,
     )
-  }, [onDock, busy, err])
+  }, [onDock, busy, err, empty])
   useEffect(() => () => onDock?.(null), [onDock])
 
   return (
@@ -155,45 +157,52 @@ function Check({ subject, access, onDock }: { subject: string; access: boolean; 
       ) : null}
       <ErrorBox message={topics.error ? (topics.error as Error).message : null} onRetry={() => topics.refetch()} />
 
-      <Section title={t.room.topics}>
-        <Group>
-          {(topics.data ?? []).map((x) => {
-            const can = access || x.free
-            const p = stat.get(x.id)
-            const sub = !can ? t.room.locked : p && p.total > 0 ? t.learn.topicProgress(p.correct, p.total) : !access && x.free ? t.room.free : undefined
-            return (
-              <SelectRow key={x.id} testID={`topic-${x.sort}`} disabled={!can || mode !== 'topic'} locked={!can} selected={mode === 'topic' && picked.has(x.id)}
-                title={x.name} sub={sub} onPress={() => toggle(x.id)} />
-            )
-          })}
-        </Group>
-      </Section>
-
-      <View style={st.modes}>
-        {MODES.map((m) => (
-          <Card key={m.mode} testID={`mode-${m.mode}`} label={m.title} onPress={() => setMode(m.mode)} tone={mode === m.mode ? 'gold' : 'plain'} style={st.mode}>
-            <View style={st.modeHead}>
-              <Icon name={m.icon} size={22} color={mode === m.mode ? colors.gold : colors.ivoryDim} />
-              {mode === m.mode ? <Icon name="check" size={18} color={colors.goldBright} strokeWidth={2.4} /> : null}
-            </View>
-            <H level={3}>{m.title}</H>
-            <P dim small>{m.sub}</P>
-          </Card>
-        ))}
-      </View>
-
-      {mode !== 'exam' && (
-        <View style={{ gap: space.sm }}>
-          <P dim small>{t.room.size}</P>
-          <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
-            {SIZES.map((n) => <Chip key={n} testID={`size-${n}`} label={String(n)} selected={size === n} onPress={() => setSize(n)} />)}
-          </View>
-        </View>
-      )}
-      {onDock ? null : (
+      {empty ? (
+        <Empty testID="check-empty" icon="target" title={t.room.noTopics} sub={t.room.noTopicsSub}
+          action={t.room.otherSubjects} onAction={() => router.navigate('/subjects')} />
+      ) : (
         <>
-          <ErrorBox message={err} />
-          <Button testID="start-test" label={t.room.start} onPress={start} loading={busy} style={{ minHeight: 54 }} />
+          <Section title={t.room.topics}>
+            <Group>
+              {(topics.data ?? []).map((x) => {
+                const can = access || x.free
+                const p = stat.get(x.id)
+                const sub = !can ? t.room.locked : p && p.total > 0 ? t.learn.topicProgress(p.correct, p.total) : !access && x.free ? t.room.free : undefined
+                return (
+                  <SelectRow key={x.id} testID={`topic-${x.sort}`} disabled={!can || mode !== 'topic'} locked={!can} selected={mode === 'topic' && picked.has(x.id)}
+                    title={x.name} sub={sub} onPress={() => toggle(x.id)} />
+                )
+              })}
+            </Group>
+          </Section>
+
+          <View style={st.modes}>
+            {MODES.map((m) => (
+              <Card key={m.mode} testID={`mode-${m.mode}`} label={m.title} onPress={() => setMode(m.mode)} tone={mode === m.mode ? 'gold' : 'plain'} style={st.mode}>
+                <View style={st.modeHead}>
+                  <Icon name={m.icon} size={22} color={mode === m.mode ? colors.gold : colors.ivoryDim} />
+                  {mode === m.mode ? <Icon name="check" size={18} color={colors.goldBright} strokeWidth={2.4} /> : null}
+                </View>
+                <H level={3}>{m.title}</H>
+                <P dim small>{m.sub}</P>
+              </Card>
+            ))}
+          </View>
+
+          {mode !== 'exam' && (
+            <View style={{ gap: space.sm }}>
+              <P dim small>{t.room.size}</P>
+              <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
+                {SIZES.map((n) => <Chip key={n} testID={`size-${n}`} label={String(n)} selected={size === n} onPress={() => setSize(n)} />)}
+              </View>
+            </View>
+          )}
+          {onDock ? null : (
+            <>
+              <ErrorBox message={err} />
+              <Button testID="start-test" label={t.room.start} onPress={start} loading={busy} style={{ minHeight: 54 }} />
+            </>
+          )}
         </>
       )}
     </View>
