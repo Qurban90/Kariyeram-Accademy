@@ -97,3 +97,31 @@ npm run import:questions -- suallar.csv --db "$DATABASE_URL"
 ```
 
 Hər hansı sətirdə xəta varsa heç nə yazılmır (sətir nömrəsi ilə siyahı çıxır). Eyni mövzuda eyni mətnli sual təkrar yazılmır, ona görə yenidən işə salmaq təhlükəsizdir. Defolt status `review` (tələbə görmür); pilot üçün `--status published`. Dərc etmə: tətbiqdə Kabinet → Müəllim otağı.
+
+## Konspekt idxalı
+
+Konspekt şkafını (`library_items`, mətn üçün `library_bodies`) müəllim otağı olmadan toplu doldurmaq üçün: `scripts/import-library.mts` (validasiya `packages/core/src/importLibrary.ts`). Manifest CSV-dir (UTF-8, BOM ola bilər, ayırıcı `;` və ya `,`), fayl yolları manifestə nisbətəndir. Manifest və fayllar repoya yazılmır.
+
+| Sütun | Məcburi | Qayda |
+| --- | --- | --- |
+| Fənn | bəli | Mövcud fənn kodu (`supabase/prod/base.sql`; `--subjects` ilə dəyişmək olar) |
+| Mövzu | xeyr | Mövcud mövzunun adı (yaradılmır; bazada yoxdursa SQL dayanır) |
+| Başlıq | bəli | 1–140 simvol; eyni fənndə təkrar olmaz (böyük-kiçik hərf fərq etmir) |
+| Növ | bəli | `pdf` və ya `text`/`mətn` |
+| Pulsuz | xeyr | bəli/xeyr, defolt bəli. Pulsuz mərhələdə PDF yalnız `bəli` ilə açılır (`_library_access`: mətnə `free_access` kifayətdir, PDF-ə yox) |
+| Fayl | bəli | `pdf`: `.pdf`, ≤ 15 MB (bucket limiti); `text`: `.txt`/`.md`, ≤ 200 000 simvol |
+
+```bash
+npm run import:library -- manifest.csv --dry-run
+```
+
+```bash
+npm run import:library -- manifest.csv --sql ../idxal/konspekt.sql --ref <project-ref>
+```
+
+Hər hansı sətirdə xəta varsa heç bir fayl yazılmır (çıxış kodu 1). `--sql` repodan kənarda iki fayl yazır:
+
+1. `konspekt.upload.sh`: hər PDF üçün `npx supabase storage cp ... ss:///library/<fənn>/<uuid>.pdf --remote=<ref>`. Yol fənn + başlıq + faylın sha256-sından alınır (təkrar yükləmə eyni yola düşür). Əvvəl bu işə salınır (repo qovluğunda, Git Bash).
+2. `konspekt.sql`: bir `DO` bloku (hamısı və ya heç biri). Hər sətir `staff_library_add` ilə yazılır, yəni müəllim otağının yazdığı sətirdən fərqlənmir (`created_by` = `--staff` nömrəli müəllim/admin, defolt 1; audit `library_add`). Eyni fənn + başlıq artıq varsa atlanır. PDF `storage.objects`-də yoxdursa və ya ölçüsü fərqlidirsə heç nə yazılmır. Siyahı manifest sırası ilə görünsün deyə `created_at` sətir nömrəsi qədər saniyə geri çəkilir. İşə salmaq: `npx supabase db query --remote=<ref> --yes -f konspekt.sql`.
+
+`--rollback`: SQL hər şeyi yoxlayır və sonda `SINAQ` istisnası ilə geri qaytarır (istehsalda zərərsiz sınaq). Token və ya açar lazım deyil: Supabase CLI-nin öz girişi işlədilir.

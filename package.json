@@ -13,7 +13,8 @@
     "db:test": "bash supabase/tests/run.sh",
     "test:int": "bash tests/integration/run.sh",
     "test:e2e": "bash tests/e2e/run.sh",
-    "import:questions": "node scripts/import-questions.mts"
+    "import:questions": "node scripts/import-questions.mts",
+    "import:library": "node scripts/import-library.mts"
   },
   "devDependencies": {
     "pdf-lib": "1.17.1",
