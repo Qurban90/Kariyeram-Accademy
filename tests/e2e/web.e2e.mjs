@@ -348,7 +348,7 @@ try {
   })
 
   let answered = 0
-  await step('mövzu testi: serverdən sual, cavab, yazılı nəticə, izah, su nişanı, sual xətası bildirişi, otağa qayıdış', async () => {
+  await step('mövzu testi: serverdən sual, cavab, yazılı nəticə, izah, sual xətası bildirişi, su nişanı yalnız nəticədə, otağa qayıdış', async () => {
     await tid('start-test').click()
     await page.waitForURL('**/test/**', { timeout: 15000 })
     for (let i = 0; i < 12; i++) {
@@ -365,8 +365,8 @@ try {
       expect(marks === 1, 'seçilən variantda yazılı nəticə (verdict-right / verdict-wrong) yoxdur')
       expect(await tid('verdict-right').count() === 1, 'düzgün variant yazı ilə göstərilmir')
       if (i === 0) {
-        // Yalnız görünən element sayılır: altda gizli qalan Paket tabının hesab sətrində də "№" var, o, su nişanı deyil.
-        expect(await page.getByText(/№ \d+/).filter({ visible: true }).count() > 0, 'su nişanı yoxdur')
+        // Test ekranında su nişanı göstərilmir; yalnız görünən element sayılır: altda gizli qalan Paket tabının hesab sətrində də "№" var, o, su nişanı deyil.
+        expect(await page.getByText(/№ \d+/).filter({ visible: true }).count() === 0, 'test ekranında su nişanı görünür')
         await shot('06-test-izah')
         // Sual xətası bildirişi (FR-059): başlıqdakı bayraq düyməsi pəncərəni açır, səbəb seçilir, göndərilir, pəncərə bağlanır.
         await tid('report-open').click()
@@ -387,6 +387,7 @@ try {
     await page.waitForURL('**/result/**', { timeout: 15000 })
     await tid('percent').waitFor()
     await tid('review-1').waitFor({ timeout: 15000 })
+    expect(await page.getByText(/№ \d+/).filter({ visible: true }).count() > 0, 'nəticə ekranında su nişanı yoxdur')
     await shot('07-netice')
     expect(sql(`select count(*) from public.answers a join public.test_sessions s on s.id = a.session_id join auth.users u on u.id = s.student_id where u.phone = '${PHONE_DB}'`) === String(answered), 'cavab sayı uyğun deyil')
     // Test otaqdan başlanıb: nəticədəki "Otağa qayıt" yeni ekran açmır, altda qalan həmin otağa qaytarır.

@@ -4,7 +4,7 @@
  */
 import { isEmail, normalizeAzPhone } from '@karyeram/core/src/phone.ts'
 import { useEffect, useRef, useState } from 'react'
-import { KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import { Lockup } from '../src/components/Brand'
 import { Button, ErrorBox, Field, H, OtpInput, P, Screen, Segmented } from '../src/components/ui'
 import { crumb } from '../src/lib/diag'
@@ -89,50 +89,48 @@ export default function SignIn() {
   }
 
   return (
-    <Screen glow>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-        <View style={{ flex: 1, gap: space.xl }}>
-          <View style={{ gap: space.lg, paddingTop: space.md }}>
-            <Lockup variant="row" />
-            <H style={st.headline}>{t.auth.tagline}</H>
-          </View>
-
-          <View style={{ flex: 1, justifyContent: 'flex-end', gap: space.lg }}>
-            {!sentTo ? (
-              <>
-                {config.authPhone && config.authEmail ? (
-                  <Segmented value={method} onChange={(m) => { setMethod(m); setFieldErr(null); setError(null) }}
-                    options={[{ value: 'phone', label: t.auth.phoneTab, testID: 'tab-phone', icon: 'phone' }, { value: 'email', label: t.auth.emailTab, testID: 'tab-email', icon: 'mail' }]} />
-                ) : null}
-                {method === 'phone' ? (
-                  <Field testID="phone" label={t.auth.phoneLabel} placeholder={t.auth.phoneHint} value={phone} onChangeText={setPhone}
-                    keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" error={fieldErr} onSubmitEditing={send} returnKeyType="send" />
-                ) : (
-                  <Field testID="email" label={t.auth.emailLabel} placeholder={t.auth.emailHint} value={email} onChangeText={setEmail}
-                    keyboardType="email-address" autoCapitalize="none" autoComplete="email" textContentType="emailAddress" error={fieldErr} onSubmitEditing={send} returnKeyType="send" />
-                )}
-                <ErrorBox message={error} />
-                <Button testID="send-code" label={t.auth.sendCode} onPress={send} loading={busy} />
-                <P dim small>{t.auth.privacyNote}</P>
-              </>
-            ) : (
-              <>
-                <View style={{ gap: space.xs }}>
-                  <H level={2}>{t.auth.codeLabel}</H>
-                  <P dim>{method === 'phone' ? t.auth.codeSentPhone(sentTo) : t.auth.codeSentEmail(sentTo)}</P>
-                </View>
-                <OtpInput testID="otp" label={t.auth.codeLabel} value={code} onChange={setCode} onSubmit={verify} autoFocus error={!!error} />
-                <ErrorBox message={error} />
-                <Button testID="verify" label={t.auth.verify} onPress={verify} loading={busy} disabled={code.length !== 6} />
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', gap: space.sm }}>
-                  <Button small variant="quiet" label={t.auth.changeId} onPress={() => { setSentTo(null); setError(null) }} />
-                  <Button small variant="ghost" label={left > 0 ? t.auth.resendIn(left) : t.auth.resend} disabled={left > 0 || busy} onPress={send} />
-                </View>
-              </>
-            )}
-          </View>
+    <Screen glow keyboard>
+      <View style={{ flex: 1, gap: space.xl }}>
+        <View style={{ gap: space.lg, paddingTop: space.md }}>
+          <Lockup variant="row" />
+          <H style={st.headline}>{t.auth.tagline}</H>
         </View>
-      </KeyboardAvoidingView>
+
+        <View style={{ flex: 1, justifyContent: 'flex-end', gap: space.lg }}>
+          {!sentTo ? (
+            <>
+              {config.authPhone && config.authEmail ? (
+                <Segmented value={method} onChange={(m) => { setMethod(m); setFieldErr(null); setError(null) }}
+                  options={[{ value: 'phone', label: t.auth.phoneTab, testID: 'tab-phone', icon: 'phone' }, { value: 'email', label: t.auth.emailTab, testID: 'tab-email', icon: 'mail' }]} />
+              ) : null}
+              {method === 'phone' ? (
+                <Field testID="phone" label={t.auth.phoneLabel} placeholder={t.auth.phoneHint} value={phone} onChangeText={setPhone}
+                  keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" error={fieldErr} onSubmitEditing={send} returnKeyType="send" />
+              ) : (
+                <Field testID="email" label={t.auth.emailLabel} placeholder={t.auth.emailHint} value={email} onChangeText={setEmail}
+                  keyboardType="email-address" autoCapitalize="none" autoComplete="email" textContentType="emailAddress" error={fieldErr} onSubmitEditing={send} returnKeyType="send" />
+              )}
+              <ErrorBox message={error} />
+              <Button testID="send-code" label={t.auth.sendCode} onPress={send} loading={busy} />
+              <P dim small>{t.auth.privacyNote}</P>
+            </>
+          ) : (
+            <>
+              <View style={{ gap: space.xs }}>
+                <H level={2}>{t.auth.codeLabel}</H>
+                <P dim>{method === 'phone' ? t.auth.codeSentPhone(sentTo) : t.auth.codeSentEmail(sentTo)}</P>
+              </View>
+              <OtpInput testID="otp" label={t.auth.codeLabel} value={code} onChange={setCode} onSubmit={verify} autoFocus error={!!error} />
+              <ErrorBox message={error} />
+              <Button testID="verify" label={t.auth.verify} onPress={verify} loading={busy} disabled={code.length !== 6} />
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', gap: space.sm }}>
+                <Button small variant="quiet" label={t.auth.changeId} onPress={() => { setSentTo(null); setError(null) }} />
+                <Button small variant="ghost" label={left > 0 ? t.auth.resendIn(left) : t.auth.resend} disabled={left > 0 || busy} onPress={send} />
+              </View>
+            </>
+          )}
+        </View>
+      </View>
     </Screen>
   )
 }

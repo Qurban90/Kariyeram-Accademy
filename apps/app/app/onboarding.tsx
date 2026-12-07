@@ -38,7 +38,7 @@ export default function Onboarding() {
   }
 
   return (
-    <Screen>
+    <Screen keyboard>
       <H>{t.onboarding.title}</H>
       <P dim>{t.onboarding.lead}</P>
       <Field testID="name" label={t.onboarding.nameLabel} placeholder={t.onboarding.namePh} value={name} onChangeText={setName}
