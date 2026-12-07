@@ -8,7 +8,6 @@ import { AppState, Pressable, StyleSheet, View } from 'react-native'
 import { Text } from '../../src/components/Text'
 import { useScreenGuard } from '../../src/components/ScreenGuard'
 import { Badge, Bar, Button, Dock, ErrorBox, Field, Group, Icon, IconButton, Loading, P, RoomTheme, Screen, SelectRow, Sheet, usePalette, useSheet } from '../../src/components/ui'
-import { Watermark } from '../../src/components/Watermark'
 import { t } from '../../src/i18n/az'
 import { api, ApiFailure, type AnswerResult, type Question, type ReportReason } from '../../src/lib/api'
 import { tapResult, tapSelect } from '../../src/lib/haptics'
@@ -238,7 +237,6 @@ function TestRunnerInner() {
         <ErrorBox message={report.err} />
         <Button testID="report-send" label={t.report.send} onPress={sendReport} loading={report.busy} />
       </Sheet>
-      <Watermark value={q.watermark} />
     </View>
   )
 }
