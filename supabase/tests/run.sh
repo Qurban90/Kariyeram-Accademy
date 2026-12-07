@@ -20,8 +20,6 @@ else
   # Windows-da initdb defolt olaraq WIN1252 seçir (Azərbaycan hərfləri yazılmır): klaster UTF8 yaradılır.
   INITDB_OPTS=()
   if command -v cygpath >/dev/null 2>&1; then DATA="$(cygpath -m "$DATA")"; INITDB_OPTS=(-E UTF8 --locale=C); fi
-  # libpq URI-də boşluq olmaz (məs. "KARYERAM ACC"): %20 ilə kodlanır; boşluqsuz yolda dəyişmir.
-  HOST="${DATA// /%20}"
   AS=()
   if [[ "$(id -u)" == "0" ]]; then AS=(runuser -u postgres --); fi
   if [[ ! -d "$DATA/data" ]]; then
@@ -32,16 +30,20 @@ else
   # listen_addresses= (boş, TCP yox): cmd '' dırnaqlarını silmir, boş dəyər hər iki qabıqda eynidir.
   "${AS[@]}" "$PGBIN/pg_ctl" -D "$DATA/data" -o "-p 54329 -k \"$DATA\" -c listen_addresses=" -l "$DATA/log" -w start >/dev/null
   trap '"${AS[@]}" "$PGBIN/pg_ctl" -D "$DATA/data" -m fast stop >/dev/null' EXIT
-  URL="postgresql://postgres@/postgres?host=$HOST&port=54329"
-  psql "$URL" -q -X -c "drop database if exists karyeram_test" -c "create database karyeram_test" >/dev/null
-  URL="postgresql://postgres@/karyeram_test?host=$HOST&port=54329"
+  # Soket qovluğu URI-yə yazılmır (boşluq, #, %, & URI-ni sındırır): libpq onu PGHOST-dan oxuyur.
+  export PGHOST="$DATA" PGPORT=54329 PGUSER=postgres
+  psql "dbname=postgres" -q -X -c "drop database if exists karyeram_test" -c "create database karyeram_test" >/dev/null
+  URL="dbname=karyeram_test"
 fi
 
 run_sql -f "$HERE/00_supabase_stub.sql" >/dev/null
 for f in "$MIG"/*.sql; do run_sql -f "$f" >/dev/null; done
 # Köhnə testlər abunə qaydasını yoxlayır: pulsuz mərhələ bayrağı söndürülür (14_free_access onu ayrıca yoxlayır).
 run_sql -c "update public.app_config set free_access = false" >/dev/null
+# Testlər öz qovluğundan işə salınır: \copy fixtures/... (klient tərəfi) yolu buna nisbidir.
+cd "$HERE"
 for t in "$HERE"/*.test.sql; do
   echo "== $(basename "$t")"
-  run_sql -f "$t" 2>&1 | sed -n 's/^.*NOTICE:  //p; /FAIL/p; /BÜTÜN/p; /ERROR/p'
+  # "error:" — psql-in klient xətaları (məs. \copy faylı tapılmadı) da görünsün.
+  run_sql -f "$t" 2>&1 | sed -n 's/^.*NOTICE:  //p; /FAIL/p; /BÜTÜN/p; /ERROR/p; /error:/p'
 done
