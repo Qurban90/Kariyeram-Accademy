@@ -36,6 +36,8 @@ Niyə İnformatikada hiss olunur: Qanunvericilikdə 20 mövzu göründüyü üç
 
 Düzəliş istiqaməti (missiyanın ikinci yolu): səliqəli boş vəziyyət + məzmun yükləmə mexanizmi. Real konspektin yüklənməsi sahibin qərarıdır ([[DECISIONS#Q7]]).
 
+**Nəticə (2026-12-07):** yuxarıdakı cədvəl düzəlişdən əvvəlki vəziyyətdir. Sahibin icazəsi ilə İnformatikanın 16 konspekt PDF-i yükləndi (`npm run import:library`: fayllar → sınaq → real yazı). Bazadan yoxlanıb: `library_items` 16 sətir (`informatika`, `pdf`, `free = true`), hər sətrin `bytes` dəyəri saxlanan faylın ölçüsü ilə eynidir, 16 `library_add` audit sətri. Təkrar işə salma heç nə dəyişmir (16 "artıq var"). Tətbiqdə açılması sahibin hesabı ilə yoxlanmayıb. Fənn otağında boş və xəta vəziyyətləri düzəldilib (`RoomPanel.tsx`, `src/room/roomState.ts`).
+
 ## T1 · Qeydiyyat ekranında klaviatura inputları örtür `#p0` (ilkin səbəb, cihazda təsdiqlənməyib)
 
 Koddan görünən səbəb (`apps/app/app/sign-in.tsx:93-126`, `apps/app/src/components/ui.tsx:25-60`):

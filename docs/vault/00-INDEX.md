@@ -34,11 +34,11 @@ Bu qovluq Obsidian-da "Open folder as vault" ilə açılır. Mənbə həmişə k
 - Vəziyyət: `AuthProvider` (`src/lib/auth.tsx`), `@tanstack/react-query` (`src/lib/queries.ts`), `secureStorage` (`src/lib/storage*.ts`). Kənar state kitabxanası yoxdur.
 - Dizayn sistemi: `src/theme.ts`, `src/components/ui.tsx`, bütün mətnlər `src/i18n/az.ts`.
 - Server: Supabase (Postgres + RLS, bütün yazılar `security definer` RPC, Edge Function `api`, Auth yalnız OTP). Marşrutlar `supabase/functions/_shared/router.ts`.
-- Testlər: Vitest (151 vahid test), SQL testləri (`supabase/tests`), inteqrasiya və veb E2E (lokal Supabase + Docker tələb edir).
+- Testlər: Vitest (Faza 0-da 151 vahid test; say dalğalarla artır, cari rəqəm [[AGENT_STATE]]-dədir), SQL testləri (`supabase/tests`), inteqrasiya və veb E2E (lokal Supabase + Docker tələb edir).
 - Quraşdırılmayıb: klaviatura kitabxanası, kamera/QR skaner, QR generator, bildiriş (push), ödəniş, şəkil seçici, AsyncStorage.
 
 ## Bu kompüterin məhdudiyyətləri
 
-- Docker yoxdur: `test:int` və `test:e2e` burada işə salınmır. `db:test` üçün PostgreSQL 17 var (`C:\Program Files\PostgreSQL\17\bin` PATH-a əlavə olunmalıdır; hələ yoxlanmayıb).
+- Docker yoxdur: `test:int` və `test:e2e` burada işə salınmır. `db:test` PostgreSQL 17 ilə işləyir (`PATH="/c/Program Files/PostgreSQL/17/bin:$PATH" npm run db:test`; 2026-12-07-də keçdi).
 - Native (Android/iOS) yoxlaması yalnız sahibin telefonunda mümkündür. iOS yığımı heç vaxt olmayıb.
 - `gh` yoxdur; push, PR, deploy hər dəfə sahibin ayrıca icazəsi ilə.
