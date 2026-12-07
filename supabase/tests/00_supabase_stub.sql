@@ -15,6 +15,14 @@ grant execute on function auth.uid() to anon, authenticated, service_role;
 alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
 alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
 alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
+-- Storage: yalnız konspekt idxalının istifadə etdiyi sütunlar (bucket-lər, obyektin adı və metadata.size).
+-- Bu sxem mövcud olanda library migrasiyaları "library" bucket-ini yaradır (real Supabase-dəki kimi).
+create schema if not exists storage;
+create table if not exists storage.buckets (
+  id text primary key, name text not null, public boolean default false, file_size_limit bigint, allowed_mime_types text[]);
+create table if not exists storage.objects (
+  id uuid primary key default gen_random_uuid(), bucket_id text references storage.buckets (id), name text, metadata jsonb,
+  unique (bucket_id, name));
 create schema if not exists tests;
 grant usage on schema tests to public;
 create or replace function tests.ok(cond boolean, msg text) returns void language plpgsql as $$
