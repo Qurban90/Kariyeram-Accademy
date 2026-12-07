@@ -15,7 +15,7 @@
  * Hər hansı xəta varsa heç bir fayl yazılmır (çıxış kodu 1).
  */
 import { createHash, randomBytes } from 'node:crypto'
-import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, openSync, readFileSync, readSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, relative, resolve } from 'node:path'
 import {
   buildLibrarySql, buildUploadScript, libraryNextSteps, libraryPdfPath, parseLibraryArgs, parseLibraryManifest, relativeSource,
@@ -23,7 +23,8 @@ import {
 } from '../packages/core/src/importLibrary.ts'
 
 const ROOT = resolve(import.meta.dirname, '..')
-const a = parseLibraryArgs(process.argv.slice(2))
+const fwd = (p: string) => p.replace(/\\/g, '/')
+const a =parseLibraryArgs(process.argv.slice(2))
 if ('error' in a) { console.error(a.error); process.exit(a.code) }
 
 // Fənn kodları: --subjects və ya istehsalın əsas məlumatı (supabase/prod/base.sql). SQL də bazada yenidən yoxlayır.
@@ -35,9 +36,14 @@ const abs = (p: string) => resolve(dir, p)
 const isFile = (p: string) => existsSync(abs(p)) && statSync(abs(p)).isFile()
 const readText = (p: string) => readFileSync(abs(p), 'utf8').replace(/^﻿/, '').replace(/\r\n/g, '\n')
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex')
+const fileHead = (p: string, n: number) => {
+  const fd = openSync(abs(p), 'r')
+  try { const b = Buffer.alloc(n); return b.subarray(0, readSync(fd, b, 0, n, 0)).toString('latin1') } finally { closeSync(fd) }
+}
 
+// Ölçü (bytes) və sətir nömrəsi (line) manifest sətrindədir: fayl bir dəfə stat edilir.
 const { rows, errors } = parseLibraryManifest(readFileSync(a.manifest, 'utf8'), {
-  subjects, fileExists: isFile, fileBytes: (p) => statSync(abs(p)).size, readText,
+  subjects, fileExists: isFile, fileBytes: (p) => statSync(abs(p)).size, readText, fileHead,
 })
 for (const e of errors) console.log(`XƏTA  sətir ${e.line}: ${e.message}`)
 if (errors.length) {
@@ -51,7 +57,7 @@ for (const r of rows) {
   const s = sum.get(r.subject) ?? { pdf: 0, text: 0, free: 0, bytes: 0 }
   s[r.kind]++
   if (r.free) s.free++
-  s.bytes += statSync(abs(r.file)).size
+  s.bytes += r.bytes ?? 0
   sum.set(r.subject, s)
 }
 console.log(`Manifest: ${rows.length} konspekt`)
@@ -70,15 +76,12 @@ if (!rel.startsWith('..') && !isAbsolute(rel)) {
   process.exit(2)
 }
 
-// Xəta yoxdursa hər data sətri bir LibraryRow-dur: manifest sətri = indeks + 2 (SQL xəta mesajı və siyahı sırası üçün).
 // PDF mənbəyi repo qovluğuna nisbidir (Supabase CLI C:/... mənbəni qəbul etmir); fayl başqa diskdədirsə heç nə yazılmır.
 let items: (LibraryItemSql & { src: string })[]
 try {
-  items = rows.map((r, i) => {
-    const base = { ...r, line: i + 2 }
-    if (r.kind === 'text') return { ...base, src: '', path: null, bytes: null, body: readText(r.file) }
-    return { ...base, src: relativeSource(ROOT, abs(r.file)), path: libraryPdfPath(r.subject, r.title, sha256), bytes: statSync(abs(r.file)).size, body: null }
-  })
+  items = rows.map((r) => r.kind === 'text'
+    ? { ...r, src: '', path: null, bytes: null, body: readText(r.file) }
+    : { ...r, src: relativeSource(ROOT, abs(r.file)), path: libraryPdfPath(r.subject, r.title, sha256), body: null })
 } catch (e) {
   console.error(`XƏTA: ${(e as Error).message}. Heç nə yazılmadı.`)
   process.exit(1)
@@ -90,9 +93,8 @@ const files = { sql: `${stem}.sql`, rehearsal: `${stem}.sinaq.sql`, upload: `${s
 const pdfs = items.filter((x): x is typeof x & { path: string } => x.kind === 'pdf')
 writeFileSync(files.sql, buildLibrarySql(items, { staffNo: a.staffNo, tag }), 'utf8')
 writeFileSync(files.rehearsal, buildLibrarySql(items, { staffNo: a.staffNo, rollback: true, tag }), 'utf8')
-if (pdfs.length) writeFileSync(files.upload, buildUploadScript(pdfs, a.ref!, ROOT.replace(/\\/g, '/')), 'utf8')
+if (pdfs.length) writeFileSync(files.upload, buildUploadScript(pdfs, a.ref!, fwd(ROOT)), 'utf8')
 
-const fwd = (p: string) => p.replace(/\\/g, '/')
 console.log(`\nYazıldı: ${fwd(files.sql)}, ${fwd(files.rehearsal)}${pdfs.length ? `, ${fwd(files.upload)} (${pdfs.length} PDF)` : ''}`)
 console.log('\nSıra (repo qovluğunda, Git Bash):')
 for (const s of libraryNextSteps({ ref: a.ref!, sql: fwd(files.sql), rehearsal: fwd(files.rehearsal), upload: pdfs.length ? fwd(files.upload) : null })) console.log(s)

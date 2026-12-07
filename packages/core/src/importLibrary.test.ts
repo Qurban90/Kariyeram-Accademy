@@ -17,12 +17,15 @@ const FILES: Record<string, number | string> = {
   'uzun.txt': 'x'.repeat(LIBRARY_LIMITS.bodyChars + 1),
   'bosluq.txt': '   ',
   'yanlis.docx': 10,
+  'sahte.pdf': '[DEMO] .pdf adlandırılmış mətn faylı',
 }
 const opts = {
   subjects: SUBJECTS,
   fileExists: (p: string) => p in FILES,
   fileBytes: (p: string) => { const v = FILES[p]; return typeof v === 'number' ? v : (v ?? '').length },
   readText: (p: string) => String(FILES[p] ?? ''),
+  // Rəqəmli girişlər əsl PDF sayılır (başlanğıcı %PDF-), mətnlilər öz məzmunu ilə başlayır.
+  fileHead: (p: string, n: number) => { const v = FILES[p]; return (typeof v === 'number' ? '%PDF-1.7\n' : String(v ?? '')).slice(0, n) },
 }
 const parse = (lines: string[]) => parseLibraryManifest([HEAD, ...lines].join('\n'), opts)
 
@@ -31,9 +34,20 @@ describe('konspekt idxalı: manifest', () => {
     const r = parseLibraryManifest(`﻿${HEAD}\ninformatika;;[DEMO] 01. Əsaslar;pdf;;a.pdf\ninformatika;Say sistemləri;[DEMO] Qeyd;mətn;xeyr;qeyd.md\n`, opts)
     expect(r.errors).toEqual([])
     expect(r.rows).toEqual([
-      { subject: 'informatika', topic: null, title: '[DEMO] 01. Əsaslar', kind: 'pdf', free: true, file: 'a.pdf' },
-      { subject: 'informatika', topic: 'Say sistemləri', title: '[DEMO] Qeyd', kind: 'text', free: false, file: 'qeyd.md' },
+      { line: 2, subject: 'informatika', topic: null, title: '[DEMO] 01. Əsaslar', kind: 'pdf', free: true, file: 'a.pdf', bytes: 1000 },
+      { line: 3, subject: 'informatika', topic: 'Say sistemləri', title: '[DEMO] Qeyd', kind: 'text', free: false, file: 'qeyd.md', bytes: 16 },
     ])
+  })
+
+  it('fileBytes verilməyibsə bytes null; sətir nömrəsi xətalı sətirlər atlansa da düzgündür', () => {
+    const r = parseLibraryManifest(`${HEAD}\nfizika;;[DEMO] X;pdf;;a.pdf\ninformatika;;[DEMO] Y;pdf;;a.pdf`, { subjects: SUBJECTS, fileExists: () => true })
+    expect(r.rows).toEqual([{ line: 3, subject: 'informatika', topic: null, title: '[DEMO] Y', kind: 'pdf', free: true, file: 'a.pdf', bytes: null }])
+  })
+
+  it('.pdf adlı, amma %PDF- ilə başlamayan fayl rədd olunur (sətir nömrəsi ilə)', () => {
+    const r = parse(['informatika;;[DEMO] A;pdf;;a.pdf', 'informatika;;[DEMO] Saxta;pdf;;sahte.pdf'])
+    expect(r.errors).toEqual([{ line: 3, message: 'Fayl: PDF deyil (başlanğıcı %PDF- deyil; adı dəyişdirilmiş fayl ola bilər)' }])
+    expect(r.rows.map((x) => x.title)).toEqual(['[DEMO] A'])
   })
 
   it('vergül ayırıcı və dırnaqlı başlıq', () => {

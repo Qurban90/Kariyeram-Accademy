@@ -8,7 +8,13 @@
  */
 import { normHeader, parseCsv } from './importQuestions.ts'
 
-export interface LibraryRow { subject: string; topic: string | null; title: string; kind: 'text' | 'pdf'; free: boolean; file: string }
+export interface LibraryRow {
+  /** Manifestin CSV sətri (başlıq = 1). */
+  line: number
+  subject: string; topic: string | null; title: string; kind: 'text' | 'pdf'; free: boolean; file: string
+  /** Faylın ölçüsü (bayt); fileBytes verilməyibsə null. */
+  bytes: number | null
+}
 export interface LibraryIssue { line: number; message: string }
 export interface LibraryManifestOptions {
   subjects: string[]
@@ -16,6 +22,8 @@ export interface LibraryManifestOptions {
   fileBytes?: (p: string) => number
   /** Mətn konspektinin gövdəsi (uzunluq yoxlaması üçün). Verilməsə yoxlanmır. */
   readText?: (p: string) => string
+  /** Faylın ilk n baytı (latin1). PDF-in %PDF- ilə başladığını yoxlamaq üçün; verilməsə yoxlanmır. */
+  fileHead?: (p: string, n: number) => string
 }
 
 /** Bazadakı real məhdudiyyətlər: 20261104000011_library.sql (title 1..140, body 1..200000), 20261104000014_pdf_stamp.sql (bucket 15 MB). */
@@ -71,18 +79,25 @@ export function parseLibraryManifest(csv: string, opts: LibraryManifestOptions):
     const free = parseFree(get('pulsuz'))
     if (free === null) errs.push(`Pulsuz: "${get('pulsuz')}" olmaz (bəli və ya xeyr)`)
 
+    let bytes: number | null = null
     if (!file) errs.push('Fayl: yazılmayıb')
     else if (kind === 'pdf' && ext(file) !== '.pdf') errs.push('Fayl: pdf növü üçün uzantı .pdf olmalıdır')
     else if (kind === 'text' && !['.txt', '.md'].includes(ext(file))) errs.push('Fayl: text növü üçün uzantı .txt və ya .md olmalıdır')
     else if (kind && !opts.fileExists(file)) errs.push(`Fayl: tapılmadı (${file})`)
-    else if (kind === 'pdf' && opts.fileBytes) {
-      const b = opts.fileBytes(file)
-      if (b < 1) errs.push('Fayl: PDF boşdur')
-      else if (b > LIBRARY_LIMITS.pdfBytes) errs.push(`Fayl: PDF 15 MB-dan böyükdür (${(b / 1048576).toFixed(1)} MB; bucket limiti)`)
-    } else if (kind === 'text' && opts.readText) {
-      const body = opts.readText(file)
-      if (!body.trim()) errs.push('Fayl: mətn boşdur')
-      else if (chars(body) > LIBRARY_LIMITS.bodyChars) errs.push(`Fayl: mətn ${LIBRARY_LIMITS.bodyChars} simvoldan uzundur (${chars(body)})`)
+    else if (kind) {
+      // Ölçü bir dəfə oxunur və sətirdə saxlanır (CLI yenidən stat etmir).
+      bytes = opts.fileBytes ? opts.fileBytes(file) : null
+      if (kind === 'pdf' && bytes !== null && bytes < 1) errs.push('Fayl: PDF boşdur')
+      else if (kind === 'pdf' && bytes !== null && bytes > LIBRARY_LIMITS.pdfBytes) {
+        errs.push(`Fayl: PDF 15 MB-dan böyükdür (${(bytes / 1048576).toFixed(1)} MB; bucket limiti)`)
+      } else if (kind === 'pdf' && opts.fileHead && !opts.fileHead(file, 5).startsWith('%PDF-')) {
+        // Yoxsa səhv yalnız açılışda (su nişanı vurulanda) üzə çıxardı.
+        errs.push('Fayl: PDF deyil (başlanğıcı %PDF- deyil; adı dəyişdirilmiş fayl ola bilər)')
+      } else if (kind === 'text' && opts.readText) {
+        const body = opts.readText(file)
+        if (!body.trim()) errs.push('Fayl: mətn boşdur')
+        else if (chars(body) > LIBRARY_LIMITS.bodyChars) errs.push(`Fayl: mətn ${LIBRARY_LIMITS.bodyChars} simvoldan uzundur (${chars(body)})`)
+      }
     }
 
     // Təkrar = eyni fənn və eyni başlıq (böyük-kiçik hərf fərq etmir). Bazada da eyni qayda ilə atlanır.
@@ -91,7 +106,7 @@ export function parseLibraryManifest(csv: string, opts: LibraryManifestOptions):
 
     if (errs.length) { errs.forEach((message) => errors.push({ line, message })); return }
     seen.set(key, line)
-    rows.push({ subject, topic, title, kind: kind!, free: free!, file })
+    rows.push({ line, subject, topic, title, kind: kind!, free: free!, file, bytes })
   })
   return { rows, errors }
 }
