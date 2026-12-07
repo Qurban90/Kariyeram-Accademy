@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { buildLibrarySql, LIBRARY_LIMITS, parseLibraryManifest, uuidFromHex, type LibraryItemSql } from './importLibrary.ts'
+import {
+  buildLibrarySql, buildUploadScript, LIBRARY_LIMITS, libraryNextSteps, libraryPdfPath, libraryTitleKey, parseLibraryArgs, parseLibraryManifest,
+  uuidFromHex, type LibraryItemSql,
+} from './importLibrary.ts'
 
 const HEAD = 'Fənn;Mövzu;Başlıq;Növ;Pulsuz;Fayl'
 const SUBJECTS = ['informatika', 'qanun']
@@ -87,6 +90,13 @@ describe('konspekt idxalı: manifest', () => {
     expect(msg(13)).toContain('sətir 12')
   })
 
+  it('təkrar yoxlaması bazanın lower() qaydası ilə eynidir: "I" və "i" təkrardır', () => {
+    const r = parse(['informatika;;[DEMO] I;pdf;;a.pdf', 'informatika;;[DEMO] i;pdf;;b.pdf'])
+    expect(r.errors).toEqual([{ line: 3, message: 'təkrar: eyni fənn və başlıq (sətir 2)' }])
+    expect(libraryTitleKey('[DEMO] I')).toBe(libraryTitleKey('[DEMO] i'))
+    expect(libraryTitleKey('[DEMO] İ')).toBe(libraryTitleKey('[DEMO] i'))
+  })
+
   it('140 simvol başlıq (Azərbaycan hərfləri ilə) keçir', () => {
     const r = parse([`informatika;;${'ə'.repeat(140)};pdf;;a.pdf`])
     expect(r.errors).toEqual([])
@@ -123,6 +133,13 @@ describe('konspekt idxalı: SQL', () => {
     expect(sql).not.toMatch(/\brollback\b/i)
   })
 
+  it('PDF qapısı: metadata-da ölçü yoxdursa keçmir (coalesce yoxdur), aydın mesaj', () => {
+    expect(sql).not.toMatch(/coalesce/i)
+    expect(sql).toContain('PDF storage-də yoxdur')
+    expect(sql).toContain('ölçüsü məlum deyil')
+    expect(sql).toContain('ölçüsü fərqlidir')
+  })
+
   it('sınaq rejimi (rollback): sonda istisna atır, heç nə qalmır', () => {
     const s = buildLibrarySql(items, { staffNo: 7, rollback: true, tag: (() => { let i = 0; return () => `$t${i++}$` })() })
     expect(s).toContain('student_no = 7')
@@ -134,9 +151,55 @@ describe('konspekt idxalı: SQL', () => {
     expect(() => buildLibrarySql(items, { staffNo: 1.5, tag: () => '$x$' })).toThrow()
   })
 
+  it('PDF yolu yalnız fənn + başlıqdan (fayl məzmunundan yox): məzmun dəyişsə də eyni yol', () => {
+    const seen: string[] = []
+    const hash = (s: string) => { seen.push(s); return '0123456789abcdef'.repeat(4) }
+    const a = libraryPdfPath('informatika', '[DEMO] Hardware', hash)
+    const b = libraryPdfPath('informatika', '[DEMO] HARDWARE', hash)
+    expect(a).toBe(b)
+    expect(a).toMatch(/^informatika\/[0-9a-f-]{36}\.pdf$/)
+    expect(seen).toEqual(['informatika\n[demo] hardware', 'informatika\n[demo] hardware'])
+  })
+
   it('uuidFromHex: storage yolunun formatı', () => {
     const u = uuidFromHex('0123456789abcdef0123456789abcdef0123456789abcdef')
     expect(u).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
     expect(`informatika/${u}.pdf`).toMatch(/^[a-z0-9-]{1,40}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.pdf$/)
+  })
+})
+
+describe('konspekt idxalı: CLI köməkçiləri', () => {
+  it('arqumentlər: --dry-run; --sql üçün --ref məcburidir (çıxış 1)', () => {
+    expect(parseLibraryArgs(['m.csv', '--dry-run'])).toMatchObject({ manifest: 'm.csv', dry: true, staffNo: 1 })
+    expect(parseLibraryArgs(['m.csv', '--sql', 'o.sql'])).toMatchObject({ code: 1 })
+    expect((parseLibraryArgs(['m.csv', '--sql', 'o.sql']) as { error: string }).error).toContain('--ref')
+    expect(parseLibraryArgs(['m.csv', '--sql', 'o.sql', '--ref', '<project-ref>'])).toMatchObject({ code: 1 })
+    expect(parseLibraryArgs(['m.csv', '--sql', 'o.sql', '--ref', 'abcdefghijklmnopqrst', '--staff', '3', '--subjects', 'a, b']))
+      .toMatchObject({ manifest: 'm.csv', dry: false, sqlOut: 'o.sql', ref: 'abcdefghijklmnopqrst', staffNo: 3, subjects: ['a', 'b'] })
+    expect(parseLibraryArgs(['m.csv'])).toMatchObject({ code: 2 })
+    expect(parseLibraryArgs(['m.csv', '--dry-run', '--staff', '0'])).toMatchObject({ code: 2 })
+  })
+
+  it('yükləmə skripti: hamısını yoxlayır, uğursuzları sadalayır, xəta varsa sıfırdan fərqli çıxış', () => {
+    const sh = buildUploadScript([
+      { title: "[DEMO] O'Brien", path: 'informatika/0a1b2c3d-0000-4000-8000-000000000000.pdf', abs: 'C:/x y/a.pdf' },
+      { title: '[DEMO] B', path: 'informatika/0a1b2c3d-0000-4000-8000-000000000001.pdf', abs: 'C:/x y/b.pdf' },
+    ], 'abcdefghijklmnopqrst')
+    expect(sh).not.toMatch(/set -e/)
+    expect(sh.match(/npx supabase storage cp /g)).toHaveLength(2)
+    expect(sh).toContain(String.raw`echo '[1/2] [DEMO] O'\''Brien'`)
+    expect(sh).toContain("--remote='abcdefghijklmnopqrst'")
+    expect(sh).toContain('failed+=(')
+    expect(sh).toContain(String.raw`printf '  %s\n' "${'$'}{failed[@]}"`)
+    expect(sh).toMatch(/exit 1/)
+  })
+
+  it('növbəti addımlar: yükləmə → sınaq → əsl işə salma', () => {
+    const steps = libraryNextSteps({ ref: 'abcdefghijklmnopqrst', sql: 'C:/o/k.sql', rehearsal: 'C:/o/k.sinaq.sql', upload: 'C:/o/k.upload.sh' }).join('\n')
+    const a = steps.indexOf('k.upload.sh'), b = steps.indexOf('k.sinaq.sql'), c = steps.indexOf("'C:/o/k.sql'")
+    expect(a).toBeGreaterThan(-1)
+    expect(b).toBeGreaterThan(a)
+    expect(c).toBeGreaterThan(b)
+    expect(libraryNextSteps({ ref: 'r', sql: 'k.sql', rehearsal: 'k.sinaq.sql', upload: null }).join('\n')).not.toContain('upload')
   })
 })

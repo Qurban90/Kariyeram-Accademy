@@ -22,6 +22,13 @@ export interface LibraryManifestOptions {
 export const LIBRARY_LIMITS = { titleChars: 140, bodyChars: 200_000, pdfBytes: 15 * 1024 * 1024 } as const
 
 const chars = (s: string) => [...s].length
+
+/**
+ * Təkrar açarı: bazadakı `lower(title)` müqayisəsi ilə uyğun olmalıdır (o, "I"-ni "i" edir; az locale-in I→ı qaydası yoxdur).
+ * "İ" JS-də "i̇" (i + nöqtə) olur, glibc lower() isə "i": nöqtə atılır. Açar bazadan bir az "kobud" ola bilər
+ * (artıq xəta — zərərsiz), amma heç vaxt incə olmamalıdır (bazada səssiz atlanma).
+ */
+export const libraryTitleKey = (title: string) => title.toLowerCase().replace(/i̇/g, 'i')
 const ext = (p: string) => (p.match(/\.[^./\\]+$/)?.[0] ?? '').toLowerCase()
 
 function parseKind(v: string): 'text' | 'pdf' | null {
@@ -79,7 +86,7 @@ export function parseLibraryManifest(csv: string, opts: LibraryManifestOptions):
     }
 
     // Təkrar = eyni fənn və eyni başlıq (böyük-kiçik hərf fərq etmir). Bazada da eyni qayda ilə atlanır.
-    const key = `${subject}|${title.toLocaleLowerCase('az')}`
+    const key = `${subject}|${libraryTitleKey(title)}`
     if (title && seen.has(key)) errs.push(`təkrar: eyni fənn və başlıq (sətir ${seen.get(key)})`)
 
     if (errs.length) { errs.forEach((message) => errors.push({ line, message })); return }
@@ -97,6 +104,15 @@ export function uuidFromHex(hex: string): string {
   h[16] = '89ab'[parseInt(h[16]!, 16) & 3]!
   const s = h.join('')
   return `${s.slice(0, 8)}-${s.slice(8, 12)}-${s.slice(12, 16)}-${s.slice(16, 20)}-${s.slice(20, 32)}`
+}
+
+/**
+ * PDF-in storage yolu: <fənn>/<uuid>.pdf, uuid yalnız fənn + başlıq açarından (bazadakı təkrar qaydası ilə eyni).
+ * Faylın məzmunu daxil deyil: məzmun dəyişsə də yol dəyişmir, ona görə bazada atlanan sətir üçün yetim fayl yaranmır.
+ * `hash` — sha256 hex (çağıran tərəf verir; core saf qalır).
+ */
+export function libraryPdfPath(subject: string, title: string, hash: (s: string) => string): string {
+  return `${subject}/${uuidFromHex(hash(`${subject}\n${libraryTitleKey(title)}`))}.pdf`
 }
 
 export interface LibraryItemSql {
@@ -141,7 +157,7 @@ export function buildLibrarySql(items: LibraryItemSql[], o: LibrarySqlOptions): 
   return `-- Konspekt idxalı (scripts/import-library.mts). Bir DO bloku: xəta olsa heç nə yazılmır.
 do ${d}
 declare
-  v_staff uuid; v_topic uuid; v_res jsonb; v_now timestamptz := now();
+  v_staff uuid; v_topic uuid; v_res jsonb; v_now timestamptz := now(); v_size text;
   v_added int := 0; v_skipped int := 0; r record;
 begin
   select id into v_staff from public.profiles where student_no = ${o.staffNo};
@@ -163,9 +179,12 @@ begin
       continue;
     end if;
     if r.kind = 'pdf' then
-      if not exists (select 1 from storage.objects so where so.bucket_id = 'library' and so.name = r.path
-                       and coalesce((so.metadata ->> 'size')::bigint, r.bytes) = r.bytes) then
-        raise exception 'sətir %: PDF storage-də yoxdur və ya ölçüsü fərqlidir: library/%', r.n, r.path;
+      v_size := null;
+      select so.metadata ->> 'size' into v_size from storage.objects so where so.bucket_id = 'library' and so.name = r.path;
+      if not found then raise exception 'sətir %: PDF storage-də yoxdur: library/%', r.n, r.path; end if;
+      if v_size is null then raise exception 'sətir %: PDF-in ölçüsü məlum deyil (storage metadata-da size yoxdur): library/%', r.n, r.path; end if;
+      if v_size <> r.bytes::text then
+        raise exception 'sətir %: PDF-in ölçüsü fərqlidir: library/% (storage %, fayl % bayt)', r.n, r.path, v_size, r.bytes;
       end if;
     end if;
     v_res := public.staff_library_add(v_staff, r.subject, v_topic, r.title, r.kind, r.free, r.body, r.path, r.bytes);
@@ -178,4 +197,56 @@ end ${d};
 -- Yoxlama: fənn üzrə şkafdakı sətirlər.
 select subject_id, kind, count(*) as say from public.library_items group by 1, 2 order by 1, 2;
 `
+}
+
+// ---------- CLI köməkçiləri (scripts/import-library.mts) ----------
+
+export interface LibraryArgs { manifest: string; dry: boolean; sqlOut?: string; ref?: string; staffNo: number; subjects?: string[] }
+export const LIBRARY_USAGE = 'İstifadə: npm run import:library -- <manifest.csv> --dry-run\n' +
+  '          npm run import:library -- <manifest.csv> --sql <çıxış.sql> --ref <project-ref> [--staff 1] [--subjects a,b]'
+
+/** Arqumentlər. Xəta: { error, code } (2 = istifadə səhvi, 1 = --sql üçün --ref yoxdur və ya yanlışdır). */
+export function parseLibraryArgs(argv: string[]): LibraryArgs | { error: string; code: number } {
+  const valued = ['--sql', '--ref', '--staff', '--subjects']
+  const flag = (n: string) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : undefined }
+  const manifest = argv.find((a, i) => !a.startsWith('--') && !valued.includes(argv[i - 1] ?? ''))
+  const dry = argv.includes('--dry-run'), sqlOut = flag('--sql'), ref = flag('--ref')
+  const staffNo = Number(flag('--staff') ?? '1')
+  if (!manifest || (!dry && !sqlOut)) return { error: LIBRARY_USAGE, code: 2 }
+  if (!Number.isInteger(staffNo) || staffNo < 1) return { error: '--staff: müsbət tam ədəd (profiles.student_no)', code: 2 }
+  if (sqlOut && !ref) return { error: '--sql üçün --ref <project-ref> məcburidir (yükləmə əmrləri və SQL əmri ona yazılır)', code: 1 }
+  if (ref !== undefined && !/^[a-z0-9][a-z0-9-]{0,62}$/.test(ref)) return { error: `--ref: yanlış layihə kodu "${ref}"`, code: 1 }
+  const subjects = flag('--subjects')?.split(',').map((s) => s.trim()).filter(Boolean)
+  return { manifest, dry, staffNo, ...(sqlOut ? { sqlOut } : {}), ...(ref ? { ref } : {}), ...(subjects ? { subjects } : {}) }
+}
+
+/** Bash üçün tək dırnaq. */
+const shq = (s: string) => `'${s.replace(/'/g, String.raw`'\''`)}'`
+
+/**
+ * PDF yükləmə skripti: hər fayl üçün `supabase storage cp`; xəta olsa da siyahını sona qədər gedir,
+ * sonda uğursuzları sadalayır və hər hansı biri uğursuzdursa çıxış kodu 1 olur.
+ */
+export function buildUploadScript(pdfs: { title: string; path: string; abs: string }[], ref: string): string {
+  return ['#!/usr/bin/env bash',
+    '# PDF-ləri şəxsi "library" bucket-inə yükləyir (scripts/import-library.mts yaradıb). Repo qovluğunda, SQL-dən ƏVVƏL işə sal.',
+    'set -uo pipefail', 'failed=()',
+    ...pdfs.map((x, k) => `echo ${shq(`[${k + 1}/${pdfs.length}] ${x.title}`)}\n` +
+      `npx supabase storage cp ${shq(x.abs)} ${shq(`ss:///library/${x.path}`)} --remote=${shq(ref)} --content-type application/pdf --experimental --yes` +
+      ` || failed+=(${shq(`${x.path}  ${x.abs}`)})`),
+    'if [ ${#failed[@]} -gt 0 ]; then',
+    '  echo "Uğursuz cp: ${#failed[@]} / ' + pdfs.length + ' (fayl artıq varsa bu gözləniləndir; SQL storage-i özü yoxlayır):"',
+    '  printf \'  %s\\n\' "${failed[@]}"',
+    '  exit 1',
+    'fi',
+    `echo "Bütün PDF-lər yükləndi (${pdfs.length})."`, ''].join('\n')
+}
+
+/** Çap olunan sıra: yükləmə → sınaq (geri qaytarılır) → əsl işə salma. Sınaq PDF-lər storage-də olandan sonra mənalıdır. */
+export function libraryNextSteps(o: { ref: string; sql: string; rehearsal: string; upload: string | null }): string[] {
+  const s: string[] = []
+  if (o.upload) s.push(`bash ${shq(o.upload)}    # PDF-lər storage-ə (əvvəlcə bu)`)
+  s.push(`npx supabase db query --remote=${o.ref} --yes -f ${shq(o.rehearsal)}    # SINAQ: hər şeyi yoxlayır, "SINAQ ..." xətası ilə geri qaytarır`)
+  s.push(`npx supabase db query --remote=${o.ref} --yes -f ${shq(o.sql)}    # əsl yazı`)
+  return s.map((x, i) => `  ${i + 1}. ${x}`)
 }
