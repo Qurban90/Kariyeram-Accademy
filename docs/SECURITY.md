@@ -39,9 +39,9 @@ Native tətbiq açılış mərhələlərinin adını və tutulmayan JS xətasın
 | I | Cavab açarı sualla gəlir | `next_question` açarı qaytarmır; E2E səhifədə `answer_index` axtarır | DB + E2E |
 | I | İmtahanda nəticəni əvvəlcədən görmək | İmtahanda `submit_answer` yalnız `accepted` qaytarır | DB testi |
 | I | Bankı skreypinq (avtomat) | Gündəlik limit (Bakı günü), sürət medianı < 1.5 san → 1 saat dayandırma, bir aktiv sessiya, tək cihaz | DB testləri |
-| I | Ekran şəkli ilə sızma | Android: FLAG_SECURE; iOS: aşkarlanma + audit; su nişanı (`student_no`) | **Native cihazda yoxlanmayıb** (yalnız kod) |
+| I | Ekran şəkli ilə sızma | Android: FLAG_SECURE; iOS: aşkarlanma + audit; su nişanı (`student_no`) nəticə baxışında və konspektdə. **İstisna (D-02, 2026-12-07):** aktiv test ekranında su nişanı yoxdur. Vebdə ekran qoruması və aşkarlanma yoxdur (R-09) | **Native cihazda yoxlanmayıb** (yalnız kod) |
 | I | Ödənişli konspekti abunəsiz oxumaq | Gövdə klientə bağlı cədvəldə; `library_open` icazə yoxlayır; PDF şəxsi bucket-də, yalnız 5 dəq imzalı URL | DB + E2E (imzasız URL rədd) |
-| T | Yükləmə yolu ilə başqa fayla yazmaq | Yolu server yaradır, DB `<fənn>/<uuid>.pdf` formatını tələb edir | DB testi |
+| T | Yükləmə yolu ilə başqa fayla yazmaq | Yolu server (müəllim otağı) və ya toplu idxal aləti (`scripts/import-library.mts`, yalnız sahibin Supabase CLI girişi ilə) yaradır; hər iki halda `staff_library_add` `<fənn>/<uuid>.pdf` formatını tələb edir | DB testi (09, 16) |
 | I | Başqasının chat/iştirakçı məlumatı | RLS: yalnız iştirakçı və host | İnteqrasiya + E2E (Realtime) |
 | I | Sirlərin repoya düşməsi | `.env*` gitignore, CI-də gitleaks | gitleaks GitHub Actions-da hər push-da işləyir (2026-11-12: tapılan yeganə hal RFC 6238 açıq test açarıdır, `.gitleaksignore`-da) |
 | **D**enial of service | Böyük gövdə | 64 KB limit | Kod |
@@ -76,7 +76,7 @@ Native tətbiq açılış mərhələlərinin adını və tutulmayan JS xətasın
 | R-06 | IP səviyyəsində rate limit yoxdur | Orta | Orta | Orta | Supabase/edge limitləri ölçülməli, lazım olsa WAF |
 | R-07 | Yük testi yalnız lokal edilib (PERF-001..003, bax PERFORMANCE.md) | Yüksək | Orta | Orta | k6 skriptləri, LiveKit Cloud yük testi |
 | R-08 | ~~`APP_ORIGINS` boşdursa CORS `*`~~ | Orta | Aşağı | **Bağlanıb (2026-11-20)** | `APP_ORIGINS` təyin olunmayıbsa `Access-Control-Allow-Origin` başlığı heç göndərilmir (native tətbiq CORS istəmir); naməlum origin də cavabsız qalır. Veb üçün istehsalda `APP_ORIGINS` təyin edilməlidir (DEPLOYMENT.md) |
-| R-09 | Veb versiyada ekran qoruması yoxdur | Yüksək | Orta | Orta | Vebdə yalnız su nişanı; istəyə görə test vebdə bağlana bilər |
+| R-09 | Vebdə aktiv test ekranında nə ekran qoruması, nə su nişanı var | Yüksək | Yüksək | **Kritik** | Vebdə ekran qoruması texniki olaraq mümkün deyil və ekran şəkli aşkarlanmır (`ScreenGuard` vebdə işləmir, audit-ə siqnal getmir). 2026-12-07-dən (D-02, sahibin qərarı) aktiv test ekranında su nişanı da yoxdur: vebdə sualın ekran şəkli həm asandır, həm də anonimdir. **Səviyyə Orta → Kritik (2026-12-07):** təsir Orta → Yüksək, çünki su nişanı sızan şəklin mənbəyini göstərən yeganə vasitə idi; aktiv (sual bankı) və təhdid R-01 ilə eynidir, vebdə isə çəkmək ondan da asandır. Vebdə qalan tədbirlər həcmi azaldır, şəkli və mənbəni yox: sual serverdən bir-bir gəlir, cavab açarı yalnız cavabdan sonra (ADR-0003); gündəlik sual limiti (defolt 400); sürət yoxlaması (median < 1.5 san → 1 saat dayandırma), bir aktiv sessiya, tək cihaz; audit və `question_views` (kim hansı sualı nə vaxt görüb, 35 gün). **Sahibin qərarı gözlənilir:** su nişanını yalnız vebdə test ekranında saxlamaq, testi vebdə bağlamaq və ya riski qəbul etmək |
 | R-10 | Asılılıq zəiflikləri (npm) | Orta | Orta | Orta | 2026-11-04 `npm audit --omit=dev`: 6 orta (glob/minimatch, Expo build alətlərində, işləyən tətbiqdə deyil). Avtomatik düzəliş Expo-nu köhnə versiyaya endirir, ona görə Expo yeniləmələri izlənir. Dependabot (plan) |
 | R-12 | Vebdə sessiya tokeni `localStorage`-dadır (XSS olarsa oğurlana bilər) | Aşağı | Yüksək | Orta | Üçüncü tərəf skript yoxdur; istehsalda CSP başlığı; native-də SecureStore |
 | R-13 | PDF konspekt endirilib yayıla bilər | Orta | Orta | Aşağı | **Azaldılıb (2026-11-04):** fayla birbaşa ünvan verilmir; server hər açılışda hər səhifəyə və metadataya tələbə nömrəsi və tarixi yazır (sızan nüsxənin mənbəyi görünür). Qalan risk: su nişanını PDF redaktoru ilə silmək mümkündür (gizli, görünməz nişan — plan) |
@@ -97,7 +97,7 @@ Repoda heç bir real sir yoxdur. Lokal test açarları (`devkey/secret`, Supabas
 
 ## 6. Hadisəyə reaksiya (qısa)
 
-1. Sızma şübhəsi: `audit_events`-də `client_screenshot`, `suspended_pace`, `device_replaced` axtar; su nişanındakı nömrə ilə tələbəni tap.
+1. Sızma şübhəsi: `audit_events`-də `client_screenshot`, `suspended_pace`, `device_replaced` axtar. Su nişanındakı nömrə ilə tələbəni tapmaq yalnız nəticə baxışı və konspekt ekranlarının şəkillərində mümkündür; aktiv test ekranında su nişanı yoxdur (D-02). Belə şəkildə namizədləri `question_views`-dan (həmin sualı kim, nə vaxt görüb; 35 gün saxlanır) daralt.
 2. Sir sızıbsa: dərhal rotasiya (Supabase panel, LiveKit panel), sonra `supabase secrets set`, funksiyaları yenidən deploy.
 3. Hesab bloklama: **Admin otağı → İstifadəçilər → Dayandır** (səbəb məcburidir, audit-ə yazılır; GoTrue qadağası ilə dərhal qüvvəyə minir). Canlı dərsdə `live/ban`.
 4. Kütləvi problem (məs. məlumat sızması, səhv buraxılış): **Admin otağı → Tətbiq → Texniki iş rejimi** bütün API-ni bağlayır (ixrac/silmə istisna); köhnə tətbiq versiyası üçün minimum versiyanı qaldırın.
