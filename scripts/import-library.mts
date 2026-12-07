@@ -6,7 +6,8 @@
  *   npm run import:library -- <manifest.csv> --sql <çıxış.sql> --ref <project-ref> [--staff 1] [--subjects a,b]
  *
  * --sql üç fayl yazır (repodan KƏNARDA olmalıdır: mətn konspektinin gövdəsi SQL-in içindədir):
- *   <çıxış>.upload.sh  hər PDF üçün `supabase storage cp` (yol <fənn>/<uuid>.pdf, uuid fənn + başlıqdan); uğursuz cp → çıxış 1.
+ *   <çıxış>.upload.sh  repo qovluğuna keçir və hər PDF üçün `supabase storage cp` (mənbə repo-ya nisbi, hədəf <fənn>/<uuid>.pdf,
+ *                      uuid fənn + başlıqdan); "artıq var" xəta sayılmır, əsl xəta → çıxış 1. PDF repo ilə eyni diskdə olmalıdır.
  *   <çıxış>.sinaq.sql  əsl SQL ilə eyni, amma sonda "SINAQ" istisnası ilə geri qaytarılır (heç nə yazılmır).
  *   <çıxış>.sql        bir DO bloku: staff_library_add ilə yazır, eyni fənn + başlıq atlanır, PDF storage-də yoxdursa hamısı geri.
  * Sıra: upload.sh → sinaq.sql → .sql (sınaq PDF-lər storage-də olandan sonra mənalıdır).
@@ -17,7 +18,8 @@ import { createHash, randomBytes } from 'node:crypto'
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, relative, resolve } from 'node:path'
 import {
-  buildLibrarySql, buildUploadScript, libraryNextSteps, libraryPdfPath, parseLibraryArgs, parseLibraryManifest, type LibraryItemSql,
+  buildLibrarySql, buildUploadScript, libraryNextSteps, libraryPdfPath, parseLibraryArgs, parseLibraryManifest, relativeSource,
+  type LibraryItemSql,
 } from '../packages/core/src/importLibrary.ts'
 
 const ROOT = resolve(import.meta.dirname, '..')
@@ -69,11 +71,18 @@ if (!rel.startsWith('..') && !isAbsolute(rel)) {
 }
 
 // Xəta yoxdursa hər data sətri bir LibraryRow-dur: manifest sətri = indeks + 2 (SQL xəta mesajı və siyahı sırası üçün).
-const items: (LibraryItemSql & { abs: string })[] = rows.map((r, i) => {
-  const base = { ...r, line: i + 2, abs: abs(r.file).replace(/\\/g, '/') }
-  if (r.kind === 'text') return { ...base, path: null, bytes: null, body: readText(r.file) }
-  return { ...base, path: libraryPdfPath(r.subject, r.title, sha256), bytes: statSync(abs(r.file)).size, body: null }
-})
+// PDF mənbəyi repo qovluğuna nisbidir (Supabase CLI C:/... mənbəni qəbul etmir); fayl başqa diskdədirsə heç nə yazılmır.
+let items: (LibraryItemSql & { src: string })[]
+try {
+  items = rows.map((r, i) => {
+    const base = { ...r, line: i + 2 }
+    if (r.kind === 'text') return { ...base, src: '', path: null, bytes: null, body: readText(r.file) }
+    return { ...base, src: relativeSource(ROOT, abs(r.file)), path: libraryPdfPath(r.subject, r.title, sha256), bytes: statSync(abs(r.file)).size, body: null }
+  })
+} catch (e) {
+  console.error(`XƏTA: ${(e as Error).message}. Heç nə yazılmadı.`)
+  process.exit(1)
+}
 
 const tag = () => `$k${randomBytes(6).toString('hex')}$`
 const stem = out.replace(/\.sql$/i, '')
@@ -81,7 +90,7 @@ const files = { sql: `${stem}.sql`, rehearsal: `${stem}.sinaq.sql`, upload: `${s
 const pdfs = items.filter((x): x is typeof x & { path: string } => x.kind === 'pdf')
 writeFileSync(files.sql, buildLibrarySql(items, { staffNo: a.staffNo, tag }), 'utf8')
 writeFileSync(files.rehearsal, buildLibrarySql(items, { staffNo: a.staffNo, rollback: true, tag }), 'utf8')
-if (pdfs.length) writeFileSync(files.upload, buildUploadScript(pdfs, a.ref!), 'utf8')
+if (pdfs.length) writeFileSync(files.upload, buildUploadScript(pdfs, a.ref!, ROOT.replace(/\\/g, '/')), 'utf8')
 
 const fwd = (p: string) => p.replace(/\\/g, '/')
 console.log(`\nYazıldı: ${fwd(files.sql)}, ${fwd(files.rehearsal)}${pdfs.length ? `, ${fwd(files.upload)} (${pdfs.length} PDF)` : ''}`)
