@@ -39,6 +39,7 @@ export function RoomPanel({ subject, initial, onDock }: {
   if (topics.isLoading || (picked === null && library.isLoading)) return <Loading />
   const tab: Tab = picked ?? ((library.data ?? []).length ? 'learn' : 'check')
   const access = hasAccess(enr.data, subject)
+  const hasTopics = (topics.data ?? []).length > 0
 
   return (
     <View style={{ gap: space.lg }}>
@@ -47,13 +48,13 @@ export function RoomPanel({ subject, initial, onDock }: {
         { value: 'check', label: t.learn.check, icon: 'target', testID: 'room-tab-check' },
       ]} />
       {tab === 'learn'
-        ? <Learn subject={subject} access={!!access} onCheck={() => setPicked('check')} />
+        ? <Learn subject={subject} access={!!access} hasTopics={hasTopics} onCheck={() => setPicked('check')} />
         : <Check subject={subject} access={!!access} onDock={onDock} />}
     </View>
   )
 }
 
-function Learn({ subject, access, onCheck }: { subject: string; access: boolean; onCheck: () => void }) {
+function Learn({ subject, access, hasTopics, onCheck }: { subject: string; access: boolean; hasTopics: boolean; onCheck: () => void }) {
   const colors = usePalette()
   const library = useLibrary(subject)
   const items = library.data ?? []
@@ -77,7 +78,10 @@ function Learn({ subject, access, onCheck }: { subject: string; access: boolean;
           </Group>
         </Section>
       ) : library.isLoading ? <Loading /> : library.error ? null : (
-        <Empty testID="learn-empty" icon="bookOpen" title={t.learn.empty} sub={t.learn.emptySub} action={t.learn.emptyBtn} onAction={onCheck} />
+        <Empty testID="learn-empty" icon="bookOpen" title={t.learn.empty}
+          sub={hasTopics ? t.learn.emptySub : t.learn.emptySubSoon}
+          action={hasTopics ? t.learn.emptyBtn : t.room.otherSubjects}
+          onAction={hasTopics ? onCheck : () => router.navigate('/subjects')} />
       )}
 
       {/* Müəllimlə əlaqə əlavə dəstəkdir: dərsin yerini tutmur. */}
@@ -134,17 +138,20 @@ function Check({ subject, access, onDock }: { subject: string; access: boolean; 
   // Sabit "Başla" düyməsi: uzun mövzu siyahısında da baş barmağın altında qalır.
   const startRef = useRef(start)
   startRef.current = start
-  const empty = !topics.isLoading && !topics.error && (topics.data ?? []).length === 0
+  const noTopics = (topics.data ?? []).length === 0
+  const empty = !topics.isLoading && !topics.error && noTopics
+  const failed = !!topics.error && noTopics
+  const unusable = empty || failed
   useEffect(() => {
     if (!onDock) return
-    if (empty) { onDock(null); return }
+    if (unusable) { onDock(null); return }
     onDock(
       <Dock>
         <ErrorBox message={err} />
         <Button testID="start-test" label={t.room.start} onPress={() => { void startRef.current() }} loading={busy} style={{ minHeight: 54 }} />
       </Dock>,
     )
-  }, [onDock, busy, err, empty])
+  }, [onDock, busy, err, unusable])
   useEffect(() => () => onDock?.(null), [onDock])
 
   return (
@@ -157,9 +164,11 @@ function Check({ subject, access, onDock }: { subject: string; access: boolean; 
       ) : null}
       <ErrorBox message={topics.error ? (topics.error as Error).message : null} onRetry={() => topics.refetch()} />
 
-      {empty ? (
-        <Empty testID="check-empty" icon="target" title={t.room.noTopics} sub={t.room.noTopicsSub}
-          action={t.room.otherSubjects} onAction={() => router.navigate('/subjects')} />
+      {unusable ? (
+        empty ? (
+          <Empty testID="check-empty" icon="target" title={t.room.noTopics} sub={t.room.noTopicsSub}
+            action={t.room.otherSubjects} onAction={() => router.navigate('/subjects')} />
+        ) : null
       ) : (
         <>
           <Section title={t.room.topics}>

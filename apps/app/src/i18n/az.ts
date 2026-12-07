@@ -219,7 +219,7 @@ export const t = {
   learn: {
     learn: 'Öyrən', check: 'Özünü yoxla',
     materials: 'Dərslər və konspektlər',
-    empty: 'Dərslər tezliklə əlavə olunacaq', emptySub: 'Hələlik testlə öyrənə bilərsən: hər cavabdan sonra izahı göstərilir.', emptyBtn: 'Testə keç',
+    empty: 'Dərslər tezliklə əlavə olunacaq', emptySub: 'Hələlik testlə öyrənə bilərsən: hər cavabdan sonra izahı göstərilir.', emptySubSoon: 'Bu fənnin materialları hazırlanır. Hazır olan kimi burada görünəcək.', emptyBtn: 'Testə keç',
     topicProgress: (correct: number, total: number) => `${total} sualdan ${correct}-i düz`,
     help: 'Sualın var?', helpSub: 'Müəllimə zəng et və ya canlı dərsə qoşul.',
   },

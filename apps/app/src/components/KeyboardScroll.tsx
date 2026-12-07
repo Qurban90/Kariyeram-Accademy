@@ -8,8 +8,8 @@ import { scrollDelta } from '../lib/keyboard'
 
 export type InputRef = RefObject<ComponentRef<typeof TextInput> | null>
 
-/** Fokuslanmış sahənin altında əsas düymə (54–56 px) və boşluq üçün saxlanılan məsafə. */
-const KEYBOARD_BELOW = 88
+/** Fokuslanmış sahənin altında xəta qutusu (50–64 px), boşluqlar və əsas düymə (54–56 px) üçün saxlanılan məsafə. */
+const KEYBOARD_BELOW = 160
 
 /** Klaviatura rejimində olan `Screen` fokuslanan sahələri bu kontekstlə izləyir. */
 export const KeyboardFocusContext = createContext<((input: InputRef) => void) | null>(null)
