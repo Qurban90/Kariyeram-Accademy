@@ -70,18 +70,19 @@ Lint əmri repoda yoxdur (`package.json`): qapılarda "lint" əvəzinə tip yoxl
 | T1 | Qeydiyyatda klaviatura inputları örtür | B | `#p0` planlaşdırılıb |
 | T2 | Aktiv testdə su nişanı gizlənir | B (+ A: `SECURITY.md`) | `#p0` planlaşdırılıb |
 | T3 | İnformatika dərsləri | A (yükləmə aləti) + B (boş vəziyyət) + orkestrator (real konspektlərin yüklənməsi, Q7) | `#p0` səbəb tapılıb; video hissəsi `#blocked` (A2) |
-| T4 | Hook sualları → giriş → mini test → Paket | A + B | `#p1` kontrakt qaralaması; Paket ekranı `#blocked` (A1), mini testin yeri (A3) |
+| T4 | Hook sualları → girişsiz mini test → giriş → Paket | A + B | `#p1` kontrakt qaralaması; alış hissəsi `#blocked` (mağaza hesabları) |
 | T5 | Sadələşdirmə + 3 addımlı tur | B + A | `#p1` kontrakt qaralaması |
 | T6 | Ümumi sual sayının çıxarılması | B | `#p1` planlaşdırılıb (D-03) |
 | T7 | Sosial bülleten (dostların nailiyyətləri, like, yorum, şikayət, bloklama) | A + B | `#p2` kontur |
 | T8 | Profil (yuxarı sol künc), dostluq sorğusu, QR, paket nişanı | A + B | `#p2` kontur |
 | T9 | Ayarlar | A + B | `#p2` kontur; giriş üsulları Q5 qiymətləndirməsini gözləyir |
+| T10 | Səsli dərslərin (dərs saytı) tətbiqə gətirilməsi | A + B | yeni (A2); kəşf gedir |
 
 ## Qapılar
 
 | Qapı | Şərt | Status |
 | --- | --- | --- |
-| Gate 0 | Sahib planı və Q1–Q8-i təsdiqləyir | keçdi (2026-12-07; açıq qalan: A1, A2, A3) |
+| Gate 0 | Sahib planı və Q1–Q8-i təsdiqləyir | keçdi (2026-12-07; açıq qalan: A1b qiymət və hədlər) |
 | Gate 1 | Kod review, sadələşdirmə, təzə yoxlama çıxışı, T1 üçün telefon yoxlaması siyahısı | — |
 | Gate 2 | Dizayn tənqidi, əlçatanlıq, kod review, yoxlama | — |
 | Gate 3 | Təhlükəsizlik auditi, əlçatanlıq, QA, tam yoxlama, budaqların birləşdirilməsi | — |
@@ -90,3 +91,5 @@ Lint əmri repoda yoxdur (`package.json`): qapılarda "lint" əvəzinə tip yoxl
 
 - 2026-12-07 · Faza 0 kəşfi: backend (Opus 5.5), mobil UI (Gemini 4 Neon XHigh, `agy --mode plan`), SDK sənədləri (Expo SDK 58 səhifələri). T3-ün səbəbi istehsal bazasından təsdiqləndi. Vault yaradıldı. Kod dəyişikliyi yoxdur.
 - 2026-12-07 · Gate 0: sahib cavab verdi ([[DECISIONS]]). Mağaza ödənişi, hook-dan sonra giriş, iki tərəfli dostluq, profil yuxarı sol küncdə, sosial defolt açıq. Dalğa 1 başladı.
+- 2026-12-07 · Dalğa 1 icra: T2 (`989ec95`, `45b5664`), T1 (`c5463fc`), T3 UI (UI budağı) Gemini tərəfindən; T3 yükləmə aləti (`3fb95f8`, `8a39dd4`, `2d2cc86`) Opus tərəfindən. Rəylər: T3 backend lokal PostgreSQL 17-də icra olundu (təsdiq, 7 xırda tapıntı düzəlişə qaytarıldı); T1/T2 təsdiq, xırda düzəlişlər Gemini-yə qaytarıldı. SQL testləri ilk dəfə bu kompüterdə: 15/15 fayl, 359 yoxlama (rəyçinin müvəqqəti klasteri ilə).
+- 2026-12-07 · Sahibin ikinci cavabı: A1 (freemium, mağaza hesabları yoxdur), A2 (dərs saytı → T10), A3 (səviyyə testi qeydiyyatdan əvvəl → açıq diaqnostika hovuzu).

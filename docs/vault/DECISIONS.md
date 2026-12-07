@@ -21,12 +21,12 @@ Format: Kontekst → Qərar → Səbəb. `sahib` = sahibin 2026-12-07 cavabı. `
 - **Kontekst:** Əvvəlki qayda (məhsul qaydası 10, ADR 0009): tətbiqdə qiymət və satış yoxdur, giriş kodla. Sahib bunu dəyişdi: ödəniş Google və Apple vasitəsilə.
 - **Qərar:** Paketlər mağazanın öz ödənişi ilə satılır (Google Play Billing, Apple In-App Purchase; istifadəçi orada Google Pay / Apple Pay kartı ilə ödəyir). Tətbiqdə kodla aktivləşdirmə ekranı çıxarılır. Yeni ADR 0010, `CLAUDE.md` qayda 10 yenilənir.
 - **Səbəb və nəticə:** Mağazalar rəqəmsal məzmun üçün kənar ödənişə (birbaşa kart, Apple Pay düyməsi) icazə vermir, yalnız öz ödəniş sisteminə. Server tərəfində kod cədvəlləri silinmir (mövcud abunələr itməsin).
-- **Asılılıq (`#blocked`):** real alış yalnız bunlardan sonra qurulub yoxlana bilər: Google Play Console hesabı və tətbiqin daxili test trekinə yüklənməsi, Apple Developer hesabı, məhsulların (paketlərin) konsollarda yaradılması. Bax: açıq sual A1.
+- **Asılılıq (`#blocked`):** real alış yalnız bunlardan sonra qurulub yoxlana bilər: Google Play Console hesabı və tətbiqin daxili test trekinə yüklənməsi, Apple Developer hesabı, məhsulların (paketlərin) konsollarda yaradılması. Bax: A1.
 
 ### Q3 · Hook: yalnız motivasiya sualları, sonra giriş `sahib`
 - **Qərar:** Müvəqqəti (anonim) hesab yoxdur. İlk açılışda 2–3 motivasiya sualı (hədəf, dərsə və suallara gündə nə qədər vaxt ayırmaq istəyir, hazırlıq səviyyəsi), dərhal sonra giriş/qeydiyyat.
 - **Nəticə:** Cavablar telefonda saxlanır və qeydiyyatdan sonra bir çağırışla hesaba yazılır. Sual qoruması (ADR 0003) dəyişmir.
-- **Orkestratorun şərhi (təsdiq gözlənir, A3):** hər fəndən 1 suallıq mini səviyyə testi qeydiyyatdan **sonra**, ilk addım kimi gəlir (Əsas ekrandakı mövcud "diaqnostika" addımı), nəticədən sonra Paket ekranı açılır.
+- **Dəqiqləşdirildi (A3):** hər fəndən 1 suallıq mini səviyyə testi də qeydiyyatdan **əvvəldir**.
 
 ### Q4 · Sosial: hamı görünür `sahib`
 - **Qərar:** Profil və bülletendə görünmə defolt açıqdır. Ayarlardan bağlamaq olur (T9).
@@ -41,7 +41,7 @@ Format: Kontekst → Qərar → Səbəb. `sahib` = sahibin 2026-12-07 cavabı. `
 ### Q7 · Real konspektlər və video-izahlar yüklənir `sahib`
 - **Qərar:** Yükləmə aləti hazır olan kimi real məzmun istehsal bazasına yüklənir.
 - **Tətbiq:** İnformatikanın mövzu PDF-ləri (`KARYERAM ACC/Informatika_Movzu_PDFleri`, 13 fayl + ayrıca 1–3-cü mövzular) Dalğa 1-də. Pulsuz mərhələdə PDF-in açılması üçün `free = true` yüklənir. Məzmun repoya yazılmır.
-- **Video (`#blocked`, A2):** sxemdə yalnız `text` və `pdf` var; video yeni növ, pleyer və saxlama yeri tələb edir.
+- **Video:** bax A2 (dərs saytının səsli dərsləri, T10).
 - **Xatırlatma:** konspektin altlığında materialın müəllifi göstərilib; tətbiqdə yayımdan əvvəl müəllif icazəsi sahibin məsuliyyətidir.
 
 ### Q8 · Docker `sahib`
@@ -55,18 +55,22 @@ Format: Kontekst → Qərar → Səbəb. `sahib` = sahibin 2026-12-07 cavabı. `
 - **Qərar:** Dostluq sorğusu göndərilir, qarşı tərəf qəbul edir; dostluq iki tərəflidir. Tətbiq sosial baxımdan çox interaktiv olmalıdır.
 - **Nəticə:** `Followers/Following` əvəzinə "Dostlar" sayı və siyahısı, gələn və göndərilən sorğular. Bülleten dostların nailiyyətlərini göstərir. Mövcud serverdə sosial qraf olmadığı üçün ziddiyyət yoxdur.
 
-## Açıq suallar (sahibdən)
+## Sahibin qərarları (2026-12-07, ikinci cavab)
 
-### A1 · Paketlər və mağaza hesabları `açıq` (T4 Paywall, T9 abunəlik)
-1. Hansı paketlər satılır (fənn üzrə, hamısı birlikdə), müddəti (aylıq, illik, birdəfəlik) və qiymətləri?
-2. Pulsuz mərhələ (`free_access`) nə vaxt bağlanır, nə pulsuz qalır?
-3. Google Play Console hesabı (birdəfəlik 25 USD) və Apple Developer hesabı (illik 99 USD) açılıbmı?
+### A1 · Paket modeli: pulsuz qalır, paket tam giriş verir `sahib`
+- **Qərar:** Paket bütün suallara və konspektlərə tam giriş üçündür. Pulsuz mərhələ bağlanmır; pulsuz istifadəçinin imkanları pulludan azdır.
+- **Vəziyyət:** Mağaza hesabları açılmayıb. Real alış onlarsız qurulub yoxlana bilməz, ona görə Dalğa 2-də alış düyməsi yazılmır (işləməyən düymə qadağandır). Server tərəfi (paket hüququ, `premium` nişanı, pulsuz/pullu sərhəd) qurulur; qeydiyyatdan sonrakı Paket ekranı `app_config.store_enabled = false` ikən axında göstərilmir.
+- **Yoxlanıb (rəsmi səhifələr, 2026-12-07):** Azərbaycan Google Play-də həm developer, həm satıcı (merchant) qeydiyyatı üçün dəstəklənir (valyuta USD). Yeni fərdi hesabda istehsala çıxmaq üçün 12 testerlə 14 günlük qapalı test tələb olunur; daxili testdə alış sınana bilir. Apple: illik 99 USD, iki mərhələli Apple hesabı; Azərbaycanda qeydiyyat və bank hesabı səhifələrdə göstərilməyib (`yoxlanmayıb`).
+- **Hələ açıq (A1b):** paketin qiyməti və müddəti (aylıq, illik); pulsuz istifadəçinin dəqiq hədləri. Orkestratorun təklifi: pulsuz = hər fənnin pulsuz işarələnmiş mövzuları və konspektləri + gündə 20 sual; paket = hamısı, mövcud gündəlik hədd (400).
 
-### A2 · Video-izahlar haradadır `açıq` (T3 video hissəsi)
-Fayllar (mp4) kompüterdədir, yoxsa YouTube-da? Təxmini sayı və ölçüsü? Supabase pulsuz planında fayl yeri 1 GB-dır; videolar üçün ya gizli YouTube keçidi, ya ödənişli saxlama lazımdır.
+### A2 · "Video-izahlar" dərs saytındakı səsli interaktiv dərslərdir `sahib`
+- **Qərar:** `karyeram-ders.karyeram.workers.dev` saytındakı dərslər tətbiqə gətirilir.
+- **Nəticə:** Bunlar video faylı deyil, səsli addım-addım HTML dərslərdir (mənbə sahibin kompüterində). Tətbiqdə göstərmək üçün yeni dərs növü, saxlama yeri və pleyer lazımdır: ayrıca tapşırıq **T10 (Səsli dərslər)**. Kəşf gedir; variantlar və tövsiyə [[AGENT_STATE]] jurnalına və bura yazılacaq.
 
-### A3 · Mini səviyyə testinin yeri `açıq` (T4)
-Q3-dəki şərh düzdürmü: mini test qeydiyyatdan sonra, ilk addım kimi?
+### A3 · Motivasiya sualları və səviyyə testi qeydiyyatdan əvvəl `sahib`
+- **Qərar:** Hər ikisi qeydiyyatdan əvvəldir (müştərini həvəsləndirmək üçün). Müvəqqəti hesab yoxdur (Q3).
+- **Texniki həll (orkestratorun seçimi):** kiçik, bilərəkdən açıq "diaqnostika hovuzu". Girişsiz iki marşrut: biri hər fəndən 1 sual verir (cavab açarı olmadan), ikincisi cavabı yoxlayıb izahı qaytarır. Cavablar telefonda saxlanır; qeydiyyatdan sonra bir çağırışla hesaba yazılır və server onları özü yenidən yoxlayır (klientin dediyi nəticəyə etibar edilmir).
+- **Səbəb və nəticə:** ADR 0003-ün dar istisnasıdır (yeni ADR 0011): yalnız `diagnostic` işarəli suallar girişsiz verilir; qalan bank bağlı qalır. Hovuzdakı suallar faktiki olaraq açıqdır, ona görə kiçik saxlanır (fənn başına 10–20 sual) və IP üzrə limitlənir. Hovuza hansı sualların düşəcəyini sahib və ya müəllim seçir.
 
 ## Orkestratorun təklifləri (sahib rədd etməyib)
 
