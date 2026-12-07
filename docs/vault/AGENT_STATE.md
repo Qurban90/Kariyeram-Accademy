@@ -55,8 +55,8 @@ Kəsişmə qaydaları:
 | Əmr | Nəyi sübut edir | Bu kompüterdə |
 | --- | --- | --- |
 | `npm run typecheck` | Üç layihədə tip xətası yoxdur | işləyir (2026-12-07: keçdi) |
-| `npm test` | Vahid testlər | işləyir (2026-12-07: 151/151) |
-| `npm run db:test` | SQL testləri (RLS, RPC) | PostgreSQL 17 PATH-a əlavə olunmaqla; hələ işə salınmayıb |
+| `npm test` | Vahid testlər | işləyir (Faza 0: 151/151; Dalğa 1 birləşmiş kod: 178/178) |
+| `npm run db:test` | SQL testləri (RLS, RPC) | `PATH="/c/Program Files/PostgreSQL/17/bin:$PATH"` ilə işləyir (2026-12-07: hamısı keçdi) |
 | `npm run test:int`, `npm run test:e2e` | İnteqrasiya, veb E2E | Docker yoxdur: işə salınmır ([[DECISIONS#Q8]]) |
 | `npm run export:web -w apps/app` + daxili brauzer 390×844 | Veb yığımı açılır | işləyir; girişdən sonrakı ekranlar real OTP tələb edir |
 | Sahibin telefonu | Klaviatura, kamera, bildiriş, native çökmə | yalnız sahib |
@@ -93,3 +93,6 @@ Lint əmri repoda yoxdur (`package.json`): qapılarda "lint" əvəzinə tip yoxl
 - 2026-12-07 · Gate 0: sahib cavab verdi ([[DECISIONS]]). Mağaza ödənişi, hook-dan sonra giriş, iki tərəfli dostluq, profil yuxarı sol küncdə, sosial defolt açıq. Dalğa 1 başladı.
 - 2026-12-07 · Dalğa 1 icra: T2 (`989ec95`, `45b5664`), T1 (`c5463fc`), T3 UI (UI budağı) Gemini tərəfindən; T3 yükləmə aləti (`3fb95f8`, `8a39dd4`, `2d2cc86`) Opus tərəfindən. Rəylər: T3 backend lokal PostgreSQL 17-də icra olundu (təsdiq, 7 xırda tapıntı düzəlişə qaytarıldı); T1/T2 təsdiq, xırda düzəlişlər Gemini-yə qaytarıldı. SQL testləri ilk dəfə bu kompüterdə: 15/15 fayl, 359 yoxlama (rəyçinin müvəqqəti klasteri ilə).
 - 2026-12-07 · Sahibin ikinci cavabı: A1 (freemium, mağaza hesabları yoxdur), A2 (dərs saytı → T10), A3 (səviyyə testi qeydiyyatdan əvvəl → açıq diaqnostika hovuzu).
+- 2026-12-07 · İstehsal: İnformatikanın 16 konspekt PDF-i yükləndi (sahibin icazəsi, Q7). İlk cəhddə skript `C:/...` mənbəyinə görə 16/16 uğursuz oldu (heç nə yazılmadı); nisbi yolla yükləndi, alət düzəldildi və istehsalda təkrar yoxlandı (16 "artıq var", say dəyişmədi).
+- 2026-12-07 · Gate 1 (davam edir): iki budaq münaqişəsiz birləşdirildi (`7c85eb0`, backend worktree-də). Birləşmiş kod: typecheck 0, vahid 178/178, DB testləri keçdi, veb yığımı quruldu; giriş ekranı vebdə 390×844 və 360×640-da yoxlandı. Yekun budaq rəyi: kritik yoxdur, "düzəlişlərlə hazır" (SECURITY R-09 və STRIDE sətri, ScreenGuard şərhi, AI_HANDOFF); düzəlişlər işçilərə qaytarıldı. Rəy raundları: T1 3, T3 UI 2, T3 backend 3.
+- 2026-12-07 · T10 kəşfi (səsli dərslər): [[DECISIONS#A2]]. Sahibin seçimi gözlənir (A: saytda qalır, B: tətbiqin içinə köçür).

@@ -65,7 +65,14 @@ Format: Kontekst → Qərar → Səbəb. `sahib` = sahibin 2026-12-07 cavabı. `
 
 ### A2 · "Video-izahlar" dərs saytındakı səsli interaktiv dərslərdir `sahib`
 - **Qərar:** `karyeram-ders.karyeram.workers.dev` saytındakı dərslər tətbiqə gətirilir.
-- **Nəticə:** Bunlar video faylı deyil, səsli addım-addım HTML dərslərdir (mənbə sahibin kompüterində). Tətbiqdə göstərmək üçün yeni dərs növü, saxlama yeri və pleyer lazımdır: ayrıca tapşırıq **T10 (Səsli dərslər)**. Kəşf gedir; variantlar və tövsiyə [[AGENT_STATE]] jurnalına və bura yazılacaq.
+- **Nəticə:** Bunlar video faylı deyil, səsli addım-addım HTML dərslərdir (mənbə sahibin kompüterində). Tətbiqdə göstərmək üçün yeni dərs növü, saxlama yeri və pleyer lazımdır: ayrıca tapşırıq **T10 (Səsli dərslər)**.
+- **Kəşf (2026-12-07, yalnız oxuma):** 14 dərs var: İnformatika 11 (`inf`, `hw`, `sw`, `os`, `kb`, `net`, `ed`, `w11`, `wd`, `xl`, `pp`), Qanunvericilik 3 (`dl`, `rz`, `mh`). Cəmi təxminən 140 MB, 1 908 fayl, ən böyük fayl 1 MB-dan kiçik. Mənbə və yığım skriptləri `KARYERAM ACC/Windows11_Ders/`, yerləşdirilən sayt `KARYERAM ACC/Karyeram_Sayt/`. Üç fərqli pleyer var; səs yalnız yığılmış variantda oxunur (orijinal HTML brauzerin öz səsindən istifadə edir). Saytda giriş şəxsi kodla, fayllar ortaq açarla şifrələnib.
+- **Variantlar (`açıq`, sahib seçir):**
+  - **(A) Dərslər saytda qalır, tətbiq qısa müddətli bilet verir.** Tətbiq serveri girişi yoxlayıb 60 saniyəlik bilet verir, sayt onu qəbul edib dərsi açır. Telefonda dərs sistem brauzerində açılır (yeni native modul lazım deyil), vebdə tətbiqin içində. Təxminən 2–3 gün. Saytın yenidən yerləşdirilməsini sahib edir. Mənfi: telefonda dərs tətbiqdən kənarda açılır.
+  - **(B) Dərslər Supabase-in qapalı saxlama yerinə köçür, tətbiqin içində WebView ilə açılır.** Tək giriş modeli, sayt sonra bağlana bilər. Yeni native modul (`react-native-webview`) və yeni APK tələb edir. Təxminən 1–2 həftə. 140 MB pulsuz 1 GB-a sığır; aylıq trafik həddi yoxlanmayıb.
+  - **(C) Dərslərin tətbiqin öz pleyerinə çevrilməsi.** Həftələrlə iş; sadələşdirilmiş variant animasiyaları itirir.
+- **Tövsiyə:** əvvəl (A), WebView əlavə olunanda (B)-yə keçid. İlk dilim: bir İnformatika dərsi (`inf`) fənn otağının "Öyrən" bölməsindən açılır.
+- **Risklər:** 109 Wikimedia fotosundan 3-ü GPL/GFDL lisenziyalıdır (çıxarılmalıdır), müəllif sətri natamamdır; səs sahibin ElevenLabs klonudur (kommersiya istifadəsi icazəsi yoxlanmayıb); dərslər real telefonda yoxlanmayıb; sirr faylları (`gizli/`) və dərs mənbələri repoya yazılmır.
 
 ### A3 · Motivasiya sualları və səviyyə testi qeydiyyatdan əvvəl `sahib`
 - **Qərar:** Hər ikisi qeydiyyatdan əvvəldir (müştərini həvəsləndirmək üçün). Müvəqqəti hesab yoxdur (Q3).
