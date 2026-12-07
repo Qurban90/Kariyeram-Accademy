@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   buildLibrarySql, buildUploadScript, LIBRARY_LIMITS, libraryNextSteps, libraryPdfPath, libraryTitleKey, parseLibraryArgs, parseLibraryManifest,
-  uuidFromHex, type LibraryItemSql,
+  relativeSource, uuidFromHex, type LibraryItemSql,
 } from './importLibrary.ts'
 
 const HEAD = 'Fənn;Mövzu;Başlıq;Növ;Pulsuz;Fayl'
@@ -180,18 +180,37 @@ describe('konspekt idxalı: CLI köməkçiləri', () => {
     expect(parseLibraryArgs(['m.csv', '--dry-run', '--staff', '0'])).toMatchObject({ code: 2 })
   })
 
-  it('yükləmə skripti: hamısını yoxlayır, uğursuzları sadalayır, xəta varsa sıfırdan fərqli çıxış', () => {
+  it('relativeSource: Windows və POSIX yolu, boşluq, Azərbaycan hərfi, dırnaq; sürücü hərfi heç vaxt çıxmır', () => {
+    const repoW = 'C:\\Users\\Q\\Desktop\\KARYERAM ACC\\kariyeram-wt\\backend'
+    expect(relativeSource(repoW, "C:\\Users\\Q\\Desktop\\KARYERAM ACC\\Informatika_Movzu_PDFleri\\01.İnformatikanın əsasları.pdf"))
+      .toBe('../../Informatika_Movzu_PDFleri/01.İnformatikanın əsasları.pdf')
+    // Sürücü hərfi və qovluq adlarında böyük-kiçik hərf fərqi Windows-da eyni yoldur; / və \ qarışıq ola bilər.
+    expect(relativeSource('c:/users/q/repo', "C:\\Users\\Q\\repo\\..\\pdf\\O'Brien \"x\".pdf")).toBe(`../pdf/O'Brien "x".pdf`)
+    expect(relativeSource(repoW, `${repoW}\\docs\\a b.pdf`)).toBe('./docs/a b.pdf')
+    expect(relativeSource('/home/q/repo', '/home/q/content/Əlavə-A.EHM tarixi.pdf')).toBe('../content/Əlavə-A.EHM tarixi.pdf')
+    expect(relativeSource('/home/q/repo', '/home/q/repo/./x/../-a.pdf')).toBe('./-a.pdf')
+    // POSIX-da böyük-kiçik hərf fərqlidir.
+    expect(relativeSource('/home/q/Repo', '/home/q/repo/a.pdf')).toBe('../repo/a.pdf')
+    expect(() => relativeSource('C:/repo', 'D:/pdf/a.pdf')).toThrow(/eyni disk/)
+    expect(() => relativeSource('C:/repo', '/home/a.pdf')).toThrow()
+    expect(() => relativeSource('/repo', 'a.pdf')).toThrow()
+    expect(() => relativeSource('/repo', '/repo')).toThrow()
+  })
+
+  it('yükləmə skripti: repo qovluğuna keçir, mənbələr nisbi, təkrar ("artıq var") xəta sayılmır', () => {
     const sh = buildUploadScript([
-      { title: "[DEMO] O'Brien", path: 'informatika/0a1b2c3d-0000-4000-8000-000000000000.pdf', abs: 'C:/x y/a.pdf' },
-      { title: '[DEMO] B', path: 'informatika/0a1b2c3d-0000-4000-8000-000000000001.pdf', abs: 'C:/x y/b.pdf' },
-    ], 'abcdefghijklmnopqrst')
+      { title: "[DEMO] O'Brien", path: 'informatika/0a1b2c3d-0000-4000-8000-000000000000.pdf', src: '../pdf/a b.pdf' },
+      { title: '[DEMO] B', path: 'informatika/0a1b2c3d-0000-4000-8000-000000000001.pdf', src: './b.pdf' },
+    ], 'abcdefghijklmnopqrst', 'C:/Users/Q/KARYERAM ACC/repo')
     expect(sh).not.toMatch(/set -e/)
-    expect(sh.match(/npx supabase storage cp /g)).toHaveLength(2)
-    expect(sh).toContain(String.raw`echo '[1/2] [DEMO] O'\''Brien'`)
+    expect(sh).toContain("cd 'C:/Users/Q/KARYERAM ACC/repo'")
+    expect(sh).toContain(String.raw`'[1/2] [DEMO] O'\''Brien'`)
+    expect(sh).toContain("'../pdf/a b.pdf'")
     expect(sh).toContain("--remote='abcdefghijklmnopqrst'")
-    expect(sh).toContain('failed+=(')
-    expect(sh).toContain(String.raw`printf '  %s\n' "${'$'}{failed[@]}"`)
+    // Mənbə arqumenti heç vaxt sürücü hərfi ilə başlamır.
+    expect(sh).not.toMatch(/up '[^']*' '[A-Za-z]:/)
     expect(sh).toMatch(/exit 1/)
+    expect(() => buildUploadScript([{ title: 'x', path: 'p', src: 'C:/x.pdf' }], 'r', '/repo')).toThrow()
   })
 
   it('növbəti addımlar: yükləmə → sınaq → əsl işə salma', () => {

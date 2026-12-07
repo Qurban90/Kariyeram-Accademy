@@ -224,22 +224,77 @@ export function parseLibraryArgs(argv: string[]): LibraryArgs | { error: string;
 const shq = (s: string) => `'${s.replace(/'/g, String.raw`'\''`)}'`
 
 /**
- * PDF yükləmə skripti: hər fayl üçün `supabase storage cp`; xəta olsa da siyahını sona qədər gedir,
- * sonda uğursuzları sadalayır və hər hansı biri uğursuzdursa çıxış kodu 1 olur.
+ * Mütləq fayl yolunu repo qovluğuna nisbi POSIX yola çevirir ("./..." və ya "../..."). Hər iki yol ya Windows
+ * (C:\... və ya C:/..., böyük-kiçik hərf fərqsiz), ya POSIX (/...) olmalıdır. Supabase CLI `storage cp`
+ * C:/... mənbəni qəbul etmir (C: sxem kimi oxunur, istehsalda yoxlanıb), ona görə nəticədə sürücü hərfi olmur;
+ * fayl başqa diskdədirsə xəta.
  */
-export function buildUploadScript(pdfs: { title: string; path: string; abs: string }[], ref: string): string {
+export function relativeSource(root: string, file: string): string {
+  const parse = (p: string) => {
+    const win = /^[A-Za-z]:[\\/]/.test(p)
+    if (!win && !p.startsWith('/')) throw new Error(`mütləq yol deyil: ${p}`)
+    const s = p.replace(/\\/g, '/')
+    const segs: string[] = []
+    for (const x of (win ? s.slice(2) : s).split('/')) {
+      if (!x || x === '.') continue
+      if (x === '..') segs.pop()
+      else segs.push(x)
+    }
+    return { win, drive: win ? s[0]!.toUpperCase() : '', segs }
+  }
+  const r = parse(root), f = parse(file)
+  if (r.win !== f.win) throw new Error(`yol növləri fərqlidir: ${root} / ${file}`)
+  if (r.drive !== f.drive) throw new Error(`fayl repo ilə eyni diskdə olmalıdır (${f.drive}: ≠ ${r.drive}:): ${file}`)
+  const eq = (a: string, b: string) => (r.win ? a.toLowerCase() === b.toLowerCase() : a === b)
+  let i = 0
+  while (i < r.segs.length && i < f.segs.length && eq(r.segs[i]!, f.segs[i]!)) i++
+  const rest = f.segs.slice(i)
+  if (!rest.length) throw new Error(`fayl yolu qovluqdur: ${file}`)
+  const up = r.segs.length - i
+  return (up ? '../'.repeat(up) : './') + rest.join('/')
+}
+
+/**
+ * PDF yükləmə skripti. Əvvəl repo qovluğuna keçir (`cd`, harada işə salınmasından asılı olmayaraq): `npx supabase`
+ * repo-nun CLI-ni tapır, mənbələr ona nisbidir (`relativeSource`). Hamısının mövcudluğu əvvəlcədən yoxlanır.
+ * Hər fayl üçün `supabase storage cp` (üzərinə yazmır). "Error status 400" + "Duplicate/already exists" = "artıq var"
+ * (çıxış kodunu dəyişmir); qalan hər xəta uğursuzdur: siyahı sona qədər gedir, uğursuzlar sadalanır, çıxış 1.
+ */
+export function buildUploadScript(pdfs: { title: string; path: string; src: string }[], ref: string, root: string): string {
+  for (const x of pdfs) {
+    if (!/^\.\.?\//.test(x.src)) throw new Error(`mənbə repo qovluğuna nisbi olmalıdır (./ və ya ../): ${x.src}`)
+  }
   return ['#!/usr/bin/env bash',
-    '# PDF-ləri şəxsi "library" bucket-inə yükləyir (scripts/import-library.mts yaradıb). Repo qovluğunda, SQL-dən ƏVVƏL işə sal.',
-    'set -uo pipefail', 'failed=()',
-    ...pdfs.map((x, k) => `echo ${shq(`[${k + 1}/${pdfs.length}] ${x.title}`)}\n` +
-      `npx supabase storage cp ${shq(x.abs)} ${shq(`ss:///library/${x.path}`)} --remote=${shq(ref)} --content-type application/pdf --experimental --yes` +
-      ` || failed+=(${shq(`${x.path}  ${x.abs}`)})`),
+    '# PDF-ləri şəxsi "library" bucket-inə yükləyir (scripts/import-library.mts yaradıb). SQL-dən ƏVVƏL işə sal.',
+    '# Supabase CLI C:/... mənbəni qəbul etmir: skript repo qovluğuna keçir, mənbələr ona nisbidir, npx repo-nun CLI-ni tapır.',
+    'set -uo pipefail',
+    `cd ${shq(root)} || { echo ${shq(`Repo qovluğu tapılmadı: ${root}`)}; exit 1; }`,
+    'missing=0',
+    `for f in ${pdfs.map((x) => shq(x.src)).join(' ')}; do`,
+    '  [ -f "$f" ] || { echo "Fayl tapılmadı (repo qovluğuna nisbətən): $f"; missing=1; }',
+    'done',
+    '[ "$missing" -eq 0 ] || { echo "Heç nə yüklənmədi."; exit 1; }',
+    'failed=(); existed=(); ok=0',
+    'up() {',
+    '  echo "$1"',
+    '  local out rc',
+    `  out=$(npx supabase storage cp "$2" "$3" --remote=${shq(ref)} --content-type application/pdf --experimental --yes 2>&1); rc=$?`,
+    String.raw`  printf '%s\n' "$out"`,
+    '  if [ "$rc" -eq 0 ]; then ok=$((ok+1)); return; fi',
+    '  # Yalnız "400 + Duplicate/already exists" "artıq var" sayılır; tanınmayan hər xəta uğursuzdur.',
+    `  if printf '%s' "$out" | grep -q 'Error status 400' && printf '%s' "$out" | grep -qiE 'duplicate|already exists'; then`,
+    '    existed+=("$3"); echo "  artıq var: $3"',
+    '  else',
+    '    failed+=("$3  $2")',
+    '  fi',
+    '}',
+    ...pdfs.map((x, k) => `up ${shq(`[${k + 1}/${pdfs.length}] ${x.title}`)} ${shq(x.src)} ${shq(`ss:///library/${x.path}`)}`),
+    `echo "Yükləndi: $ok, artıq var: \${#existed[@]}, uğursuz: \${#failed[@]} (cəmi ${pdfs.length})"`,
     'if [ ${#failed[@]} -gt 0 ]; then',
-    '  echo "Uğursuz cp: ${#failed[@]} / ' + pdfs.length + ' (fayl artıq varsa bu gözləniləndir; SQL storage-i özü yoxlayır):"',
+    '  echo "Uğursuz cp (əsl xəta):"',
     '  printf \'  %s\\n\' "${failed[@]}"',
     '  exit 1',
-    'fi',
-    `echo "Bütün PDF-lər yükləndi (${pdfs.length})."`, ''].join('\n')
+    'fi', ''].join('\n')
 }
 
 /** Çap olunan sıra: yükləmə → sınaq (geri qaytarılır) → əsl işə salma. Sınaq PDF-lər storage-də olandan sonra mənalıdır. */
