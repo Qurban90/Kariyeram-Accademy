@@ -193,6 +193,37 @@ export function SelectRow({ title, sub, selected, onPress, disabled, locked, tes
   )
 }
 
+/** Siyahıda açılıb-bağlanan ayar sətri: özü çəkilmiş keçidlə (bütün sətir toxunulur). */
+export function ToggleRow({ title, sub, value, onChange, busy, disabled, testID }: {
+  title: string; sub?: string; value: boolean; onChange(v: boolean): void; busy?: boolean; disabled?: boolean; testID?: string
+}) {
+  const colors = usePalette()
+  const s = useSheet(makeS)
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole="switch"
+      aria-checked={value}
+      aria-disabled={!!disabled}
+      aria-busy={!!busy}
+      accessibilityState={{ checked: value, disabled: !!disabled, busy: !!busy }}
+      accessibilityLabel={title}
+      accessibilityHint={sub}
+      disabled={!!disabled}
+      onPress={() => { if (!busy && !disabled) onChange(!value) }}
+      style={({ pressed }) => [s.row, disabled && { opacity: 0.5 }, pressed && !disabled && !busy && { backgroundColor: colors.surfaceHi }]}
+    >
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+        <Text style={s.rowTitle}>{title}</Text>
+        {sub ? <Text style={s.rowSub}>{sub}</Text> : null}
+      </View>
+      <View style={[s.toggleTrack, { backgroundColor: value ? colors.gold : colors.lineStrong, alignItems: busy ? 'center' : value ? 'flex-end' : 'flex-start' }]}>
+        {busy ? <ActivityIndicator size="small" color={colors.ivory} /> : <View style={s.toggleKnob} />}
+      </View>
+    </Pressable>
+  )
+}
+
 export function Divider() {
   const colors = usePalette()
   const s = useSheet(makeS)
@@ -542,6 +573,8 @@ const makeS = (colors: Palette) => {
   rowIcon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.goldWash },
   rowTitle: { color: colors.ivory, fontSize: font.body, fontWeight: '600' },
   rowSub: { color: colors.ivoryDim, fontSize: font.small, lineHeight: 19 },
+  toggleTrack: { width: 44, height: 26, borderRadius: 13, padding: 3, justifyContent: 'center', flexShrink: 0 },
+  toggleKnob: { width: 20, height: 20, borderRadius: 10, backgroundColor: colors.ivory },
 
   scrim: { flex: 1, backgroundColor: colors.overlay },
   sheet: { backgroundColor: colors.surfaceTop, borderColor: colors.lineStrong, borderWidth: 1, padding: space.xl, gap: space.lg, maxHeight: '88%', boxShadow: f.lift },
