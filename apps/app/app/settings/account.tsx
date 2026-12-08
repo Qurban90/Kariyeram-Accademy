@@ -1,4 +1,5 @@
 /** Hesab və təhlükəsizlik: giriş üsulları, iki mərhələli qoruma, paket statusu, məlumat ixracı (FR-007), çıxış və hesab silmə (FR-006). */
+import { useQuery } from '@tanstack/react-query'
 import { router } from 'expo-router'
 import { useRef, useState } from 'react'
 import { ActivityIndicator } from 'react-native'
@@ -11,7 +12,7 @@ import { useAuth } from '../../src/lib/auth'
 import { fmtDate } from '../../src/lib/dates'
 import { saveJson } from '../../src/lib/download'
 import { useEnrollments } from '../../src/lib/queries'
-import { signOutEverywhere } from '../../src/lib/settings'
+import { settingsApi, signOutEverywhere } from '../../src/lib/settings'
 
 /** Hər klaviaturada İ hərfi olmaya bilər: "sil", "SIL", "SİL" eyni təsdiq sayılır, serverə dəqiq "SİL" gedir. */
 const isDeleteWord = (v: string) => /^s[iİıI]l$/i.test(v.trim())
@@ -22,6 +23,8 @@ export default function AccountSettings() {
   const { profile, session } = useAuth()
   const colors = usePalette()
   const enr = useEnrollments()
+  const sec = useQuery({ queryKey: ['account-security'], queryFn: () => settingsApi.security() })
+  const hasPassword = sec.data?.has_password ?? false
   const [busy, setBusy] = useState<'export' | 'delete' | null>(null)
   const [signOutBusy, setSignOutBusy] = useState<'local' | 'global' | null>(null)
   const signOutBusyRef = useRef(false)
@@ -93,6 +96,20 @@ export default function AccountSettings() {
   return (
     <Screen back title={t.settings.security}>
       <LinkIdentity />
+
+      {sec.data || sec.isLoading ? (
+        <Section title={t.pw.section}>
+          <Group>
+            <ListRow
+              testID="password-open"
+              icon="lock"
+              title={hasPassword ? t.pw.change : t.pw.set}
+              sub={sec.data ? (hasPassword ? t.pw.hasSub : t.pw.noneSub) : t.common.loading}
+              onPress={() => router.push('/settings/password')}
+            />
+          </Group>
+        </Section>
+      ) : null}
 
       {staff ? <MfaSetup hasEmail={!!session?.user.email} /> : null}
 
