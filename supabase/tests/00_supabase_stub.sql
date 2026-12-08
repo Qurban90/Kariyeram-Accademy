@@ -25,6 +25,8 @@ create table if not exists storage.buckets (
 create table if not exists storage.objects (
   id uuid primary key default gen_random_uuid(), bucket_id text references storage.buckets (id), name text, metadata jsonb,
   unique (bucket_id, name));
+-- Dalğa 3, S5 (avatar_orphans): Supabase-də storage.objects.created_at var (defolt now()).
+alter table storage.objects add column if not exists created_at timestamptz not null default now();
 create schema if not exists tests;
 grant usage on schema tests to public;
 create or replace function tests.ok(cond boolean, msg text) returns void language plpgsql as $$
