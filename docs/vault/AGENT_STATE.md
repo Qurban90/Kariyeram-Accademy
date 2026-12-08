@@ -70,9 +70,9 @@ Lint əmri repoda yoxdur (`package.json`): qapılarda "lint" əvəzinə tip yoxl
 | T1 | Qeydiyyatda klaviatura inputları örtür | B | `#done` (kod və rəy); telefonda yoxlama gözlənir |
 | T2 | Aktiv testdə su nişanı gizlənir | B (+ A: `SECURITY.md`) | `#done`; E2E işə salınmayıb; vebdə risk R-09 (sahibin seçimi gözlənir) |
 | T3 | İnformatika dərsləri | A (yükləmə aləti) + B (boş vəziyyət) + orkestrator (real konspektlərin yüklənməsi, Q7) | `#done`: 16 PDF istehsalda; tətbiqdə açılması sahibin hesabı ilə yoxlanmayıb; səsli dərslər T10 |
-| T4 | Hook sualları → girişsiz mini test → giriş → Paket | A + B | `#p1` kontrakt qaralaması; alış hissəsi `#blocked` (mağaza hesabları) |
-| T5 | Sadələşdirmə + 3 addımlı tur | B + A | `#p1` kontrakt qaralaması |
-| T6 | Ümumi sual sayının çıxarılması | B | `#p1` planlaşdırılıb (D-03) |
+| T4 | Hook sualları → girişsiz mini test → giriş | A + B | `#done` (kod və rəy); server deploy olunmayıb; alış hissəsi `#blocked` (mağaza hesabları) |
+| T5 | Sadələşdirmə, profil şəkli, Paket tabı, 3 addımlı tur | B + A | `#done` (kod və rəy); girişli ekranlar brauzerdə və telefonda yoxlanmayıb |
+| T6 | Ümumi sual sayının çıxarılması | B | `#done`: `apps/` altında `2220` axtarışı 0 |
 | T7 | Sosial bülleten (dostların nailiyyətləri, like, yorum, şikayət, bloklama) | A + B | `#p2` kontur |
 | T8 | Profil (yuxarı sol künc), dostluq sorğusu, QR, paket nişanı | A + B | `#p2` kontur |
 | T9 | Ayarlar | A + B | `#p2` kontur; giriş üsulları Q5 qiymətləndirməsini gözləyir |
@@ -84,7 +84,7 @@ Lint əmri repoda yoxdur (`package.json`): qapılarda "lint" əvəzinə tip yoxl
 | --- | --- | --- |
 | Gate 0 | Sahib planı və Q1–Q8-i təsdiqləyir | keçdi (2026-12-07; açıq qalan: A1b qiymət və hədlər) |
 | Gate 1 | Kod review, sadələşdirmə, təzə yoxlama çıxışı, T1 üçün telefon yoxlaması siyahısı | keçdi (2026-12-07, `19b5391`): typecheck 0, vahid 189/189, DB testləri 16 fayl, veb yığımı; yekun rəy və təkrar rəy "birləşdirməyə hazır". Açıq: telefon yoxlaması, E2E (Docker), push/deploy (sahibin icazəsi) |
-| Gate 2 | Dizayn tənqidi, əlçatanlıq, kod review, yoxlama | — |
+| Gate 2 | Dizayn tənqidi, əlçatanlıq, kod review, yoxlama | keçdi (2026-12-08); təfərrüat Dalğa 2 ledger-ində. Açıq: telefon və girişli ekranların yoxlanması, tam E2E, deploy (sahibin icazəsi, əvvəl server) |
 | Gate 3 | Təhlükəsizlik auditi, əlçatanlıq, QA, tam yoxlama, budaqların birləşdirilməsi | — |
 
 ## Jurnal
@@ -113,8 +113,8 @@ Hər addım bitəndə commit nömrəsi ilə işarələnir; sessiya yaddaşı it�
 - [x] W2-B4 Profil şəkli, Paket tabı, Əsas ekran (B): `8ec46a6`, `658b915`, `868cc48`
 - [x] W2-B5 Tur (B): `6e8872b`
 - [x] W2-B6 Sinxronizasiyanın təkrar cəhdi (B): `4ae3329`; W2-B7 dəst 1 rəy düzəlişləri: `6e37702`, `c568744`; 273/273. Dəst 2 rəyi gedir (paket: scratchpad `review-w2-ui-batch2.diff`)
-- [ ] W2-R Tapşırıq rəyləri və düzəliş raundları
-- [ ] Gate 2: dizayn tənqidi, əlçatanlıq, yekun kod rəyi, tam yoxlama, birləşdirmə
+- [x] W2-R Rəylər: server 1 rəy + 3 təkrar rəy (limit), UI dəst 1 və dəst 2 rəyləri + 1 təkrar rəy; açıq qalan yalnız xırda qeydlərdir
+- [x] Gate 2 (2026-12-08): birləşmiş vəziyyət (`karyeram/roadmap-9-gate`, backend `1bcb29a` + ui `b589ecf`): typecheck 0, vahid 462/462, DB testləri keçdi, E2E skripti sintaksis ok, veb yığımı; brauzerdə 390×844 və 360×640: `/welcome` → suallar → `/welcome/test` (server yoxdur: qonaq xəta mətni, "Testsiz davam et") → `/welcome/result` → `/sign-in?intent=save`; təkrar açılışda `/sign-in`. Yoxlanmayıb: girişli ekranlar (profil şəkli, Paket, tur), tam E2E, telefon. `karyeram/roadmap-9` bu vəziyyətə keçirildi (Dalğa 3-ün bitmiş hissələri ilə birlikdə)
 
 İcrada (2026-12-08): W2-A server (Opus, backend worktree; hesabat scratchpad `w2-server-report.md`), W2-B1..B3 (UI sürücüsü + Gemini, ui worktree; hesabat scratchpad `w2-ui-batch1-report.md`), Dalğa 3 kontraktı (`docs/vault/CONTRACTS-WAVE-3.md`, Opus memar). Sürücü təlimatı: scratchpad `b-driver.md`. Scratchpad qovluğu: `AppData/Local/Temp/claude/s/906379914939/scratchpad/`. Qeyd: əsas qovluqda commit yalnız yol göstərilməklə edilir və `git status` çıxışı həmişə süzülür.
 
