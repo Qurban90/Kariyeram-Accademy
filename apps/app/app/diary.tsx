@@ -5,39 +5,49 @@ import { View } from 'react-native'
 import { Text } from '../src/components/Text'
 import { Badge, Bar, Card, Divider, ErrorBox, H, Icon, Loading, P, Screen } from '../src/components/ui'
 import { t } from '../src/i18n/az'
+import { msTitle } from '../src/lib/milestones'
 import { progressFrom } from '../src/lib/progress'
 import { useDiary } from '../src/lib/queries'
+import { useMyProfile } from '../src/lib/social'
 import { colors, font, space } from '../src/theme'
 import { fmtDateTime } from '../src/lib/dates'
 import { weakFromDiary } from '../src/lib/weak'
 
 export default function Diary() {
   const diary = useDiary()
+  const me = useMyProfile()
 
   const weak = useMemo(() => weakFromDiary(diary.data ?? []), [diary.data])
 
   const prog = useMemo(() => progressFrom(diary.data ?? []), [diary.data])
 
-  if (diary.isLoading) return <Screen back title={t.diary.title}><Loading /></Screen>
+  if (diary.isLoading || me.isLoading) return <Screen back title={t.diary.title}><Loading /></Screen>
+
+  const stats = me.data?.stats ?? null
+  const streak = stats ? stats.streak_current : prog.streak
+  const correct = stats ? (stats.correct_total ?? 0) : prog.totalCorrect
+  const medals = stats
+    ? (me.data?.milestones ?? []).map((m) => ({ key: String(m.id), label: msTitle(m) }))
+    : prog.badges.map((b) => ({ key: b.id, label: b.title }))
 
   return (
     <Screen back title={t.diary.title}>
       <ErrorBox message={diary.error ? (diary.error as Error).message : null} onRetry={() => diary.refetch()} />
-      <Card testID="progress" tone={prog.streak ? 'gold' : 'plain'}>
+      <Card testID="progress" tone={streak > 0 ? 'gold' : 'plain'}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
           <View style={{ width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.goldWash }}>
-            <Icon name="flame" size={24} color={prog.streak ? colors.gold : colors.ivoryFaint} />
+            <Icon name="flame" size={24} color={streak > 0 ? colors.gold : colors.ivoryFaint} />
           </View>
           <View style={{ flex: 1, gap: 2 }}>
-            <H level={3}>{prog.streak ? t.diary.streak(prog.streak) : t.diary.streakNone}</H>
-            <P dim small>{t.diary.correctTotal(prog.totalCorrect)}</P>
+            <H level={3}>{streak > 0 ? t.diary.streak(streak) : t.diary.streakNone}</H>
+            <P dim small>{t.diary.correctTotal(correct)}</P>
           </View>
         </View>
         <Divider />
         <P small dim>{t.diary.medals}</P>
-        {prog.badges.length === 0 ? <P dim small>{t.diary.noMedals}</P> : (
+        {medals.length === 0 ? <P dim small>{t.diary.noMedals}</P> : (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
-            {prog.badges.map((b) => <Badge key={b.id} tone="gold" icon="medal" label={b.title} />)}
+            {medals.map((m) => <Badge key={m.key} tone="gold" icon="medal" label={m.label} />)}
           </View>
         )}
       </Card>

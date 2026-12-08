@@ -2,6 +2,7 @@
  * Əsas ekran. Yuxarıda yalnız oxunan vəziyyət (hazırlıq, seriya), ortada fənlər,
  * altda baş barmağın çatdığı yerdə tək "növbəti addım". Bütün rəqəmlər bazadan gəlir.
  */
+import { useQueryClient } from '@tanstack/react-query'
 import { router, useFocusEffect } from 'expo-router'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
@@ -15,6 +16,8 @@ import { crumb } from '../../src/lib/diag'
 import { bySubject, nextStep, readiness, reviewSize } from '../../src/lib/learning'
 import { progressFrom } from '../../src/lib/progress'
 import { useActiveSession, useDiary, useLiveSessions, useProgress, useSubjects } from '../../src/lib/queries'
+import { rescheduleReminders } from '../../src/lib/reminderSync'
+import { useMyProfile } from '../../src/lib/social'
 import { startTest } from '../../src/lib/startTest'
 import { takeTourReplay } from '../../src/lib/tour'
 import { markTourDone, readTourFlag, shouldShowTour } from '../../src/lib/tourState'
@@ -35,6 +38,8 @@ export default function Home() {
   const active = useActiveSession()
   const diary = useDiary()
   const live = useLiveSessions()
+  const me = useMyProfile()
+  const qc = useQueryClient()
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [tourOn, setTourOn] = useState(false)
@@ -48,12 +53,15 @@ export default function Home() {
   // Testdən və ya 3D turdan qayıdanda rəqəmlər təzələnir; 3D rejimi bu ekranda həmişə sönülüdür.
   useFocusEffect(useCallback(() => {
     setView3d(false)
-    void active.refetch(); void progress.refetch(); void diary.refetch()
-  }, [active.refetch, progress.refetch, diary.refetch]))
+    void active.refetch(); void progress.refetch(); void diary.refetch(); void me.refetch()
+    void rescheduleReminders(qc)
+  }, [active.refetch, progress.refetch, diary.refetch, me.refetch, qc]))
 
   const rows = progress.data ?? []
   const per = useMemo(() => bySubject(rows), [rows])
   const prog = useMemo(() => progressFrom(diary.data ?? []), [diary.data])
+  const serverStreak = me.data?.stats ? me.data.stats.streak_current : null
+  const streak: number | null = serverStreak !== null ? serverStreak : (me.isError || (me.data && !me.data.stats)) ? prog.streak : null
   const loading = subjects.isLoading || progress.isLoading || active.isLoading
   useEffect(() => { if (!loading) crumb('home_data', `fenn=${subjects.data?.length ?? 0} movzu=${rows.length}`) }, [loading])
 
@@ -135,7 +143,9 @@ export default function Home() {
 
   return (
     <Screen tab avatar title={title} dock={dock}>
-      <Badge testID="streak" tone={prog.streak ? 'gold' : 'neutral'} icon="flame" label={prog.streak ? t.diary.streak(prog.streak) : t.home.streakNone} />
+      {streak !== null ? (
+        <Badge testID="streak" tone={streak ? 'gold' : 'neutral'} icon="flame" label={streak ? t.diary.streak(streak) : t.home.streakNone} />
+      ) : null}
       <Meter testID="readiness" label={t.home.readiness} value={readiness(rows)}
         caption={seen ? t.home.readinessSub(correct, seen) : t.home.readinessNone} />
 

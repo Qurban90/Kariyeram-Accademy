@@ -344,7 +344,7 @@ export const t = {
     title: 'Gündəlik', entries: 'Son qeydlər', empty: 'Hələ qeyd yoxdur. İlk testi bitirəndə burada görünəcək.',
     weak: 'Səhvlər harada çoxdur', weakEmpty: 'Zəif mövzu tapmaq üçün ən azı 5 cavab lazımdır.',
     grade: 'Qiymət', note: 'Qeyd', test: 'Test',
-    streak: (n: number) => `${n} gün ardıcıl`, streakNone: 'Bu gün test işləyin, seriya başlasın', medals: 'Medallar', noMedals: 'İlk medal: 7 gün ardıcıl işləyin və ya bir mövzuda 50 sualda 90%-ə çatın.', correctTotal: (n: number) => `${n} düz cavab`,
+    streak: (n: number) => `${n} gün ardıcıl`, streakNone: 'Bu gün bir sual həll et, seriya başlasın', medals: 'Nailiyyətlər', noMedals: 'İlk nailiyyət: 50 sual həll et və ya 7 gün ardıcıl işlə.', correctTotal: (n: number) => `${n} düz cavab`,
     missStat: (rate: number, total: number) => `${rate}% səhv/boş · ${total} sual`, correctOf: (c: number, total: number) => `${c}/${total} düz`,
   },
   live: {
