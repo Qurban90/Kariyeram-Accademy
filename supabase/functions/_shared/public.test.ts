@@ -90,18 +90,26 @@ describe('yalnız qlobal ünvanlar (isGlobal)', () => {
 describe('müştəri IP-si (clientIp)', () => {
   it('defolt: yalnız cf-connecting-ip; x-forwarded-for və x-real-ip oxunmur (TRUSTED_PROXY_HOPS = 0)', () => {
     expect(clientIp(h({ 'cf-connecting-ip': IP, 'x-forwarded-for': IP2 }))).toEqual({ ip: IP, source: 'cf-connecting-ip' })
-    expect(clientIp(h({ 'x-forwarded-for': IP2, 'x-real-ip': IP2 }))).toEqual({ ip: null, source: 'none' })
+    expect(clientIp(h({ 'x-forwarded-for': IP2, 'x-real-ip': IP2 }))).toEqual({ ip: null, source: 'cf-connecting-ip' })
   })
-  it('əsas başlıqda zədəli və ya xüsusi dəyər: "IP yoxdur", növbəti başlığa keçid YOXDUR', () => {
-    expect(clientIp(h({ 'cf-connecting-ip': 'xyz', 'x-forwarded-for': IP2 }), { hops: 1 })).toEqual({ ip: null, source: 'cf-connecting-ip' })
-    expect(clientIp(h({ 'cf-connecting-ip': '10.0.0.1', 'x-forwarded-for': IP2 }), { hops: 1 })).toEqual({ ip: null, source: 'cf-connecting-ip' })
-    expect(clientIp(h({ 'cf-connecting-ip': '', 'x-forwarded-for': IP2 }), { hops: 1 }).ip).toBeNull()
+  it('defolt rejimdə zədəli, siyahı və ya xüsusi cf-connecting-ip: "IP yoxdur", başqa başlığa keçid YOXDUR', () => {
+    expect(clientIp(h({ 'cf-connecting-ip': 'xyz', 'x-forwarded-for': IP2 }))).toEqual({ ip: null, source: 'cf-connecting-ip' })
+    expect(clientIp(h({ 'cf-connecting-ip': '10.0.0.1', 'x-forwarded-for': IP2 }))).toEqual({ ip: null, source: 'cf-connecting-ip' })
+    expect(clientIp(h({ 'cf-connecting-ip': '', 'x-forwarded-for': IP2 })).ip).toBeNull()
     expect(clientIp(h({ 'cf-connecting-ip': `${IP}, ${IP2}` })).ip).toBeNull()
+    expect(clientIp(h({ 'x-forwarded-for': IP2 }))).toEqual({ ip: null, source: 'cf-connecting-ip' })
   })
-  it('cf yoxdursa və TRUSTED_PROXY_HOPS = N: x-forwarded-for-un sağdan N-ci elementi; soldakı (klientin) heç vaxt', () => {
+  it('TRUSTED_PROXY_HOPS = N: YALNIZ x-forwarded-for-un sağdan N-ci elementi; soldakı (klientin) heç vaxt', () => {
     expect(clientIp(h({ 'x-forwarded-for': `1.1.1.1, 2.2.2.2, ${IP}` }), { hops: 1 })).toEqual({ ip: IP, source: 'x-forwarded-for#1' })
     expect(clientIp(h({ 'x-forwarded-for': `1.1.1.1, ${IP}, 10.0.0.5` }), { hops: 2 })).toEqual({ ip: IP, source: 'x-forwarded-for#2' })
     expect(clientIp(h({ 'x-forwarded-for': IP }), { hops: 2 }).ip).toBeNull()
+  })
+  it('TRUSTED_PROXY_HOPS > 0: klientin göndərdiyi saxta cf-connecting-ip tamamilə nəzərə alınmır', () => {
+    // cf-connecting-ip-ni silən platforma yoxdursa, onu klient yazır: limit açarını özü seçərdi (limitdən yan keçmə).
+    expect(clientIp(h({ 'cf-connecting-ip': '8.8.8.8', 'x-forwarded-for': `6.6.6.6, ${IP}` }), { hops: 1 })).toEqual({ ip: IP, source: 'x-forwarded-for#1' })
+    expect(clientIp(h({ 'cf-connecting-ip': '8.8.8.8' }), { hops: 1 })).toEqual({ ip: null, source: 'x-forwarded-for#1' })
+    expect(clientIp(h({ 'cf-connecting-ip': '8.8.8.8', 'x-forwarded-for': 'xyz' }), { hops: 1 })).toEqual({ ip: null, source: 'x-forwarded-for#1' })
+    expect(clientIp(h({ 'cf-connecting-ip': '8.8.8.8', 'x-forwarded-for': `${IP}, 10.0.0.1` }), { hops: 1 }).ip).toBeNull()
   })
   it('zəncirdə sonuncu element infrastrukturdursa (xüsusi ünvan) hamını bir açara yığmır: IP yoxdur', () => {
     expect(clientIp(h({ 'x-forwarded-for': `${IP}, 172.18.0.3` }), { hops: 1 }).ip).toBeNull()
@@ -116,6 +124,10 @@ describe('müştəri IP-si (clientIp)', () => {
     expect(clientIp(hs, { header: 'fly-client-ip' }).ip).toBe('85.132.0.7')
     expect(clientIp(h({ 'cf-connecting-ip': IP }), { header: 'x-forwarded-for' }).ip).toBeNull()
     expect(clientIp(h({ 'fly-client-ip': 'xyz', 'cf-connecting-ip': IP }), { header: 'fly-client-ip' }).ip).toBeNull()
+    // Başqa başlıqlar (cf-connecting-ip, x-forwarded-for) var, seçilmiş başlıq yoxdur: yenə IP yoxdur, keçid yoxdur.
+    expect(clientIp(h({ 'cf-connecting-ip': IP, 'x-forwarded-for': IP2 }), { header: 'fly-client-ip', hops: 1 }))
+      .toEqual({ ip: null, source: 'fly-client-ip' })
+    expect(clientIp(h({ 'fly-client-ip': '10.1.1.1', 'cf-connecting-ip': IP }), { header: 'fly-client-ip' }).ip).toBeNull()
   })
 })
 

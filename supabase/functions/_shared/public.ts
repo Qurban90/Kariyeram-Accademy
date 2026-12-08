@@ -133,37 +133,39 @@ export function isGlobal(p: { v: 4 | 6; addr: string }): boolean {
 export interface IpConfig {
   /** CLIENT_IP_HEADER: verilibsə yalnız bu başlıq (siyahıdırsa sağdan `hops`-cu element, defolt 1). */
   header?: string
-  /** TRUSTED_PROXY_HOPS: cf-connecting-ip yoxdursa x-forwarded-for-un sağdan neçənci elementi. 0/undefined: işlədilmir. */
+  /** TRUSTED_PROXY_HOPS: > 0 olarsa YALNIZ x-forwarded-for-un sağdan neçənci elementi. 0/undefined: x-forwarded-for oxunmur. */
   hops?: number
 }
 
 /**
- * Müştəri IP-si yalnız platformanın qoyduğu başlıqdan. Qaydalar:
- * - x-forwarded-for-un SOLDAKI elementləri klientindir (proksilər sağa əlavə edir): yalnız sağdan sayılır.
- * - Başlıq VARSA, amma dəyəri zədəli, siyahı və ya qlobal olmayan ünvandırsa → IP yoxdur (növbəti başlığa keçilmir:
- *   əks halda klient zədəli dəyər göndərib ehtiyat mənbəyə keçidi özü seçərdi). Yalnız başlıq YOXDURSA növbətiyə keçilir.
- * - Sıra: `CLIENT_IP_HEADER` (verilibsə yalnız o) → `cf-connecting-ip` → `TRUSTED_PROXY_HOPS` > 0 olarsa
- *   x-forwarded-for-un sağdan N-ci elementi. Defolt hops = 0 (ehtiyatlı): x-forwarded-for ümumiyyətlə oxunmur, çünki
- *   neçə proksinin əlavə etdiyi bilinmir (CDN → şlüz → runtime zəncirində sonuncu element infrastrukturdur).
+ * Müştəri IP-si: konfiqurasiya ilə seçilən TƏK mənbədən. Mənbələr arasında ardıcıllıq (kaskad) YOXDUR, çünki
+ * platformanın silmədiyi hər başlığı klient özü yaza bilər: kaskadda klient saxta başlıq göndərib limit açarını seçərdi.
+ * Rejimlər (biri, qalanlar oxunmur):
+ * 1. `CLIENT_IP_HEADER` verilib → yalnız o başlıq (siyahıdırsa sağdan `hops`-cu element, defolt 1).
+ * 2. Əks halda `TRUSTED_PROXY_HOPS` > 0 → yalnız x-forwarded-for-un sağdan N-ci elementi. cf-connecting-ip TAMAMİLƏ
+ *    nəzərə alınmır (operator hops-u məhz platforma cf-connecting-ip qoymadığı üçün seçir; onda o başlığı klient yazır).
+ * 3. Defolt → yalnız cf-connecting-ip (tək dəyər; siyahı qəbul olunmur). x-forwarded-for oxunmur.
+ * Seçilmiş başlıq yoxdursa və ya dəyəri zədəli, siyahı (cf) və ya qlobal olmayan ünvandırsa → IP yoxdur (handlePublic: 503).
+ * x-forwarded-for-un SOLDAKI elementləri klientindir (proksilər sağa əlavə edir): yalnız sağdan sayılır.
  * Supabase Edge-də hansı başlığın gəldiyi rəsmi sənəddə yoxdur (YOXLANMAYIB, docs/DEPLOYMENT.md yoxlama siyahısı).
  */
 export function clientIp(h: Headers, cfg: IpConfig = {}): { ip: string | null; source: string } {
-  const pick = (name: string, hops: number): string | null | undefined => {
+  const pick = (name: string, hops: number): string | null => {
     const v = h.get(name)
-    if (v === null) return undefined
+    if (v === null) return null
     const parts = v.split(',')
     if (parts.length < hops) return null
     const p = parseIp(parts[parts.length - hops]!)
     return p && isGlobal(p) ? p.addr : null
   }
+  const hops = cfg.hops && cfg.hops > 0 ? Math.trunc(cfg.hops) : 0
   if (cfg.header) {
     const name = cfg.header.toLowerCase()
-    return { ip: pick(name, cfg.hops && cfg.hops > 0 ? cfg.hops : 1) ?? null, source: name }
+    return { ip: pick(name, hops || 1), source: name }
   }
+  if (hops > 0) return { ip: pick('x-forwarded-for', hops), source: `x-forwarded-for#${hops}` }
   const cf = h.get('cf-connecting-ip')
-  if (cf !== null) return { ip: cf.includes(',') ? null : pick('cf-connecting-ip', 1) ?? null, source: 'cf-connecting-ip' }
-  if (cfg.hops && cfg.hops > 0) return { ip: pick('x-forwarded-for', cfg.hops) ?? null, source: `x-forwarded-for#${cfg.hops}` }
-  return { ip: null, source: 'none' }
+  return { ip: cf === null || cf.includes(',') ? null : pick('cf-connecting-ip', 1), source: 'cf-connecting-ip' }
 }
 
 /** Limit mənbəyi: IPv4 olduğu kimi, IPv6 /64 şəbəkəsi (kanonik ünvanın ilk 4 hextet-i). */
