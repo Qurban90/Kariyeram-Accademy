@@ -3,6 +3,7 @@
  * Yeni istifadəçi avtomatik yaradılır; profil DB trigger-i ilə qurulur.
  */
 import { isEmail, normalizeAzPhone } from '@karyeram/core/src/phone.ts'
+import { useLocalSearchParams } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { Lockup } from '../src/components/Brand'
@@ -30,6 +31,7 @@ function authErrorText(e: { status?: number; code?: string; message?: string }):
 }
 
 export default function SignIn() {
+  const { intent } = useLocalSearchParams<{ intent?: string }>()
   const [method, setMethod] = useState<Method>(config.authPhone ? 'phone' : 'email')
   const [phone, setPhone] = useState('')
   const [email, setEmail] = useState('')
@@ -96,7 +98,7 @@ export default function SignIn() {
       <View style={{ flex: 1, gap: space.xl }}>
         <View style={{ gap: space.lg, paddingTop: space.md }}>
           <Lockup variant="row" />
-          <H style={st.headline}>{t.auth.tagline}</H>
+          <H style={st.headline}>{intent === 'save' ? t.auth.saveTagline : t.auth.tagline}</H>
         </View>
 
         <View style={{ flex: 1, justifyContent: 'flex-end', gap: space.lg }}>

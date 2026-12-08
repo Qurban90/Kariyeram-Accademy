@@ -135,6 +135,46 @@ try {
     await shot('01-giris')
   })
 
+  await step('qonaq: hook sualları → mini test → nəticə → giriş', async () => {
+    const gctx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'az-AZ' })
+    try {
+      const gp = await gctx.newPage()
+      await gp.goto(`http://127.0.0.1:${PORT}/`)
+      await gp.waitForURL('**/welcome', { timeout: 20000 })
+      await gp.getByTestId('welcome-goal-dq').waitFor({ timeout: 20000 })
+      await gp.getByTestId('welcome-goal-dq').click()
+      await gp.getByTestId('welcome-time-20').waitFor({ timeout: 10000 })
+      await gp.getByTestId('welcome-time-20').click()
+      await gp.getByTestId('welcome-level-some').waitFor({ timeout: 10000 })
+      await gp.getByTestId('welcome-level-some').click()
+      await gp.waitForURL('**/welcome/test', { timeout: 20000 })
+      await gp.locator('[data-testid="diag-stem"], [data-testid="diag-without-test"]').first().waitFor({ timeout: 20000 })
+      if (await gp.getByTestId('diag-stem').isVisible()) {
+        await gp.getByTestId('diag-opt-0').click()
+        await gp.getByTestId('diag-confirm').click()
+        await gp.getByTestId('diag-feedback').waitFor({ timeout: 20000 })
+        await gp.getByTestId('diag-skip').click()
+      } else {
+        await gp.getByTestId('diag-without-test').click()
+      }
+      await gp.waitForURL('**/welcome/result', { timeout: 20000 })
+      await gp.getByTestId('guest-save').waitFor({ timeout: 20000 })
+      const rawHooks = await gp.evaluate(() => localStorage.getItem('karyeram.hooks'))
+      expect(typeof rawHooks === 'string', 'karyeram.hooks localStorage-da tapılmadı')
+      const parsedHooks = JSON.parse(rawHooks)
+      expect(
+        parsedHooks?.goal === 'dq' && parsedHooks?.dailyMinutes === 20 && parsedHooks?.level === 'some',
+        `qonaq seçimləri uyğun deyil: ${rawHooks}`,
+      )
+      await gp.screenshot({ path: join(SHOTS, '01b-qonaq-netice.png') })
+      await gp.getByTestId('guest-save').click()
+      await gp.waitForURL('**/sign-in**', { timeout: 20000 })
+      await gp.getByTestId('phone').waitFor({ timeout: 20000 })
+    } finally {
+      await gctx.close()
+    }
+  })
+
   await step('yanlış nömrə klientdə rədd olunur', async () => {
     await tid('phone').fill('012 123 45 67')
     await tid('send-code').click()
