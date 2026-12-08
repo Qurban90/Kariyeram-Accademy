@@ -206,3 +206,11 @@ describe('account/export (v2)', () => {
     expect(r.profile).not.toHaveProperty('avatar_path')
   })
 })
+
+describe('S3–S4 rəyi: yeni DB kodları Edge-də düzgün statusla', () => {
+  it('bad_chars, bad_clientId, name_mixed_script → 400; feed/comment rəddi ötürülür', async () => {
+    for (const code of ['bad_chars', 'bad_clientId', 'name_mixed_script']) expect(statusFor(code)).toBe(400)
+    const { c } = ctx(() => ({ error: 'bad_chars' }))
+    await expect(dispatch('feed/comment', c, { event: 1, body: 'salam‮malas', clientId: U })).rejects.toMatchObject({ code: 'bad_chars', status: 400 })
+  })
+})

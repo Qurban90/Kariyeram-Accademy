@@ -11,9 +11,13 @@ insert into auth.users (id, email, raw_user_meta_data) values
 update public.profiles set role = 'teacher' where id = '00000000-0000-0000-0000-0000000023c1';
 select public.accept_consents(id, array['terms', 'privacy', 'age18']) from public.profiles where id::text like '00000000-0000-0000-0000-0000000023%';
 create function pg_temp.rl() returns void language sql as $$ delete from public.public_rate_hits; delete from public.public_rate_days; $$;
-create function pg_temp.name(p_user uuid, p text) returns text language sql as $$
-  select coalesce(public.settings_profile(p_user, p, false, null)->>'error', 'ok')
-$$;
+-- Rəy S3–S4 (M4): ad yoxlaması cəhdləri də limitlidir (name_try, dəqiqədə 10); burada hər çağırışdan əvvəl sıfırlanır,
+-- limitin özü 29_review_s3s4-də yoxlanır.
+create function pg_temp.name(p_user uuid, p text) returns text language plpgsql as $$
+begin
+  perform pg_temp.rl();
+  return coalesce(public.settings_profile(p_user, p, false, null)->>'error', 'ok');
+end $$;
 
 -- ============ 1. Ad: görünməz simvol, bidi, oxşar hərf, qarışıq əlifba ============
 do $$
@@ -24,7 +28,7 @@ begin
   perform tests.ok(pg_temp.name(a, U&'Kar\200Byeram Accademy') = 'bad_displayName', 'ad: sıfır enli boşluq (U+200B) rədd');
   perform tests.ok(pg_temp.name(a, U&'K\0430ryeram Accademy') = 'name_reserved', 'ad: kiril "а" ilə "Karyeram" → name_reserved (oxşar hərf latına çevrilir)');
   perform tests.ok(pg_temp.name(a, U&'\0410dmin Əliyev') = 'name_reserved', 'ad: kiril "А" ilə "Admin" → name_reserved');
-  perform tests.ok(pg_temp.name(a, U&'\039Coderator Aysel') = 'name_reserved', 'ad: yunan "Μ" ilə "Moderator" → name_reserved');
+  perform tests.ok(pg_temp.name(a, U&'\039Coderator Aysel') = 'bad_displayName', 'ad: yunan "Μ" ilə "Moderator" → rədd (Rəy S3–S4: ad icazə siyahısı ilədir, yunan əlifbası yoxdur)');
   perform tests.ok(pg_temp.name(a, U&'Aysel \202Elevomməm') = 'bad_displayName', 'ad: bidi override (U+202E) rədd');
   perform tests.ok(pg_temp.name(a, U&'Aysel\2066 M\2069') = 'bad_displayName', 'ad: bidi izolə (U+2066/2069) rədd');
   perform tests.ok(pg_temp.name(a, U&'Aysel\0007 M') = 'bad_displayName', 'ad: idarə simvolu (Cc) rədd');
