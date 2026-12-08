@@ -104,8 +104,8 @@ Lint əmri repoda yoxdur (`package.json`): qapılarda "lint" əvəzinə tip yoxl
 
 Hər addım bitəndə commit nömrəsi ilə işarələnir; sessiya yaddaşı itərsə buradan və `git log`-dan davam et.
 
-- [ ] W2-0 Klient kontraktı (A): `api.ts` funksiyaları, `src/lib/guest.ts`, `src/lib/tour.ts`
-- [ ] W2-D Dizayn sənədi: `docs/vault/DESIGN-WAVE-2.md`
+- [x] W2-0 Klient kontraktı (A): `380a277`..`da65cc3` (backend budağı; UI budağına birləşdirilib). 235/235 vahid test. Təhvil qeydi: scratchpad `w2-contract-api.md`
+- [x] W2-D Dizayn sənədi: [[DESIGN-WAVE-2]] (`8df4212`)
 - [ ] W2-A Server (A): migrasiya, girişsiz diaqnostika marşrutları, `onboarding/complete`, `account/tour`, testlər, sənədlər, ADR 0010–0011
 - [ ] W2-B1 T6 mətnlər (B)
 - [ ] W2-B2 T4 qarşılama və hook sualları (B)
@@ -114,3 +114,5 @@ Hər addım bitəndə commit nömrəsi ilə işarələnir; sessiya yaddaşı it�
 - [ ] W2-B5 T5 üç addımlı tur + "təkrar izlə" (B)
 - [ ] W2-R Tapşırıq rəyləri və düzəliş raundları
 - [ ] Gate 2: dizayn tənqidi, əlçatanlıq, yekun kod rəyi, tam yoxlama, birləşdirmə
+
+İcrada (2026-12-08): W2-A server (Opus, backend worktree; hesabat scratchpad `w2-server-report.md`), W2-B1..B3 (UI sürücüsü + Gemini, ui worktree; hesabat scratchpad `w2-ui-batch1-report.md`), Dalğa 3 kontraktı (`docs/vault/CONTRACTS-WAVE-3.md`, Opus memar). Sürücü təlimatı: scratchpad `b-driver.md`. Scratchpad qovluğu: `AppData/Local/Temp/claude/s/906379914939/scratchpad/`. Qeyd: əsas qovluqda commit yalnız yol göstərilməklə edilir və `git status` çıxışı həmişə süzülür.
