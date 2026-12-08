@@ -141,6 +141,11 @@ export async function saveDiagAnswer(a: GuestAnswer): Promise<void> {
 export async function markWelcomeSeen(): Promise<void> { await set(WELCOME_KEY, '1') }
 export async function isWelcomeSeen(): Promise<boolean> { return (await get(WELCOME_KEY)) === '1' }
 
+/** Yalnız mini testin saxlanmış cavablarını (`karyeram.diag`) silir: testi yenidən başlamaq üçün. Hook cavabları və qarşılama bayrağı qalır. Heç vaxt atmır. */
+export async function resetDiag(): Promise<void> {
+  await del(DIAG_KEY)
+}
+
 /** Hook və test cavablarını silir. Qarşılama bayrağı qalır (qarşılama bir dəfə göstərilir). */
 export async function clearGuest(): Promise<void> {
   await Promise.all([del(HOOKS_KEY), del(DIAG_KEY)])
