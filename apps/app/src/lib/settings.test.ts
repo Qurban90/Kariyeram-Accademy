@@ -195,7 +195,7 @@ describe('çıxış (signOutEverywhere)', () => {
   it('xatırlatmalar, keş, qonaq məlumatı, sonra Auth çıxışı', async () => {
     setNativeLoader(() => null)
     await signOutEverywhere('global')
-    expect(m.order).toEqual(['clear', 'remove:karyeram.hooks', 'remove:karyeram.diag', 'signOut'])
+    expect(m.order).toEqual(['clear', 'remove:karyeram.hooks', 'remove:karyeram.diag', 'remove:karyeram.tour.done', 'signOut'])
     expect(m.signOut).toHaveBeenLastCalledWith({ scope: 'global' })
   })
   it('Auth xətası ApiFailure kimi atılır', async () => {

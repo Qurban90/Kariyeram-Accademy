@@ -13,6 +13,7 @@ import { DIAG_KEY, HOOKS_KEY } from './guest'
 import { queryClient } from './queryClient'
 import type { NotifyPrefs, Settings, Stats } from './social'
 import { secureStorage } from './storage'
+import { TOUR_KEY } from './tourState'
 import { supabase } from './supabase'
 
 /** `undefined` sahələri gövdəyə yazılmır; `null` yazılır (`username: null` = sil). */
@@ -299,8 +300,8 @@ export async function passwordSignIn(id: { email: string } | { phone: string }, 
 // ---- Çıxış ----
 
 /**
- * Çıxış: xatırlatmalar silinir, sorğu keşi təmizlənir, qonaq məlumatı (`karyeram.hooks`, `karyeram.diag`) silinir,
- * sonra Auth çıxışı. `global`: bütün cihazlarda. Cihaz ID-si və `karyeram.welcome.seen` qalır.
+ * Çıxış: xatırlatmalar silinir, sorğu keşi təmizlənir, qonaq məlumatı (`karyeram.hooks`, `karyeram.diag`) və turun
+ * lokal açarı (`karyeram.tour.done`, növbəti hesab öz turunu görsün) silinir, sonra Auth çıxışı. `global`: bütün cihazlarda. Cihaz ID-si və `karyeram.welcome.seen` qalır.
  * Hesab silindikdən sonra da `signOutEverywhere('local')` çağır. Auth xətası `ApiFailure` kimi atılır.
  */
 export async function signOutEverywhere(scope: 'local' | 'global'): Promise<void> {
@@ -308,6 +309,7 @@ export async function signOutEverywhere(scope: 'local' | 'global'): Promise<void
   queryClient.clear()
   await secureStorage.removeItem(HOOKS_KEY)
   await secureStorage.removeItem(DIAG_KEY)
+  await secureStorage.removeItem(TOUR_KEY)
   const { error } = await supabase.auth.signOut({ scope })
   if (error) throw authFailure(error)
 }
