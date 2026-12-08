@@ -6,6 +6,7 @@ import { router, useFocusEffect } from 'expo-router'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { CoachMark, type TourStep } from '../../src/components/CoachMark'
+import { SyncPendingRow } from '../../src/components/GuestSync'
 import { Badge, ErrorBox, Group, Icon, ListRow, Loading, Meter, Screen, Section, StepDock, Text, usePalette, useSheet } from '../../src/components/ui'
 import { t } from '../../src/i18n/az'
 import { ApiFailure } from '../../src/lib/api'
@@ -140,6 +141,8 @@ export default function Home() {
 
       <ErrorBox message={subjects.error ? (subjects.error as Error).message : progress.error ? (progress.error as Error).message : err}
         onRetry={subjects.error || progress.error ? () => { void subjects.refetch(); void progress.refetch() } : undefined} />
+
+      <SyncPendingRow />
 
       {withContent.length > 0 ? (
         <Section title={t.home.subjects}>

@@ -50,6 +50,13 @@ export const errors: Record<string, string> = {
   duplicate_questions: 'Test yığılarkən xəta oldu. Yenidən cəhd edin.',
   invalid_questions: 'Test yığılarkən xəta oldu. Yenidən cəhd edin.',
   bad_diagnostic: 'Səviyyə testinin cavabları qəbul olunmadı. Test nəticəsi olmadan davam edirik.',
+  bad_hooks: 'Seçimlər düzgün deyil. Yenidən seçin və ya keçin.',
+  bad_chosen: 'Variant düzgün deyil.',
+  diagnostic_pool_full: 'Bu fənnin səviyyə testi hovuzunda artıq 20 sual var. Əvvəlcə birini çıxarın.',
+  not_published: 'Yalnız dərc olunmuş sual səviyyə testinə əlavə oluna bilər.',
+  ip_unavailable: 'Səviyyə testi indi açılmadı. Qeydiyyatdan sonra da yoxlaya bilərsiniz.',
+  diagnostic_not_configured: 'Səviyyə testi indi əlçatan deyil. Qeydiyyatdan sonra da yoxlaya bilərsiniz.',
+  capacity: 'Səviyyə testi indi açılmadı. Bir az sonra yenidən cəhd edin.',
   // Canlı
   live_not_configured: 'Canlı dərs serveri hələ qoşulmayıb.',
   live_partial_failure: 'Parametr dəyişdi, amma bəzi iştirakçılara tətbiq olunmadı. Yenidən cəhd edin.',
@@ -143,6 +150,9 @@ export const t = {
     lineMixed: 'Səhv etdiyin fəndən başla: hər cavabdan sonra izah var.',
     lineNoneRight: 'Narahat olma, bu yalnız başlanğıcdır: dərsi oxu, sonra testlə yoxla.',
     lineLevel: { new: 'Sıfırdan başlayırıq: əvvəl dərsi oxu, sonra testlə özünü yoxla.', some: 'Bildiklərini testlə yoxla, boşluqları dərslə doldur.', strong: 'Sınaq imtahanları ilə vaxtını idarə etməyi məşq et.' },
+    syncPending: 'Nəticən hələ hesabına yazılmayıb',
+    syncPendingSub: 'İnternet olanda özümüz göndərəcəyik. İndi göndərmək üçün toxun.',
+    syncRetry: 'Nəticəni yenidən göndər',
   },
   onboarding: {
     title: 'Xoş gəldiniz!', lead: 'Sinif jurnalında adınız necə yazılsın?',
