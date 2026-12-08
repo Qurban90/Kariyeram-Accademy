@@ -96,7 +96,7 @@ Migrasiyalar (`supabase/migrations`), ardıcıllıqla:
 - Yeni: `_bad_chars` (Cc, Cf, bidi, ZW*, BOM, sətir ayırıcıları, variant seçiciləri, şəxsi istifadə, teq, qeyri-simvollar), `_reserved_skeleton` (oxşar hərf + Azərbaycan hərfləri → latın, leet, ayırıcılar, `rn` → `m`, rol sözləri regex-i), `_display_name_check` (`bad_displayName` / `name_reserved` (yalnız tələbə) / `name_mixed_script` / `content_blocked`), `_finish_milestones`.
 - Yeni versiyalar: `_username_check` (+ skelet), `settings_profile` (ad yoxlaması; istifadəçi adı cəhdi əvvəl `_user_rate('uname', 10, 50)`), `accept_consents` (eyni ad yoxlaması; uzunluq/simvol xətası köhnə `bad_name`), `_on_auth_user_created` (uyğunsuz `user_metadata` adı saxlanmır, boş qalır), `finish_session` (`tests_finished` yalnız ən az bir cavabla; `milestones` = bu sessiyanın cavab tranzaksiyalarında (`answered_at`) və bitirmə tranzaksiyasında (`finished_at`) yaradılan hadisələr — `created_at = now()` eyniliyi, vaxt aralığı yox; `_session_milestones` artıq işlədilmir).
 - S1 kilid qeydi: `20261209000001` bir tranzaksiyadır; `add column`-un ACCESS EXCLUSIVE kilidi commit-ə qədər qalır, ona görə orada `validate` "bloklamır" deyil (DEPLOYMENT.md).
-- **S5 üçün (`maintenance_cleanup` v3):** yetim avatar fayllarını süpürmək lazımdır: `storage.objects` (`bucket_id = 'avatars'`) içində heç bir `profiles.avatar_path`-ə uyğun gəlməyən və 1 gündən köhnə obyektlər (Edge faylı silə bilməyəndə və ya Storage konfiqurasiyası olmayanda `clear_avatar`/`set_avatar`-dan sonra qala bilir; jurnalda `avatar_remove_failed` / `avatar_orphan`). Silmə Storage API ilə olmalıdır (cədvəldən birbaşa `delete` faylı silmir).
+- **S5-də edildi (`avatar_orphans`, aşağıda):** yetim avatar fayllarını süpürmək lazımdır: `storage.objects` (`bucket_id = 'avatars'`) içində heç bir `profiles.avatar_path`-ə uyğun gəlməyən və 1 gündən köhnə obyektlər (Edge faylı silə bilməyəndə və ya Storage konfiqurasiyası olmayanda `clear_avatar`/`set_avatar`-dan sonra qala bilir; jurnalda `avatar_remove_failed` / `avatar_orphan`). Silmə Storage API ilə olmalıdır (cədvəldən birbaşa `delete` faylı silmir).
 
 ### Dalğa 3, S3: dostluq, blok, bildiriş (migrasiya `20261209000003_friends.sql`)
 
@@ -106,6 +106,55 @@ Migrasiyalar (`supabase/migrations`), ardıcıllıqla:
 - Limitlər (`_user_rate`, Dalğa 2 sayğacı): `profile` 20/dəq, 500/gün — başqasının profili və nömrə ilə hədəf həll edən `friend_request/cancel/remove` (ortaq: nömrə oracle-ı bir büdcədədir); `friend_request` 10/dəq, 50/gün — yalnız həqiqətən yeni sorğu; `search` 10/200 (formatı yanlış sorğu sayılmır); `block` 10/50 (hər çağırış).
 - Bildiriş: yalnız `_notify` yazır (aktor tokendən gələn istifadəçi, özünə yox, blok olan cütə yox, alanın `notify` ayarı). `friends_list` kursoru `<since mikrosaniyə>_<no>`; `notifications_list` kursoru `id`. Sayğaclar (`_friends_count`, `_unread_count`, `incoming`) razılığı olan qarşı tərəfləri sayır (`_consented` aktor başına bir dəfə).
 - Saxlama (`declined` 30 gün, `pending` 90 gün, bildirişlər 90/180 gün) S5-in `maintenance_cleanup` v3-ündədir; S3-də təmizlik yoxdur.
+
+### Dalğa 3, S5: moderasiya və həyat dövrü (migrasiya `20261209000006_moderation_lifecycle.sql`)
+
+- Fayl nömrəsi `…06` (kontraktda `…05`; səbəb yuxarıda, S4). `lock_timeout 5s`. Yeni cədvəllər boşdur; `profiles`-ə qismən indeks (`avatar_path`, SHARE kilidi qurulana qədər, ms) və "before delete" trigger-i (qısa SHARE ROW EXCLUSIVE); `app_config.support_email` (nullable, metadata; check `not valid` + `validate`, tək sətir); saxlama sorğuları üçün `friendships`, `notifications`, `feed_comments`-ə qismən indekslər (Dalğa 3 cədvəlləri, pilotda kiçik). Mövcud sətir yenidən yazılmır.
+- `content_reports`: kontraktın sütunları + **`target_id bigint not null`** (şərh/hadisə id-si, profil üçün `0`). Səbəb: kontraktın unikal açarı `coalesce(comment_id, event_id, 0)` idi, amma `comment_id/event_id` `on delete set null`-dur: eyni şikayətçinin eyni müəllifin iki şərhinə açıq şikayəti varkən şərhlər (və ya müəllifin hesabı) silinəndə iki sətir eyni açara düşür və silmə unikal pozuntu ilə qırılır (DB testi 26 §9). `content_reports_once (reporter_id, target_kind, target_user, target_id) where status = 'open'`. İndekslər: `(reporter_id, target_kind, target_id)` (dedup, şikayətçinin öz görünüşü, FK), `(target_user, target_kind, target_id, status)` (hədd, admin qərarı, açıq say, FK), `comment_id`, `event_id`, `resolved_by`, `(id desc) where open`, `(resolved_at) where status <> 'open'`. `check ((status = 'open') = (resolved_at is null))`. RLS açıq, siyasət yox.
+- `username_released (name_hash pk, until)`: silinmiş hesabın adı və aktiv köhnə adları 30 gün (və ya saxlamanın qalan müddəti) **yalnız sha256** ilə; `_username_check` yoxlayır. Səbəb: kontraktda `username_holds` kaskadla silinir və ad dərhal boşalırdı (silinmiş istifadəçinin dostlarına onun adı ilə sorğu göndərmək mümkün idi).
+- `content_report`: aktor → sahələr → limit (5/20) → öz təkrarım (istənilən statusda `{ok}`) → hədəf sətrinin `FOR NO KEY UPDATE` kilidi (eyni hədəfə şikayətlər ardıcıl; FK yoxlamalarını bloklamır) → görünmə (`not_found`) → `self_target` → `insert … on conflict do nothing` → `_auto_hide`. `_auto_hide` və `_report_counts` qaydaları API.md-dədir (3 şikayətçi, 72 saat, rədd tarixçəsi, admin qərarı, 24 saatda 3).
+- `admin_moderation_list/act`: `is_admin`; əməl hədəfə tətbiq olunur və eyni `(target_kind, target_user, target_id)` açıq şikayətləri bağlanır; audit `moderation` (`student_id` = hədəf, `detail.by`, `action`, `report`, `target_kind`, `target_id`, `resolved`); avtomatik gizlətmə də `moderation` (`by: null`, `action: auto_hide`).
+- Görünüş: `feed_list`, `feed_comments` şikayətçinin özünə şikayət etdiyi hadisə/şərhi göstərmir; `notifications_list` gizlədilmiş və ya baxanın şikayət etdiyi şərhin `preview`-unu `null` edir. `feed_like`, `feed_comment_add`: silinmə yarışında FK xətası → `not_found` (alt tranzaksiya).
+- `prepare_account_deletion` v2, `_delete_social`, `_profile_before_delete`, `export_my_data` v2, `avatar_orphans`, `maintenance_cleanup` v3: aşağıda (silmə matrisi, saxlama).
+
+### Hesab silmə matrisi (S5; kontrakt 9.3)
+
+Yol: `account/delete` → `prepare_account_deletion` (öz tranzaksiyası: gizlətmə + sosial izlər) → avatar faylı (Edge) → `DELETE /auth/v1/admin/users/{id}` (GoTrue) → `auth.users` kaskadı → `profiles` "before delete" trigger-i (profil hansı yolla silinirsə silinsin: Edge, idarə paneli). Sübut: DB testi 27 (tam doldurulmuş istifadəçi, cədvəl-cədvəl), 28 (paralel).
+
+| Cədvəl / obyekt | Silinən istifadəçinin sətirləri | Mexanizm | Test |
+| --- | --- | --- | --- |
+| `profiles` | silinir | `auth.users` → cascade | 27 §3 |
+| `consents` | prepare-də geri çəkilir (hesab dərhal gizlənir), sonra silinir | `_delete_social` öncəsi `update`; cascade | 27 §2–3 |
+| `enrollments`, `devices`, `test_sessions` (→ `answers`), `question_views`, `srs_cards`, `diary_entries` (tələbə), `question_reports` (göndərən), `live_participants`, `live_hands`, `live_invites` | silinir | cascade (Dalğa 1) | 27 §3, 02 |
+| `live_chat` (yazdığı mesajlar) | **silinir** (FK `set null` mətni 90 gün saxlayardı) | `_delete_social` + trigger | 27 §3 |
+| `access_codes.created_by/redeemed_by`, `questions.author_id`, `library_items.created_by`, `venues.owner_id`, `live_sessions.host_id`, `diary_entries.created_by`, `app_config.updated_by`, `question_reports.resolved_by` | anonimləşir (müəssisənin məzmunu qalır) | FK `set null` | 02, 27 §4 |
+| `audit_events` | `student_id = null`; `account_deleted` sətri `user_hash` ilə (gündə bir) | FK `set null`; prepare | 27 §2–3 |
+| `user_stats`, `user_library_reads` | silinir | `_delete_social` + cascade | 27 §3 |
+| `feed_events` (onun) və onlara like/şərh/bildiriş | silinir | `_delete_social` + cascade | 27 §3, 28 |
+| `feed_likes`, `feed_comments` (onun başqalarının hadisələrində) | silinir; başqalarının `like_count`/`comment_count` trigger ilə azalır | `_delete_social` + cascade | 27 §3 (sayğac = sətir sayı) |
+| `notifications` (alan və ya aktor odur; onun hadisəsi/şərhi ilə bağlı) | silinir; birləşmiş oxunmamış like bildirişində aktor o idisə başqa bəyənənə keçir, say − 1 | `_delete_social` + cascade (`actor_id`, `event_id`, `comment_id`) | 27 §2–3 |
+| `friendships` (dost, gözləyən iki istiqamətdə, rədd) | silinir; başqalarının dost sayı canlı hesablanır (düzəlir) | `_delete_social` + cascade | 27 §3 |
+| `user_blocks` (iki istiqamət) | silinir | `_delete_social` + cascade | 27 §3 |
+| `content_reports` | hədəf olduğu: silinir; şikayətçi olduğu: `reporter_id = null` (anonim, `note` qalır, bağlanandan 180 gün sonra silinir) | `_delete_social` + FK cascade / `set null` | 27 §3 |
+| `content_reports.resolved_by`, `feed_events/feed_comments.hidden_by`, `moderation_terms.added_by` (admin) | `null`; gizlətmə və qərar qalır | FK `set null` | 27 §4 |
+| `username_holds` | silinir | `_delete_social` + cascade | 27 §3 |
+| İstifadəçi adı (cari və aktiv köhnə adlar) | `username_released`-ə **sha256** (30 gün / qalan müddət); ad özü saxlanmır | `_username_release` (prepare və trigger) | 27 §3 |
+| Avatar faylı (`avatars` bucket) | silinir: əvvəl `profiles.avatar_path = null` (sətir), sonra Storage (Edge); xəta olsa silmə davam edir, fayl yetimdir → `avatar_orphans` + `sweepAvatarOrphans` (account/delete sonunda, `admin/maintenance/avatars`) | Edge | vitest, 27 §3 (yetim tapılır) |
+| `public_rate_hits` (istifadəçi limit açarları) | silinir (yoxsa 2 gün) | `_user_rate_keys` (prepare və trigger) | 27 §3 |
+| Auth: `auth.users`, identities, sessions, refresh tokens, MFA faktorları | silinir | **GoTrue-nun zəmanəti** (kodumuz yoxlamır; köhnə access token Edge-də dərhal 401, PostgREST-də ≤ 1 saat boş nəticə, R-14) | inteqrasiya (işə salınmayıb) |
+| LiveKit otağındakı iştirak | otaqdan çıxarılır, `left_at` yazılır | prepare `rooms` → Edge | vitest |
+
+- Kim: tələbə, müəllim, admin (yeganə admin → `last_admin`), dayandırılmış hesab (məlumat hüququ; `suspendedGate` `account/delete`-i buraxır). TOTP qoşmuş hesab üçün `aal2`.
+- Təkrar: prepare idempotentdir (audit gündə bir, avatar artıq `null`); GoTrue xətası → klient təkrar edir; GoTrue uğurlu olub cavab itibsə təkrar sorğu `401`.
+- Paralel yazılar: prepare razılığı geri çəkdiyi üçün commit-dən sonra yeni like/şərh/sorğu `not_found`; prepare-dən əvvəl başlayanlar ya prepare-in hadisə silməsini gözləyir (sonra kaskadla silinir), ya FK xətası → `not_found` (DB testi 28, iki sıra). Prepare profil sətrini `FOR UPDATE` kilidləmir (başqasının bildiriş FK yoxlaması KEY SHARE alır: kilid dövrü yoxdur).
+
+### Dalğa 3: S3–S4 rəyinin düzəlişləri (migrasiya `20261209000007_review_s3s4.sql`)
+
+- `_block_cleanup`: `declined` sətri qalır (30 günlük cooldown blok/blokdan çıxma ilə sıfırlanmır); saxlama 30 gündən sonra silir.
+- Ad: `_name_allowed` (NFKC-dən sonra icazə siyahısı), `_reserved_joined` (uzun rəsmi sözlər ayırıcısız), `_display_name_check` v3; `settings_profile`, `accept_consents`, qeydiyyat trigger-i adı NFKC formasında saxlayır; `name_try` limiti (10/dəq, 50/gün) hər yoxlama cəhdinə.
+- Şərh: `_comment_bad_chars` (`bad_chars`), `_text_skeleton` (NFKC, görünməzlər atılır, kiril/yunan oxşar hərf → latın, `_fold`), `_text_ok` keçid və termini skeletdə yoxlayır (Azərbaycan hərfləri çevrilmir: "göt" ≠ "got"). `feed_comment_add`: `bad_clientId` başqa hadisə üçün; `feed_like`/`feed_comment_add` hadisə sahibi ilə `_pair_lock` (blokla eyni kilid).
+- `profile_search`/`friend_request`: dayandırılmış hədəf (özü/dost istisna) tapılmır, yeni sorğu almır.
+- `_consented_ids(uuid[])`: tələb olunan sənəd versiyaları bir dəfə, `consents` pk ilə dəstlə birləşmə; `_friends_count`, `feed_list`, `friends_list` onu işlədir. Ölçüm (`scripts/bench-consent.sql`, lokal PG17, 1000 razılıqlı dost, 25 təkrar, p50/p95 ms): `feed_list` 54.1/57.7 → 5.6/6.2; `friends_list` 55.2/58.9 → 6.1/6.5; `profile_view` (öz dost sayı) 50.0/52.5 → 1.3/1.5.
 
 ## Saxlama siyasəti
 
@@ -118,8 +167,16 @@ Migrasiyalar (`supabase/migrations`), ardıcıllıqla:
 | `audit_events` | Klient siqnalları 180 gün, qalanı 400 gün | Bir illik təhlükəsizlik araşdırması |
 | `public_rate_hits`, `public_rate_days` (girişsiz marşrutların IP limiti, yalnız heş) | 2 UTC günü | Gündəlik pəncərə üçün kifayətdir; açar gündə dəyişir. Dəqiqə sayğacı ayrıca sətir deyil (gün sətrində yerində yenilənir), ona görə ayrıca qısa saxlama lazım deyil |
 | Cavablar, gündəlik, FSRS kartları | Hesab silinənə qədər | Tələbənin öz tarixçəsi |
+| `friendships` `declined` (Dalğa 3) | `responded_at`-dan 30 gün | `request_cooldown` ilə eyni müddət |
+| `friendships` `pending` | `created_at`-dan 90 gün (alanın həmin sorğu bildirişi ilə) | Cavabsız sorğu yığılmasın |
+| `notifications` | oxunmuş: `read_at`-dan 90 gün; oxunmamış: `created_at`-dan 180 gün | Tətbiqdaxili tarixçə |
+| `content_reports` | bağlanmış: `resolved_at`-dan 180 gün (snapshot və anonim `note` ilə); açıq: bağlanana qədər | Moderasiya sübutu |
+| `feed_comments` (moderasiya ilə gizlədilmiş) | `hidden_at`-dan 180 gün | Admin bərpası üçün pəncərə |
+| `username_holds`, `username_released` | `until`-dən sonra (30 gün) | Təqlidin qarşısı |
+| `feed_events`, `feed_likes`, `feed_comments` (görünən), `user_stats`, `user_library_reads`, `user_blocks`, `friendships` `accepted` | Hesab silinənə qədər | Tələbənin öz tarixçəsi |
+| Yetim avatar faylları | 1 gündən sonra Edge süpürgəsi (`account/delete` sonunda ən çox 10, `admin/maintenance/avatars` ən çox 200); `maintenance_cleanup` yalnız sayır (`avatar_orphans`) | Cədvəldən birbaşa silmə Storage faylını silmir (Supabase) |
 
-Silmə 20 000 sətirlik hissələrlə gedir (uzun kilid yoxdur). Əl ilə: `select public.maintenance_cleanup();`
+Silmə 20 000 sətirlik hissələrlə gedir (uzun kilid yoxdur). Əl ilə: `select public.maintenance_cleanup();` (v3, `20261209000006`: Dalğa 3 cədvəlləri də; cavabda hər cədvəl üzrə say və `avatar_orphans`).
 
 ## Miqyas qeydləri
 
