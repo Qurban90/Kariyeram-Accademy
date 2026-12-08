@@ -89,6 +89,7 @@ Sahib 2026-12-08-də "gözləmə, Dalğa 2 və 3-ü tamamla" dedi. Cavabı gəlm
 - **H4 · Giriş üsulu (Q5): ixtiyari parol.** Dalğa 3-də Ayarlarda "Parol təyin et / dəyiş" və girişdə "kod və ya parol" seçimi; kodla giriş qalır. Biometrik giriş sonraya (yeni native modul, telefonda yoxlama tələb edir). ADR 0005-i tamamlayan yeni ADR yazılır. Səhv çıxsa: parol seçimi Auth ayarı ilə söndürülür.
 - **H5 · T10 (səsli dərslər) Dalğa 2–3-ə daxil deyil**; sahibin A/B seçimini gözləyir.
 - **H6 · Dalğa 3-ün native modulları** (kamera, mübadilə buferi, şəkil seçici, lokal bildiriş) çağırış anında və qorunaraq yüklənir (`src/lib/haptics.ts` nümunəsi); yeni APK və telefon yoxlaması olmadan "işləyir" deyilmir.
+- **H8 · "Turu təkrar izlə" server xətasını göstərmir.** `resetTour()` gözlənilir (yarış bağlanıb), amma server sorğusu uğursuz olsa tur yenə lokal açılır və xəta yazılmır. Səbəb: nəticə zərərsizdir (server bayrağı "bitib" qalır, başqa cihazda tur avtomatik açılmır). Səhv çıxsa: `resetTour` uğuru qaytarar, düymə xəta göstərər.
 - **H7 · Commit-lər lokal qalır**; push, PR, istehsal migrasiyası, deploy və APK hər qapıda sahibdən soruşulur. Diaqnostika hovuzuna sualların işarələnməsi (istehsal məlumatı) sahibin icazəsi ilə.
 
 ## Orkestratorun təklifləri (sahib rədd etməyib)
