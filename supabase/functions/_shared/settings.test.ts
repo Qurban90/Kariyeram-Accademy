@@ -218,3 +218,37 @@ describe('restAvatars (Storage REST)', () => {
     await expect(s.put('a/x.jpg', Uint8Array.from([1]))).rejects.toThrow(/409/)
   })
 })
+
+describe('profile/get (S2: yalnız özü) və session/finish milestones', () => {
+  const ctx = (responses: Record<string, unknown>) => {
+    const { db, calls } = fakeDb(responses)
+    const { store } = fakeStore()
+    return { c: { db, userId: U, live: {} as Ctx['live'], admin: {} as Ctx['admin'], avatars: store } satisfies Ctx, calls }
+  }
+  const view = {
+    relation: 'self', full: true, friends_count: 0, friends_since: null, milestones: [],
+    card: { no: 104829, name: 'Aysel M', username: null, avatar_path: OLD, premium: false, role: null, private: false },
+    stats: { answered_total: 3, correct_total: 2, study_minutes: 1, konspekt_opened: 0, tests_finished: 0, active_days: 1, streak_current: 1, streak_longest: 1, last_active_day: '2026-12-08' },
+  }
+  it('no yoxdursa özü; baxan tokendən; kartda avatar_url, yol yoxdur', async () => {
+    const { c, calls } = ctx({ profile_view: view })
+    const r = await dispatch('profile/get', c, { viewer: 'başqası' }) as { card: Record<string, unknown> }
+    expect(calls[0]).toEqual({ fn: 'profile_view', args: { p_viewer: U, p_no: null } })
+    expect(r.card.avatar_url).toBe(BASE + OLD)
+    expect(r.card).not.toHaveProperty('avatar_path')
+  })
+  it('no: 1..9 999 999 999 tam ədəd; olmayan/başqası 404', async () => {
+    const { c, calls } = ctx({ profile_view: { error: 'not_found' } })
+    for (const no of [0, -1, 1.5, '104829', 10_000_000_000]) await expect(dispatch('profile/get', c, { no })).rejects.toMatchObject({ code: 'bad_no' })
+    expect(calls).toHaveLength(0)
+    await expect(dispatch('profile/get', c, { no: 104830 })).rejects.toMatchObject({ code: 'not_found', status: 404 })
+    expect(calls[0]!.args).toEqual({ p_viewer: U, p_no: 104830 })
+  })
+  it('session/finish: RPC-nin milestones massivi olduğu kimi ötürülür (adi rejimdə kartlara toxunulmur)', async () => {
+    const ms = [{ id: 7, kind: 'solved', scope: '', level: 50, payload: { total: 50 }, at: '2026-12-08T10:00:00Z' }]
+    const { c, calls } = ctx({ finish_session: { total: 10, correct: 7, percent: 70, mode: 'topic', milestones: ms } })
+    const r = await dispatch('session/finish', c, { session: '11111111-1111-4111-8111-111111111111' }) as Record<string, unknown>
+    expect(r.milestones).toEqual(ms)
+    expect(calls.map((x) => x.fn)).toEqual(['finish_session'])
+  })
+})

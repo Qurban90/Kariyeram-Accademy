@@ -1,3 +1,7 @@
+import { unwrap } from './errors.ts'
+import type { Db } from './handlers.ts'
+import type { AvatarStore } from './supabase.ts'
+
 /**
  * Sosial cavabların ortaq emalı (CONTRACTS-WAVE-3 2.2, 5.2). Klient avatar YOLUNU görmür: hər `avatar_path` açarı
  * cavab klientə getməzdən əvvəl ictimai ünvana (`avatar_url`) çevrilir və yol çıxarılır.
@@ -22,3 +26,12 @@ export function withAvatarUrls<T>(v: T, publicUrl: (path: string) => string | nu
   }
   return walk(v) as T
 }
+
+const urls = <T>(v: T, store: AvatarStore | undefined): T => withAvatarUrls(v, (p) => (store ? store.publicUrl(p) : null))
+
+/**
+ * profile/get (ProfileView). `no` yoxdursa özü. S2-də yalnız özü; başqasının nömrəsi `404 not_found` (S3 genişləndirir).
+ * Baxan həmişə tokendəndir; daxili UUID cavabda yoxdur (kart `no` ilə).
+ */
+export const profile = async (db: Db, store: AvatarStore | undefined, viewer: string, no: number | undefined) =>
+  urls(unwrap(await db.rpc<Record<string, unknown>>('profile_view', { p_viewer: viewer, p_no: no ?? null })), store)

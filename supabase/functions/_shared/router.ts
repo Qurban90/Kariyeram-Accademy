@@ -10,6 +10,7 @@ import { board } from './board.ts'
 import { parseDiagnostic, parseHooks } from './onboarding.ts'
 import * as library from './library.ts'
 import * as settings from './settings.ts'
+import * as social from './social.ts'
 import { stampPdf, stampText } from './stamp.ts'
 import type { AvatarStore, StorageDeps } from './supabase.ts'
 import type { LiveDeps } from './live.ts'
@@ -49,6 +50,8 @@ export const routes: Record<string, Handler> = {
   // Dalğa 3 · ayarlar (T9). Qaydalar DB-də (settings_* RPC-ləri); avatar_path cavabda avatar_url-a çevrilir.
   'account/security': (c) => settings.security(c.db, c.userId),
   'settings/get': (c) => settings.get(c.db, c.avatars, c.userId),
+  // Dalğa 3 · profil (T8). S2: yalnız özü; `no` = student_no (UUID qəbul olunmur və qaytarılmır).
+  'profile/get': (c, b) => social.profile(c.db, c.avatars, c.userId, int(b, 'no', 1, 9_999_999_999, true)),
   'settings/profile': (c, b) => settings.profile(c.db, c.avatars, c.userId, {
     displayName: str(b, 'displayName', 2, 80, true),
     // Açar yoxdursa toxunulmur; null = sil; sətir 3..20 (format serverdə: bad_username / username_reserved).
