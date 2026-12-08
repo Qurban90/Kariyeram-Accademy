@@ -151,3 +151,19 @@ Dalğa 2 açıq qalan (2026-12-08): W2-A düzəliş raundu 2 gözləyir (təkrar
 - 2026-12-08 · W3 UI dəst B rəyi: kritik yoxdur, 4 vacib (profil serversiz boş qalır, 30 san köhnə məlumat, yüklənərkən "0", gündəlik mətni) + 10 xırda → dəst C sürücüsünə W3-PB-fix kimi göndərildi. Server S5 sapmaları: silinmiş istifadəçi adının sha256 heşi 30 gün saxlanır (rəyçi qiymətləndirir), canlı çat mesajları da silinir, `content_reports` açarı dəyişib.
 - 2026-12-08 · W3 server S5 təhlükəsizlik rəyi: kritik yoxdur; 2 bloklayan (kirillə rol adları, silinmədən sonra açıqlanmamış izlər) + 7 əlavə → yekun düzəliş raundu bitdi: backend `3e5a1b8` (migrasiya `…08`), `bb035ed` (`deploy-web.yml`: `/account-delete` 200), `ea682d5` (sənədlər; saxlama cədvəli SECURITY.md 4a). 445 vahid, DB 33 fayl / 1787 yoxlama. Hesabat: scratchpad `w3-server-final-fixes-report.md`. Bu raundun təkrar rəyi Gate 3-ün yekun təhlükəsizlik rəyinə daxil ediləcək. Sahibdən lazım: dəstək e-poçtu, qadağan sözlər siyahısı, `RATE_LIMIT_SALT`.
 - 2026-12-08 · Bütün UI paketləri (P0–P7) və bütün server dilimləri (S0–S5) yazılıb. İcrada: UI dəst C rəyi; klient qatına kiçik əlavələr (A: `useSupportEmail`, silmədə 401, `useSocialSummary` geri çəkilmə, bildiriş oxundu, hesaba bağlı tur bayrağı, `resetTourStrict`, `passwordRules`). Sonra: birləşdirmə, Gate 3.
+
+## DAYANMA NÖQTƏSİ (2026-12-08 axşam; sahibin istəyi ilə işçilər dayandırıldı, limitlər yenilənsin)
+
+Davam edəndə bu bölmədən başla. Heç nə itməyib; bütün iş lokal commit-lərdədir, push/deploy olunmayıb.
+
+**Budaqlar:** `karyeram/roadmap-9` (inteqrasiya, Gate 2 vəziyyəti + vault) · `karyeram/roadmap-9-backend` HEAD `f60d9b0` · `karyeram/roadmap-9-ui` HEAD `155121e` (backend `46ab81b` daxildir) · `karyeram/roadmap-9-gate` (Gate 2 snapshot-u, `kariyeram-wt/gate`, node_modules köhnədir: yeni paketlər üçün `npm ci` lazımdır).
+
+**Yazılıb və rəydən keçib:** Dalğa 2 tam (Gate 2 keçib). Dalğa 3: server S0–S5 + bütün rəy düzəlişləri (`46ab81b`-ə qədər), UI P0–P7 + PA/PB düzəlişləri.
+
+**Yarımçıq qalan iki iş:**
+1. **Backend, Gate 3 təhlükəsizlik düzəlişləri** (brief: yekun audit; hesabat faylı hələ yazılmayıb: scratchpad `gate3-backend-fixes-report.md`). Bitib: bənd 1 (işçi aal1 ilə başqasının profil/gündəlik/canlı dərs sətirlərini oxuya bilmir) = `f60d9b0`. Yarımçıq, COMMIT OLUNMAYIB (backend worktree-də izlənməyən fayllar): `supabase/migrations/20261209000010_user_rate_scope.sql`, `supabase/tests/35_user_rate_scope.test.sql` (bənd 2: qonaq və istifadəçi limit sayğaclarının ayrılması; test qaçışı yarıda kəsilib, yoxlanmayıb). Qalan: bənd 3 (l→i, siyahılar), 4 (Azərbaycan kirili hərfləri), 5 (aralı keçidlər), 6 (`app_config` sütun icazələri), 7 (`retry.ts` yanlış "silindi"), 8 (sənədlər R-17, R-30, deploy siyahısı). Sonra kiçik təkrar rəy.
+2. **UI, yekun düzəlişlər W3-PC-fix** (15 bənd; brief sürücüyə verilmişdi, hesabat: scratchpad `w3-ui-final-fixes-report.md`, yarımçıq ola bilər). Bitib və commit olunub: 1–2 (`0e26cbf`), 8 və 15 (`73e08d5`), 3 və 5 (`e2b5fb5`), 4 və 6 (`155121e`). Qalan: 7 (istifadəsiz tur açarları), 9 (`resetTourStrict`), 10 (`passwordRules`), 11 (`mfa_required` mətni), 12 (xəta mətnləri), 13 (ad xətası sahənin altında), 14 (statistika xətası mətni) + sonda `npx expo export --platform android` ilə `qrcode` paketinin Android paketində yığılmasının yoxlanması. Gemini-nin limiti təxminən 22:31-də yenilənir.
+
+**Sonra Gate 3:** backend → ui birləşdirmə; gate worktree-də `npm ci`, typecheck, vahid, DB testləri, veb yığımı, Android JS paketi; brauzerdə `/welcome`, `/account-delete`; yekun UI rəyi (PC-fix); `karyeram/roadmap-9`-a keçid; yekun hesabat (missiyanın 6 bölməli formatı); sahibdən push/PR/deploy icazəsi.
+
+**Sahibdən gözlənən:** dəstək e-poçtu; qadağan sözlər siyahısı; diaqnostika hovuzu üçün suallar; GitHub-da `RATE_LIMIT_SALT`; paket qiyməti və müddəti; mağaza hesabları; T10 üçün A/B; Docker (E2E); yeni APK-nın telefonda yoxlanması.
