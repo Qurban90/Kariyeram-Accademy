@@ -222,10 +222,10 @@ export function H({ children, level = 1, style }: { children: ReactNode; level?:
   const s = useSheet(makeS)
   return <Text accessibilityRole="header" style={[level === 1 ? s.h1 : level === 2 ? s.h2 : s.h3, style]}>{children}</Text>
 }
-export function P({ children, dim, style, small }: { children: ReactNode; dim?: boolean; small?: boolean; style?: StyleProp<TextStyle> }) {
+export function P({ children, dim, style, small, testID }: { children: ReactNode; dim?: boolean; small?: boolean; style?: StyleProp<TextStyle>; testID?: string }) {
   const colors = usePalette()
   const s = useSheet(makeS)
-  return <Text style={[s.p, dim && { color: colors.ivoryDim }, small && s.pSmall, style]}>{children}</Text>
+  return <Text testID={testID} style={[s.p, dim && { color: colors.ivoryDim }, small && s.pSmall, style]}>{children}</Text>
 }
 
 /* ───────────────────────── Əməllər ───────────────────────── */

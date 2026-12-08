@@ -47,7 +47,6 @@ export default function Home() {
   const list = subjects.data ?? []
   const name = (id: string) => list.find((s) => s.id === id)?.name ?? id
   const first = profile?.display_name?.split(' ')[0] || ''
-  const total = rows.reduce((a, r) => a + r.total, 0)
   const correct = rows.reduce((a, r) => a + r.correct, 0)
   const seen = rows.reduce((a, r) => a + r.seen, 0)
   const liveNow = (live.data ?? []).filter((s) => s.state === 'live').length
@@ -97,7 +96,7 @@ export default function Home() {
         <Badge testID="streak" tone={prog.streak ? 'gold' : 'neutral'} icon="flame" label={prog.streak ? t.diary.streak(prog.streak) : t.home.streakNone} />
       </View>
       <Meter testID="readiness" label={t.home.readiness} value={readiness(rows)}
-        caption={seen ? t.home.readinessSub(correct, total) : t.home.readinessNone} />
+        caption={seen ? t.home.readinessSub(correct, seen) : t.home.readinessNone} />
 
       <ErrorBox message={subjects.error ? (subjects.error as Error).message : progress.error ? (progress.error as Error).message : err}
         onRetry={subjects.error || progress.error ? () => { void subjects.refetch(); void progress.refetch() } : undefined} />
@@ -109,7 +108,7 @@ export default function Home() {
             const has = (p?.total ?? 0) > 0
             return (
               <ListRow key={s.id} testID={`door-${s.id}`} title={s.name}
-                sub={has ? t.home.subjectSub(p!.topics, p!.total) : t.home.subjectSoon}
+                sub={has ? t.home.subjectSub(p!.topics, p!.seen) : t.home.subjectSoon}
                 right={(
                   <View style={st.right}>
                     {has ? <Text style={st.pct}>{p!.percent}%</Text> : null}
