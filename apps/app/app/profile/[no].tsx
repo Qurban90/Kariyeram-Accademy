@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { AccessibilityInfo, StyleSheet, View } from 'react-native'
 import { Avatar } from '../../src/components/Avatar'
 import { BlockSheet } from '../../src/components/BlockSheet'
+import { ReportSheet } from '../../src/components/ReportSheet'
 import { CopyId, MilestoneIcon, NameLine, StatGrid, milestoneIconName } from '../../src/components/social'
 import {
   Badge, Button, Card, Dock, Empty, ErrorBox, Group, H, IconButton, ListRow, Loading, P, Screen, Section, Sheet,
@@ -53,6 +54,7 @@ function OtherProfile({ no }: { no: number }) {
   const [actErr, setActErr] = useState<string | null>(null)
   const [moreOpen, setMoreOpen] = useState(false)
   const [blockOpen, setBlockOpen] = useState(false)
+  const [reportOpen, setReportOpen] = useState(false)
   const [removeOpen, setRemoveOpen] = useState(false)
   const [showAll, setShowAll] = useState(false)
 
@@ -250,15 +252,12 @@ function OtherProfile({ no }: { no: number }) {
     </Dock>
   ) : undefined
 
-  // Bloklanmış vəziyyətdə şikayət sətri (növbəti paket) əlavə olunanda bu düymə geri qayıdacaq.
-  const showMore = fresh && p.relation !== 'blocked_by_me'
-
   return (
     <Screen
       back
       title=""
       right={
-        showMore ? (
+        fresh ? (
           <IconButton
             testID="profile-more"
             icon="more"
@@ -362,37 +361,43 @@ function OtherProfile({ no }: { no: number }) {
             title={card.name}
             testID="profile-more-sheet"
           >
-            {sheetActs.length > 0 ? (
-              <Group>
-                {sheetActs.map((act) =>
-                  act === 'remove' ? (
-                    <ListRow
-                      key="remove"
-                      testID="friend-remove"
-                      icon="x"
-                      title={t.friends.remove}
-                      onPress={() => {
-                        setMoreOpen(false)
-                        setActErr(null)
-                        setRemoveOpen(true)
-                      }}
-                    />
-                  ) : (
-                    <ListRow
-                      key="block"
-                      testID="profile-block"
-                      icon="ban"
-                      title={t.abuse.block}
-                      onPress={() => {
-                        setMoreOpen(false)
-                        blockOpenedAtRef.current = Date.now()
-                        setBlockOpen(true)
-                      }}
-                    />
-                  ),
-                )}
-              </Group>
-            ) : null}
+            <Group>
+              {sheetActs.includes('remove') ? (
+                <ListRow
+                  testID="friend-remove"
+                  icon="x"
+                  title={t.friends.remove}
+                  onPress={() => {
+                    setMoreOpen(false)
+                    setActErr(null)
+                    setRemoveOpen(true)
+                  }}
+                />
+              ) : null}
+              {p.relation !== 'self' ? (
+                <ListRow
+                  testID="profile-report"
+                  icon="flag"
+                  title={t.abuse.report}
+                  onPress={() => {
+                    setMoreOpen(false)
+                    setReportOpen(true)
+                  }}
+                />
+              ) : null}
+              {sheetActs.includes('block') ? (
+                <ListRow
+                  testID="profile-block"
+                  icon="ban"
+                  title={t.abuse.block}
+                  onPress={() => {
+                    setMoreOpen(false)
+                    blockOpenedAtRef.current = Date.now()
+                    setBlockOpen(true)
+                  }}
+                />
+              ) : null}
+            </Group>
             <Button
               variant="quiet"
               testID="profile-more-cancel"
@@ -435,6 +440,18 @@ function OtherProfile({ no }: { no: number }) {
               setActErr(null)
               setFreshAfter(blockOpenedAtRef.current || Date.now())
             }}
+          />
+
+          <ReportSheet
+            visible={reportOpen}
+            target={{
+              kind: 'profile',
+              target: card.no,
+              name: card.name,
+              card: p.relation === 'blocked_by_me' ? undefined : card,
+            }}
+            onClose={() => setReportOpen(false)}
+            onReported={() => {}}
           />
         </>
       ) : (

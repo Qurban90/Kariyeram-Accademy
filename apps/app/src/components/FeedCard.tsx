@@ -16,6 +16,7 @@ import { invalidateAfter, social, socialKeys, useLike, type FeedComment, type Fe
 import { font, radius, space, touch, type Palette } from '../theme'
 import { Avatar } from './Avatar'
 import { BlockSheet } from './BlockSheet'
+import { ReportSheet } from './ReportSheet'
 import { MilestoneIcon, NameLine, cardLabel, handleOf } from './social'
 import { Button, Card, Divider, ErrorBox, Group, Icon, IconButton, ListRow, P, Sheet, Text, usePalette, useSheet } from './ui'
 
@@ -118,8 +119,10 @@ export function FeedCard({
 }) {
   const colors = usePalette()
   const s = useSheet(makeStyles)
+  const qc = useQueryClient()
   const [moreOpen, setMoreOpen] = useState(false)
   const [blockOpen, setBlockOpen] = useState(false)
+  const [reportOpen, setReportOpen] = useState(false)
   const [likeErr, setLikeErr] = useState<string | null>(null)
   const errTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const aliveRef = useRef(true)
@@ -242,6 +245,15 @@ export function FeedCard({
           >
             <Group>
               <ListRow
+                testID="feed-report"
+                icon="flag"
+                title={t.abuse.reportEvent}
+                onPress={() => {
+                  setMoreOpen(false)
+                  setReportOpen(true)
+                }}
+              />
+              <ListRow
                 testID="feed-block"
                 icon="ban"
                 title={t.abuse.block}
@@ -268,6 +280,15 @@ export function FeedCard({
               onBlocked?.()
             }}
           />
+
+          <ReportSheet
+            visible={reportOpen}
+            target={{ kind: 'event', target: item.id, name: item.actor.name, card: item.actor }}
+            onClose={() => setReportOpen(false)}
+            onReported={() => {
+              void qc.invalidateQueries({ queryKey: socialKeys.feed() })
+            }}
+          />
         </>
       ) : null}
     </Card>
@@ -283,6 +304,7 @@ export function CommentRow({ comment, event }: { comment: FeedComment; event: nu
   const [delErr, setDelErr] = useState<string | null>(null)
   const [deleting, setDeleting] = useState(false)
   const [blockOpen, setBlockOpen] = useState(false)
+  const [reportOpen, setReportOpen] = useState(false)
   const deletingRef = useRef(false)
   const aliveRef = useRef(true)
 
@@ -367,7 +389,19 @@ export function CommentRow({ comment, event }: { comment: FeedComment; event: nu
                 setDelOpen(true)
               }}
             />
-          ) : (
+          ) : null}
+          {!comment.mine ? (
+            <ListRow
+              testID="comment-report"
+              icon="flag"
+              title={t.abuse.report}
+              onPress={() => {
+                setMoreOpen(false)
+                setReportOpen(true)
+              }}
+            />
+          ) : null}
+          {!comment.mine ? (
             <ListRow
               testID="comment-block"
               icon="ban"
@@ -377,7 +411,7 @@ export function CommentRow({ comment, event }: { comment: FeedComment; event: nu
                 setBlockOpen(true)
               }}
             />
-          )}
+          ) : null}
         </Group>
         <Button
           variant="quiet"
@@ -413,15 +447,25 @@ export function CommentRow({ comment, event }: { comment: FeedComment; event: nu
           />
         </Sheet>
       ) : (
-        <BlockSheet
-          visible={blockOpen}
-          card={comment.author}
-          onClose={() => setBlockOpen(false)}
-          onDone={() => {
-            setBlockOpen(false)
-            void qc.invalidateQueries({ queryKey: socialKeys.comments(event) })
-          }}
-        />
+        <>
+          <BlockSheet
+            visible={blockOpen}
+            card={comment.author}
+            onClose={() => setBlockOpen(false)}
+            onDone={() => {
+              setBlockOpen(false)
+              void qc.invalidateQueries({ queryKey: socialKeys.comments(event) })
+            }}
+          />
+          <ReportSheet
+            visible={reportOpen}
+            target={{ kind: 'comment', target: comment.id, name: comment.author.name, card: comment.author }}
+            onClose={() => setReportOpen(false)}
+            onReported={() => {
+              void qc.invalidateQueries({ queryKey: ['comments', event] })
+            }}
+          />
+        </>
       )}
     </View>
   )
