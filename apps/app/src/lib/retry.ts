@@ -16,6 +16,15 @@ const IDEMPOTENT = new Set([
   'public/diagnostic', 'onboarding/complete', 'account/tour',
   'progress', 'question/report', 'staff/reports', 'question/next', 'session/finish', 'session/review', 'live/hands',
   'live/attendance', 'account/export', 'account/consent', 'device/claim', 'board', 'staff/analysis',
+  // Dalğa 3 (CONTRACTS-WAVE-3, 5.3 və 6). Oxumalar:
+  'profile/get', 'profile/search', 'friends/list', 'blocks/list', 'feed/list', 'feed/comments', 'notifications/list',
+  'social/summary', 'settings/get', 'account/security', 'admin/moderation/list',
+  // Server idempotent sayır (təkrar eyni nəticəni verir): like `liked` vəziyyətidir, şərh `clientId` ilə bir dəfə yazılır,
+  // dostluq sorğusu mövcud vəziyyəti qaytarır, ləğv/silmə/blok/ayar eyni dəyəri yenidən qoyur.
+  'feed/like', 'feed/comment', 'feed/comment/delete', 'notifications/read', 'settings/privacy', 'settings/notify',
+  'settings/avatar/remove', 'friend/request', 'friend/cancel', 'friend/remove', 'block',
+  // Bilərəkdən YOXDUR (1 cəhd): `friend/respond` (ikinci çağırış 404 alır), `settings/profile` (dəqiqədə 3 ad limiti),
+  // `settings/avatar` (hər cəhd yeni fayl və limit), `report` (dəqiqədə 5), `admin/moderation/act`.
 ])
 
 /** Heç vaxt təkrar olunmayan kodlar: texniki iş (əlavə yük) və girişsiz marşrutların konfiqurasiya xətaları. */

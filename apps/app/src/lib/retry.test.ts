@@ -39,3 +39,24 @@ describe('avtomatik təkrar: hansı xəta', () => {
     expect(isRetriable('not_found', 404)).toBe(false)
   })
 })
+
+describe('Dalğa 3 marşrutları (bölmə 5.3 idempotentlik sütunu)', () => {
+  it('oxumalar və serverin idempotent saydığı yazılar 3 cəhd', () => {
+    for (const r of [
+      'profile/get', 'profile/search', 'friends/list', 'blocks/list', 'feed/list', 'feed/comments', 'notifications/list',
+      'social/summary', 'settings/get', 'account/security', 'admin/moderation/list',
+      'feed/like', 'feed/comment', 'feed/comment/delete', 'notifications/read', 'settings/privacy', 'settings/notify',
+      'settings/avatar/remove', 'friend/request', 'friend/cancel', 'friend/remove', 'block',
+    ]) expect(attemptsFor(r), r).toBe(3)
+  })
+  it('idempotent olmayan və ya limitli yazılar təkrar olunmur', () => {
+    for (const r of ['friend/respond', 'settings/profile', 'settings/avatar', 'report', 'admin/moderation/act']) expect(attemptsFor(r), r).toBe(1)
+  })
+  it('yeni 429 kodları heç vaxt təkrar olunmur', () => {
+    for (const c of ['username_cooldown', 'pending_limit', 'request_cooldown', 'rate_limited']) expect(isRetriable(c, 429)).toBe(false)
+  })
+  it('409 və 413 təkrar olunmur', () => {
+    expect(isRetriable('username_taken', 409)).toBe(false)
+    expect(isRetriable('too_large', 413)).toBe(false)
+  })
+})
