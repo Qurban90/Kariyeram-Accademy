@@ -1,16 +1,20 @@
-/** Kabinet: profil, giriş üsulları, məlumat ixracı (FR-007), razılıqlar, hesab silmə (FR-006), çıxış. Abunə kodu (FR-030) Paket tabındadır. */
+/** Kabinet: profil, giriş üsulları, tətbiq təlimatını təkrar izləmə, məlumat ixracı (FR-007), razılıqlar, hesab silmə (FR-006), çıxış. */
 import { maskPhone } from '@karyeram/core/src/phone.ts'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { router } from 'expo-router'
 import { useState } from 'react'
 import { View } from 'react-native'
 import { LinkIdentity } from '../src/components/LinkIdentity'
-import { Button, Card, ErrorBox, Field, H, P, Screen, Sheet } from '../src/components/ui'
+import { Badge, Button, Card, ErrorBox, Field, H, P, Screen, Sheet } from '../src/components/ui'
 import { t } from '../src/i18n/az'
 import { api, ApiFailure } from '../src/lib/api'
 import { useAuth } from '../src/lib/auth'
 import { saveJson } from '../src/lib/download'
+import { isPremium } from '../src/lib/premium'
+import { useEnrollments } from '../src/lib/queries'
 import { supabase } from '../src/lib/supabase'
+import { requestTourReplay } from '../src/lib/tour'
+import { resetTour } from '../src/lib/tourState'
 import { colors, space } from '../src/theme'
 import { MfaSetup } from '../src/components/Mfa'
 
@@ -22,6 +26,7 @@ const msg = (e: unknown) => (e instanceof ApiFailure ? e.message : e instanceof 
 export default function Profile() {
   const { profile, session, signOut, refreshProfile } = useAuth()
   const qc = useQueryClient()
+  const enr = useEnrollments()
   const consents = useQuery({
     queryKey: ['consents'],
     queryFn: async () => {
@@ -65,16 +70,21 @@ export default function Profile() {
 
   const contact = session?.user.phone ? maskPhone(session.user.phone) : session?.user.email ?? ''
   const staff = profile?.role === 'teacher' || profile?.role === 'admin'
+  const premium = isPremium(enr.data, new Date())
+  const replay = () => { void resetTour(); requestTourReplay(); router.navigate('/') }
 
   return (
     <Screen back title={t.profile.title}>
       <Card>
         <H level={2}>{profile?.display_name || '—'}</H>
+        {premium ? <Badge tone="gold" icon="check" label={t.avatar.premium} /> : null}
         <P dim>{t.profile.role[profile?.role ?? 'student']} · № {profile?.student_no}</P>
         <P dim small>{contact}</P>
       </Card>
 
       <LinkIdentity />
+
+      <Button variant="ghost" testID="tour-replay" label={t.tour.replay} onPress={replay} />
 
       {staff && (
         <>

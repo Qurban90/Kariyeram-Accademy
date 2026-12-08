@@ -4,7 +4,7 @@
  * İşə salma: bash tests/e2e/run.sh
  */
 import { execFileSync } from 'node:child_process'
-import { createReadStream, existsSync, mkdirSync, statSync } from 'node:fs'
+import { createReadStream, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { extname, join, resolve } from 'node:path'
 import { createRequire } from 'node:module'
@@ -23,6 +23,24 @@ const DB = process.env.DB_URL
 const PORT = 8099
 const PHONE_LOCAL = '050 000 00 03'
 const PHONE_DB = '994500000003'
+const APP_VERSION = JSON.parse(readFileSync(join(ROOT, 'apps/app/app.json'), 'utf8')).expo.version
+/** apps/app/.env faylındakı açar=dəyər sətirlərini obyektə yığır (tests/e2e/run.sh yazır). */
+function readAppEnv() {
+  const out = {}
+  const file = join(ROOT, 'apps/app/.env')
+  if (!existsSync(file)) return out
+  for (const raw of readFileSync(file, 'utf8').split(/\r?\n/)) {
+    const line = raw.trim()
+    if (!line || line.startsWith('#')) continue
+    const eq = line.indexOf('=')
+    if (eq <= 0) continue
+    const k = line.slice(0, eq).trim()
+    let v = line.slice(eq + 1).trim()
+    if (v.length >= 2 && ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'")))) v = v.slice(1, -1)
+    out[k] = v
+  }
+  return out
+}
 if (!DB) throw new Error('DB_URL tələb olunur (tests/e2e/run.sh)')
 if (!existsSync(join(DIST, 'index.html'))) throw new Error('apps/app/dist yoxdur: əvvəlcə expo export')
 mkdirSync(SHOTS, { recursive: true })
@@ -409,7 +427,7 @@ try {
       expect(marks === 1, 'seçilən variantda yazılı nəticə (verdict-right / verdict-wrong) yoxdur')
       expect(await tid('verdict-right').count() === 1, 'düzgün variant yazı ilə göstərilmir')
       if (i === 0) {
-        // Test ekranında su nişanı göstərilmir; yalnız görünən element sayılır: altda gizli qalan Paket tabının hesab sətrində də "№" var, o, su nişanı deyil.
+        // Test ekranında su nişanı göstərilmir; yalnız görünən elementlər sayılır ki, altda gizli qalan başqa ekranların mətni qarışmasın.
         expect(await page.getByText(/№ \d+/).filter({ visible: true }).count() === 0, 'test ekranında su nişanı görünür')
         await shot('06-test-izah')
         // Sual xətası bildirişi (FR-059): başlıqdakı bayraq düyməsi pəncərəni açır, səbəb seçilir, göndərilir, pəncərə bağlanır.
@@ -477,13 +495,14 @@ try {
     await page.getByText(/^Sual 2 \/ \d+$/).waitFor({ timeout: 15000 })
   })
 
-  await step('paket və kabinet: yanlış kod Paket tabında rədd olunur, Kabinetdə ixrac faylı endirilir', async () => {
+  await step('paket və kabinet: Paket tabında status və müqayisə (kod sahəsi yoxdur), Kabinet profil şəklindən açılır, ixrac faylı endirilir', async () => {
     await page.goto(`http://127.0.0.1:${PORT}/pack`)
-    await tid('code').fill('AAAA-BBBB-CCCC')
-    await tid('redeem').click()
-    await page.getByText('Kod yanlışdır.').waitFor({ timeout: 15000 })
+    await tid('pack-status').waitFor({ timeout: 15000 })
+    expect(await tid('code').count() === 0 && await tid('redeem').count() === 0 && await tid('go-profile').count() === 0, 'Paket tabında kod sahəsi və ya hesab sətri qalıb')
+    await tid('toggle-3d').waitFor()
     await shot('09b-paket')
-    await tid('go-profile').click() // Kabinet Paket tabındakı hesab sətrindən açılır
+    // Açılmış tab ekranları DOM-da qalır (avatar-button 4 dəfəyədək ola bilər); yalnız görünən profil şəkli kliklənir.
+    await tid('avatar-button').filter({ visible: true }).click()
     await page.waitForURL((u) => u.pathname === '/profile', { timeout: 10000 })
     const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }), tid('export').click()])
     expect(dl.suggestedFilename().startsWith('karyeram-melumatlarim-'), 'ixrac faylının adı')
@@ -573,10 +592,28 @@ try {
 
   await step('tələbə müəllimin kodunu aktivləşdirir → ödənişli mövzu açılır', async () => {
     const sp = await ctx.newPage()
-    await sp.goto(`http://127.0.0.1:${PORT}/pack`) // kod forması Kabinetdən Paket tabına köçüb
-    await sp.getByTestId('code').fill(teacherCode.toLowerCase())
-    await sp.getByTestId('redeem').click()
-    await sp.getByText(/İnformatika fənninə giriş .* tarixinədək açıldı/).waitFor({ timeout: 15000 })
+    await sp.goto(`http://127.0.0.1:${PORT}/pack`)
+    await sp.getByTestId('pack-status').waitFor({ timeout: 15000 })
+    // Tətbiqdə kod sahəsi yoxdur (H2): tələbə müəllimin kodunu əvvəlki kimi serverin code/redeem marşrutu ilə aktivləşdirir.
+    const token = await sp.evaluate(() => JSON.parse(localStorage.getItem('karyeram.auth') ?? '{}').access_token)
+    expect(typeof token === 'string' && token.length > 20, 'tələbə tokeni tapılmadı')
+    const env = readAppEnv()
+    expect(env.EXPO_PUBLIC_SUPABASE_URL && env.EXPO_PUBLIC_SUPABASE_ANON_KEY, 'apps/app/.env məlumatları tapılmadı')
+    const r = await fetch(`${env.EXPO_PUBLIC_SUPABASE_URL.replace(/\/+$/, '')}/functions/v1/api/code/redeem`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${token}`,
+        apikey: env.EXPO_PUBLIC_SUPABASE_ANON_KEY,
+        'x-app-version': APP_VERSION,
+      },
+      body: JSON.stringify({ code: teacherCode.toLowerCase() }),
+    })
+    const body = await r.text()
+    expect(r.ok, 'kod aktivləşmədi: ' + r.status + ' ' + body)
+    const json = JSON.parse(body)
+    expect(json.subject_id === 'informatika', 'kod gözlənilən fənni açmadı: ' + body)
+    await sp.reload()
     await sp.getByTestId('sub-informatika').waitFor({ timeout: 15000 }) // aktiv paket siyahıda görünür
     await sp.goto(`http://127.0.0.1:${PORT}/room/informatika`)
     await roomTab('check', sp)

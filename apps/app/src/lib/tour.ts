@@ -136,3 +136,9 @@ export function measureTarget(
     }
   })
 }
+
+let replayRequested = false
+/** Profildəki "Tətbiq təlimatını təkrar izlə": Əsas ekran növbəti fokusda turu bir dəfə, statusdan asılı olmadan açır. */
+export function requestTourReplay(): void { replayRequested = true }
+/** Bayrağı oxuyur və sıfırlayır (bir dəfəlik). */
+export function takeTourReplay(): boolean { const r = replayRequested; replayRequested = false; return r }
