@@ -87,26 +87,26 @@ export function cardLeft(hole: Hole, width: number, win: Size): number {
 
 /**
  * İzah kartının şaquli yerini seçir: əvvəl hədəfin altında, yerləşməsə üstündə,
- * heç biri sığmasa aşağı təhlükəsiz sahəyə söykənmiş vəziyyətdə (`pinned`).
+ * heç biri sığmasa aşağı təhlükəsiz sahəyə söykənmiş vəziyyətdə.
  */
 export function cardTop(
   hole: Hole,
   cardHeight: number,
   win: Size,
   insets: Insets,
-): { top: number; where: 'below' | 'above' | 'pinned' } {
+): { top: number } {
   const maxBottom = win.height - insets.bottom - SAFE_GAP
   const below = hole.y + hole.height + CARD_GAP
   if (below + cardHeight <= maxBottom) {
-    return { top: below, where: 'below' }
+    return { top: below }
   }
 
   const above = hole.y - CARD_GAP - cardHeight
   if (above >= insets.top + SAFE_GAP) {
-    return { top: above, where: 'above' }
+    return { top: above }
   }
 
-  return { top: maxBottom - cardHeight, where: 'pinned' }
+  return { top: maxBottom - cardHeight }
 }
 
 /**

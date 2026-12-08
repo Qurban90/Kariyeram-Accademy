@@ -124,30 +124,21 @@ describe('cardTop', () => {
     const tabHole = holeFor({ x: 90, y: 574, width: 90, height: 66 }, 'rect', WIN_SMALL, 12)
     const cardHeight = 180
     const res = cardTop(tabHole, cardHeight, WIN_SMALL, INSETS_SMALL)
-    expect(res).toEqual({
-      top: tabHole.y - CARD_GAP - cardHeight,
-      where: 'above',
-    })
+    expect(res).toEqual({ top: tabHole.y - CARD_GAP - cardHeight })
   })
 
   it('yuxarı-sol profil dairəsi üçün kartı alta yerləşdirir (below)', () => {
     const avatarHole = holeFor({ x: 16, y: 55, width: 44, height: 44 }, 'circle', WIN_PHONE, 12)
     const cardHeight = 180
     const res = cardTop(avatarHole, cardHeight, WIN_PHONE, INSETS_PHONE)
-    expect(res).toEqual({
-      top: avatarHole.y + avatarHole.height + CARD_GAP,
-      where: 'below',
-    })
+    expect(res).toEqual({ top: avatarHole.y + avatarHole.height + CARD_GAP })
   })
 
   it('nə alta, nə üstə sığmayan böyük hədəf üçün kartı aşağıya bərkidir (pinned)', () => {
     const hugeHole: Hole = { x: 0, y: 100, width: 360, height: 480, radius: 12 }
     const cardHeight = 180
     const res = cardTop(hugeHole, cardHeight, WIN_SMALL, INSETS_SMALL)
-    expect(res).toEqual({
-      top: WIN_SMALL.height - INSETS_SMALL.bottom - SAFE_GAP - cardHeight,
-      where: 'pinned',
-    })
+    expect(res).toEqual({ top: WIN_SMALL.height - INSETS_SMALL.bottom - SAFE_GAP - cardHeight })
   })
 })
 

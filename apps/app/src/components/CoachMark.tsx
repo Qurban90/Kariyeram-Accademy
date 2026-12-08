@@ -53,6 +53,7 @@ export function CoachMark({ steps, onClose, onUnavailable }: {
 
   const [items, setItems] = useState<MeasuredStep[] | null>(null)
   const [index, setIndex] = useState(0)
+  const [fresh, setFresh] = useState<string | null>(null)
   const [reduceMotion, setReduceMotion] = useState(false)
   const [measuredCard, setMeasuredCard] = useState<{ index: number; height: number } | null>(null)
   const [opacity] = useState(() => new Animated.Value(0))
@@ -60,13 +61,12 @@ export function CoachMark({ steps, onClose, onUnavailable }: {
   const cardRef = useRef<ComponentRef<typeof View>>(null)
   const initialStepsRef = useRef(steps)
   const initialWinRef = useRef({ width: win.width, height: win.height })
-  const measuredWinRef = useRef<{ width: number; height: number } | null>(null)
   const itemsRef = useRef<MeasuredStep[] | null>(items)
-  const indexRef = useRef(index)
   const onCloseRef = useRef(onClose)
   const onUnavailableRef = useRef(onUnavailable)
   const closedRef = useRef(false)
   const webFocusedRef = useRef(false)
+  const announcedIndexRef = useRef<number | null>(null)
 
   useEffect(() => {
     onCloseRef.current = onClose
@@ -75,8 +75,7 @@ export function CoachMark({ steps, onClose, onUnavailable }: {
 
   useEffect(() => {
     itemsRef.current = items
-    indexRef.current = index
-  }, [items, index])
+  }, [items])
 
   const handleClose = useCallback(() => {
     if (closedRef.current) return
@@ -100,9 +99,9 @@ export function CoachMark({ steps, onClose, onUnavailable }: {
         onUnavailableRef.current()
         return
       }
-      measuredWinRef.current = size
       setItems(kept)
       setIndex(0)
+      setFresh(`0:${size.width}x${size.height}`)
     })
     return () => { active = false }
   }, [])
@@ -110,8 +109,10 @@ export function CoachMark({ steps, onClose, onUnavailable }: {
   const hasItems = items !== null
   const current = items ? items[index] : undefined
   const total = items ? items.length : 0
+  const stepKey = `${index}:${win.width}x${win.height}`
+  const isFresh = fresh === stepKey
   const cardH = measuredCard !== null && measuredCard.index === index ? measuredCard.height : null
-  const cardVisible = hasItems && cardH !== null
+  const cardVisible = hasItems && isFresh && cardH !== null
 
   // Addım dəyişəndə kartın hündürlüyü əvvəlki addımla eyni olarsa `onLayout` yenidən işə düşməyə bilər;
   // növbəti kadrda ölçünü birbaşa oxuyub kartın gizli qalmasının qarşısını alırıq.
@@ -150,53 +151,51 @@ export function CoachMark({ steps, onClose, onUnavailable }: {
     return () => { anim.stop() }
   }, [cardVisible, index, reduceMotion, opacity])
 
-  // Hər addım dəyişəndə ekran oxuyucusuna elan edilir.
+  // Yalnız yerli platformalarda ekran oxuyucusuna elan edilir; vebdə canlı sahə (`accessibilityLiveRegion`) istifadə olunur ki, ikiqat oxunmasın.
   const currentTitle = current?.step.title
   const currentBody = current?.step.body
   const stepNumber = index + 1
   useEffect(() => {
-    if (!currentTitle || !currentBody || total === 0) return
+    if (Platform.OS === 'web' || !isFresh || !currentTitle || !currentBody || total === 0) return
+    if (announcedIndexRef.current === index) return
+    announcedIndexRef.current = index
     AccessibilityInfo.announceForAccessibility(
       t.tour.announce(stepNumber, total, currentTitle, currentBody),
     )
-  }, [stepNumber, total, currentTitle, currentBody])
+  }, [isFresh, index, stepNumber, total, currentTitle, currentBody])
 
-  // Pəncərə ölçüsü və ya ekran istiqaməti dəyişdikdə cari hədəfi iki kadr sonra yenidən ölçürük.
+  // Addım və ya pəncərə ölçüsü dəyişdikdə cari hədəfi iki kadr sonra yenidən ölçürük.
   useEffect(() => {
-    if (!hasItems) return
-    const prev = measuredWinRef.current
-    if (prev && prev.width === win.width && prev.height === win.height) return
-    measuredWinRef.current = { width: win.width, height: win.height }
+    if (!hasItems || isFresh) return
 
     let active = true
     let raf1: number | null = null
     let raf2: number | null = null
+    const size = { width: win.width, height: win.height }
 
     raf1 = requestAnimationFrame(() => {
       raf1 = null
       raf2 = requestAnimationFrame(() => {
         raf2 = null
         if (!active) return
-        const list = itemsRef.current
-        const curIndex = indexRef.current
-        const cur = list?.[curIndex]
+        const cur = itemsRef.current?.[index]
         if (!cur) return
-        const size = { width: win.width, height: win.height }
         void measureTarget(cur.step.target, size).then((rect) => {
-          if (!active || indexRef.current !== curIndex) return
+          if (!active) return
           if (rect && rect.width > 0 && rect.height > 0) {
             setItems((prevItems) => {
               if (!prevItems) return prevItems
-              const existing = prevItems[curIndex]
+              const existing = prevItems[index]
               if (!existing || existing.step.target !== cur.step.target) return prevItems
               const updated = prevItems.slice()
-              updated[curIndex] = { step: existing.step, rect }
+              updated[index] = { step: existing.step, rect }
               return updated
             })
-          } else if (curIndex + 1 < (itemsRef.current?.length ?? 0)) {
+            setFresh(stepKey)
+          } else if (index + 1 < (itemsRef.current?.length ?? 0)) {
             opacity.stopAnimation()
             opacity.setValue(0)
-            setIndex(curIndex + 1)
+            setIndex(index + 1)
           } else {
             handleClose()
           }
@@ -209,7 +208,7 @@ export function CoachMark({ steps, onClose, onUnavailable }: {
       if (raf1 !== null) cancelAnimationFrame(raf1)
       if (raf2 !== null) cancelAnimationFrame(raf2)
     }
-  }, [hasItems, win.width, win.height, handleClose, opacity])
+  }, [hasItems, isFresh, index, win.width, win.height, stepKey, handleClose, opacity])
 
   // Yalnız veb: Escape turu bağlayır.
   useEffect(() => {
@@ -236,10 +235,13 @@ export function CoachMark({ steps, onClose, onUnavailable }: {
   if (!items || !current) return null
 
   const size = { width: win.width, height: win.height }
-  const hole = holeFor(current.rect, current.step.shape, size, radius.md)
+  const hole = isFresh ? holeFor(current.rect, current.step.shape, size, radius.md) : null
+  const overlayPath = hole
+    ? holePath(size, hole)
+    : `M0 0H${Math.max(0, size.width)}V${Math.max(0, size.height)}H0Z`
   const width = cardWidth(size)
-  const left = cardLeft(hole, width, size)
-  const { top } = cardTop(hole, cardH ?? 0, size, insets)
+  const left = hole ? cardLeft(hole, width, size) : 0
+  const top = hole ? cardTop(hole, cardH ?? 0, size, insets).top : 0
   const last = index === total - 1
 
   const next = () => {
@@ -279,54 +281,61 @@ export function CoachMark({ steps, onClose, onUnavailable }: {
           aria-hidden
         >
           <Svg width={size.width} height={size.height}>
-            <Path d={holePath(size, hole)} fill={colors.overlay} fillRule="evenodd" />
-            <SvgRect
-              x={hole.x}
-              y={hole.y}
-              width={hole.width}
-              height={hole.height}
-              rx={hole.radius}
-              ry={hole.radius}
-              fill="none"
-              stroke={colors.gold}
-              strokeWidth={2}
-            />
+            <Path d={overlayPath} fill={colors.overlay} fillRule="evenodd" />
+            {hole ? (
+              <SvgRect
+                x={hole.x}
+                y={hole.y}
+                width={hole.width}
+                height={hole.height}
+                rx={hole.radius}
+                ry={hole.radius}
+                fill="none"
+                stroke={colors.gold}
+                strokeWidth={2}
+              />
+            ) : null}
           </Svg>
         </View>
 
-        <Animated.View
-          ref={cardRef}
-          onLayout={handleCardLayout}
-          accessibilityViewIsModal
-          role="dialog"
-          aria-modal
-          aria-label={t.tour.dialogLabel}
-          accessibilityLiveRegion="polite"
-          style={[s.card, { width, left, top, opacity }]}
+        <View
+          pointerEvents={cardVisible ? 'auto' : 'none'}
+          style={[s.cardPos, { width, left, top }, !cardVisible && s.hidden]}
         >
-          <Text testID="tour-step" accessibilityLabel={t.tour.stepA11y(stepNumber, total)} style={s.step}>
-            {t.tour.step(stepNumber, total)}
-          </Text>
-          <H level={3}>{current.step.title}</H>
-          <P small>{current.step.body}</P>
-          <View style={s.actions}>
-            <Button
-              testID="tour-next"
-              label={last ? t.common.start : t.common.next}
-              style={s.nextBtn}
-              onPress={last ? handleClose : next}
-            />
-            {last ? null : (
+          <Animated.View
+            ref={cardRef}
+            onLayout={handleCardLayout}
+            accessibilityViewIsModal
+            role="dialog"
+            aria-modal
+            aria-label={t.tour.dialogLabel}
+            accessibilityLiveRegion={Platform.OS === 'web' ? 'polite' : 'none'}
+            style={[s.card, { opacity }]}
+          >
+            <Text testID="tour-step" accessibilityLabel={t.tour.stepA11y(stepNumber, total)} style={s.step}>
+              {t.tour.step(stepNumber, total)}
+            </Text>
+            <H level={3}>{current.step.title}</H>
+            <P small>{current.step.body}</P>
+            <View style={s.actions}>
               <Button
-                variant="quiet"
-                testID="tour-skip"
-                label={t.common.skip}
-                style={s.skipBtn}
-                onPress={handleClose}
+                testID="tour-next"
+                label={last ? t.common.start : t.common.next}
+                style={s.nextBtn}
+                onPress={last ? handleClose : next}
               />
-            )}
-          </View>
-        </Animated.View>
+              {last ? null : (
+                <Button
+                  variant="quiet"
+                  testID="tour-skip"
+                  label={t.common.skip}
+                  style={s.skipBtn}
+                  onPress={handleClose}
+                />
+              )}
+            </View>
+          </Animated.View>
+        </View>
       </View>
     </Modal>
   )
@@ -334,8 +343,9 @@ export function CoachMark({ steps, onClose, onUnavailable }: {
 
 const makeStyles = (colors: Palette) => StyleSheet.create({
   root: { flex: 1 },
+  cardPos: { position: 'absolute' },
+  hidden: { opacity: 0 },
   card: {
-    position: 'absolute',
     backgroundColor: colors.surfaceTop,
     borderColor: colors.lineStrong,
     borderWidth: 1,
