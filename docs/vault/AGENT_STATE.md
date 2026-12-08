@@ -127,9 +127,9 @@ Kontrakt [[CONTRACTS-WAVE-3]] (bölmə 12: server dilimləri S0–S5), dizayn [[
 - [x] W3-S0 Klient kontraktı (A): backend budağı `3b038e9..c09536b`; 368 vahid test; təhvil qeydi scratchpad `w3-contract-api.md`
 - [x] W3-S1 Profil və ayarlar (A): backend `637cb6c..be8bf4f`
 - [x] W3-S2 Statistika və nailiyyət (A): backend `..b2381ef`; 411 vahid, DB 20 fayl / 776 yoxlama. Hesabat: scratchpad `w3-server-s1s2-report.md`. Rəy gedir (paket `review-w3-s1s2.diff`). Açıq: `answer` baza səviyyəsində +0,045 ms (≈ +15 %), HTTP ölçümü aparılmayıb; parol üçün kod yalnız 24 saatdan köhnə sessiyada tələb olunur
-- [ ] W3-S3 Dostluq və bildiriş (A) — S3+S4 bir sessiyada işləyir (hesabat: scratchpad `w3-server-s3s4-report.md`)
-- [ ] W3-S4 Bülleten (A)
-- [ ] W3-S5 Moderasiya və həyat dövrü, hesab silmə (A)
+- [x] W3-S3 Dostluq və bildiriş (A): backend `b1b43ef`, `7c901ce`, `a4c8dea`; S1–S2 rəy düzəlişləri `b7ce546`, `b605563`, `01e89ea`, `ddc685c` (migrasiya `…04_review_s1s2`)
+- [x] W3-S4 Bülleten (A): backend `d90d35b`, `7757547`, `b6b627d` (migrasiya `…05_feed`); 426 vahid, DB 25 fayl / 1260 yoxlama. Hesabat: scratchpad `w3-server-s3s4-report.md`; rəy gedir (paket `review-w3-s3s4.diff`)
+- [ ] W3-S5 Moderasiya və həyat dövrü, hesab silmə (A) — işləyir (migrasiya `…06`; hesabat scratchpad `w3-server-s5-report.md`)
 - [x] W3-P0 Təməl komponentlər, `native.ts` (B): `31e0b40`, `b589ecf`, `216a585`
 - [x] W3-P1 Ayarlar qabığı, profilin bölünməsi (B): `61418bc`, `7290de4`
 - [x] W3-P2 Ad, istifadəçi adı, şəkil, parol (B): `104803c`, `857d419`, `0478195`; 425 vahid. Hesabat: scratchpad `w3-ui-batchA-report.md`; rəy gedir (paket `review-w3-ui-batchA.diff`)
@@ -146,3 +146,4 @@ Dalğa 2 açıq qalan (2026-12-08): W2-A düzəliş raundu 2 gözləyir (təkrar
 - 2026-12-08 · UI budağına backend birləşdirildi (`3753cf9`: typecheck 0, 412 vahid test). W2-A limit: təkrar rəy 2 bir bloklayan tapdı (IP mənbəyi kaskadı) → düzəliş raundu 3 W3-S1 sessiyasına əlavə olundu. Açıq: `guest.ts`-ə `resetDiag` ixracı lazımdır (UI indi müvəqqəti həll işlədir). İcrada: W3 server S1+S2 (A), W3 UI dəst A = P0–P2 (sürücü + Gemini; hesabat scratchpad `w3-ui-batchA-report.md`), W2 UI dəst 2 rəyi.
 - 2026-12-08 · Dalğa 2 son düzəlişlər: UI W2-B8 `c4b73f9`, `a7e77db`; limit raund 3 `2147357`, `c23bed2`. Təkrar rəy: limit "birləşdirməyə hazır"; UI-da 8 bənddən 7-si düzəlib, biri hökmlə qəbul olundu ([[DECISIONS]] H8), qalanı xırda. Gate 2 yoxlaması ayrıca worktree-də gedir (`kariyeram-wt/gate`, budaq `karyeram/roadmap-9-gate` = backend + ui + vault). Dalğa 3: server S1 `637cb6c..be8bf4f` commit olunub (S2 gedir), UI P0a `31e0b40`.
 - 2026-12-08 · UI budağına backend yenidən birləşdirildi (`3c3ab47`: typecheck 0, 470 vahid). W3 server S1–S2 rəyi: S2 kod üzrə hazır, S1 üçün 3 vacib düzəliş (adda admin təqlidi, istifadəçi adı yoxlamasına limit, parol siyasətinin deploy skripti) → S3–S4 sessiyasına əlavə olundu. Quraşdırılmalı native paketlər (P5-də): `expo-image-picker`, `expo-image-manipulator`, `expo-notifications`, `expo-clipboard`, `expo-camera`.
+- 2026-12-08 · W3 UI dəst A rəyi: kritik yoxdur, 5 vacib + 9 xırda → dəst B sürücüsünə W3-PA-fix kimi göndərildi. Yeni xəta kodu `name_mixed_script` (mətn UI-ya verilməlidir).
