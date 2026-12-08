@@ -44,6 +44,9 @@ LIVEKIT_PUBLIC_URL=ws://127.0.0.1:7880
 LIVEKIT_API_KEY=devkey
 LIVEKIT_API_SECRET=secret
 APP_ORIGINS=
+# Məcburi (girişsiz public/* marşrutlarının IP limiti), ən azı 32 simvol; yoxdursa public/* 503 verir.
+# Bu yalnız lokal nümunədir; istehsalda: openssl rand -hex 32 (docs/DEPLOYMENT.md)
+RATE_LIMIT_SALT=local-dev-rate-limit-salt-0123456789abcdef
 # Lokal testlər üçün: app_config keşi 1 saniyə (istehsalda təyin etməyin, defolt 30 s)
 APP_CONFIG_TTL_MS=1000
 ```

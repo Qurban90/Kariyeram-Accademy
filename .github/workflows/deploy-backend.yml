@@ -37,6 +37,7 @@ jobs:
           LIVEKIT_URL: ${{ secrets.LIVEKIT_URL }}
           LIVEKIT_API_KEY: ${{ secrets.LIVEKIT_API_KEY }}
           LIVEKIT_API_SECRET: ${{ secrets.LIVEKIT_API_SECRET }}
+          RATE_LIMIT_SALT: ${{ secrets.RATE_LIMIT_SALT }}
         run: |
           # Dəyərlər çap olunmur: yalnız "var/yoxdur" və formatın uyğunluğu yoxlanır ki, bütün səhvlər bir dəfəyə görünsün.
           bad=0
@@ -45,6 +46,7 @@ jobs:
           [[ "$SUPABASE_ACCESS_TOKEN" =~ ^sbp_[A-Za-z0-9_]+$ ]] || err "SUPABASE_ACCESS_TOKEN səhvdir: 'sbp_' ilə başlamalıdır (Supabase: profil → Account → Access Tokens → Generate new token). Layihənin API açarı deyil."
           [[ "$SUPABASE_PROJECT_REF" =~ ^[a-z0-9]{20}$ ]] || err "SUPABASE_PROJECT_REF səhvdir: 20 kiçik hərf/rəqəm olmalıdır (Project Settings → General → Project ID), ünvan və ya ad deyil."
           [[ -n "$SUPABASE_DB_PASSWORD" ]] || err "SUPABASE_DB_PASSWORD boşdur."
+          [[ ${#RATE_LIMIT_SALT} -ge 32 && "$RATE_LIMIT_SALT" =~ ^[^[:space:]]+$ ]] || err "RATE_LIMIT_SALT yoxdur, 32 simvoldan qısadır və ya boşluq var: GitHub → Settings → Secrets and variables → Actions → New repository secret, ad RATE_LIMIT_SALT, dəyər 'openssl rand -hex 32' (64 simvol). Onsuz girişsiz marşrutlar (public/*) 503 verir."
           if [[ -n "$SMTP_HOST$SMTP_USER$SMTP_PASS" ]]; then
             [[ "$SMTP_HOST" =~ ^[A-Za-z0-9.-]+$ ]] || err "SMTP_HOST səhvdir (məs. smtp.gmail.com)."
             [[ "$SMTP_PORT" =~ ^[0-9]+$ ]] || err "SMTP_PORT rəqəm olmalıdır (məs. 587)."
@@ -86,8 +88,11 @@ jobs:
           LIVEKIT_API_KEY: ${{ secrets.LIVEKIT_API_KEY }}
           LIVEKIT_API_SECRET: ${{ secrets.LIVEKIT_API_SECRET }}
           APP_ORIGINS: ${{ vars.APP_ORIGINS }}
+          RATE_LIMIT_SALT: ${{ secrets.RATE_LIMIT_SALT }}
         run: |
           : > /tmp/fn.env
+          # Məcburi (girişsiz marşrutların IP limiti); "Sirləri yoxla" addımı onsuz deploy-u artıq dayandırıb.
+          echo "RATE_LIMIT_SALT=$RATE_LIMIT_SALT" >> /tmp/fn.env
           if [[ -n "$LIVEKIT_URL" && -n "$LIVEKIT_API_KEY" && -n "$LIVEKIT_API_SECRET" ]]; then
             WSS="${LIVEKIT_URL/#https:/wss:}"; HTTPS="${WSS/#wss:/https:}"
             { echo "LIVEKIT_URL=$HTTPS"; echo "LIVEKIT_PUBLIC_URL=$WSS"; echo "LIVEKIT_API_KEY=$LIVEKIT_API_KEY"; echo "LIVEKIT_API_SECRET=$LIVEKIT_API_SECRET"; } >> /tmp/fn.env
