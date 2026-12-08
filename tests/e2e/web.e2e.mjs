@@ -485,10 +485,21 @@ try {
     await tid('board-me').waitFor({ timeout: 15000 })
     await page.getByText('Adınız başqalarına görünmür.').waitFor()
     await shot('09a-seref-lovhesi')
-    await page.goto(`http://127.0.0.1:${PORT}/profile`)
+    await page.goto(`http://127.0.0.1:${PORT}/settings/privacy`)
     await tid('board-toggle').click()
-    await page.getByText('Şərəf lövhəsində görün: Bəli').waitFor({ timeout: 15000 })
+    await page.locator('[data-testid="board-toggle"][aria-checked="true"]').waitFor({ timeout: 15000 })
     expect(sql(`select show_on_board from public.profiles p join auth.users u on u.id = p.id where u.phone = '${PHONE_DB}'`) === 't', 'razılıq yazılmadı')
+  })
+
+  // Bu addım Dalğa 3 serverini tələb edir (settings/get, settings/privacy).
+  await step('ayarlar: profildən Ayarlar → Məxfilik, qapalı profil açarı', async () => {
+    await page.goto(`http://127.0.0.1:${PORT}/profile`)
+    await tid('open-settings').click()
+    await page.waitForURL((u) => u.pathname === '/settings', { timeout: 10000 })
+    await tid('settings-privacy').click()
+    await page.waitForURL((u) => u.pathname === '/settings/privacy', { timeout: 10000 })
+    await tid('privacy-private').click()
+    await page.locator('[data-testid="privacy-private"][aria-checked="true"]').waitFor({ timeout: 15000 })
   })
 
   await step('yarımçıq test: əsas ekranda növbəti addım "Testə davam et" olur, eyni yerdən davam edir', async () => {
@@ -507,7 +518,7 @@ try {
     await page.getByText(/^Sual 2 \/ \d+$/).waitFor({ timeout: 15000 })
   })
 
-  await step('paket və kabinet: Paket tabında status və müqayisə (kod sahəsi yoxdur), Kabinet profil şəklindən açılır, ixrac faylı endirilir', async () => {
+  await step('paket və kabinet: Paket tabında status və müqayisə (kod sahəsi yoxdur), Profil → Ayarlar → Hesab profil şəklindən açılır, ixrac faylı endirilir', async () => {
     await page.goto(`http://127.0.0.1:${PORT}/pack`)
     await tid('pack-status').waitFor({ timeout: 15000 })
     expect(await tid('code').count() === 0 && await tid('redeem').count() === 0 && await tid('go-profile').count() === 0, 'Paket tabında kod sahəsi və ya hesab sətri qalıb')
@@ -516,12 +527,17 @@ try {
     // Açılmış tab ekranları DOM-da qalır (avatar-button 4 dəfəyədək ola bilər); yalnız görünən profil şəkli kliklənir.
     await tid('avatar-button').filter({ visible: true }).click()
     await page.waitForURL((u) => u.pathname === '/profile', { timeout: 10000 })
+    await tid('open-settings').click()
+    await page.waitForURL((u) => u.pathname === '/settings', { timeout: 10000 })
+    await tid('settings-account').click()
+    await page.waitForURL((u) => u.pathname === '/settings/account', { timeout: 10000 })
     const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }), tid('export').click()])
     expect(dl.suggestedFilename().startsWith('karyeram-melumatlarim-'), 'ixrac faylının adı')
     await shot('09-kabinet')
   })
 
-  await step('tətbiq təlimatı Kabinetdən təkrar açılır, "Başla" ilə bitir və yenidən açılmır', async () => {
+  await step('tətbiq təlimatı Ayarlardan təkrar açılır, "Başla" ilə bitir və yenidən açılmır', async () => {
+    await page.goto(`http://127.0.0.1:${PORT}/settings`)
     await tid('tour-replay').click()
     await page.waitForURL((u) => u.pathname === '/', { timeout: 15000 })
     await tid('tour-step').waitFor({ timeout: 20000 })
@@ -678,7 +694,7 @@ try {
     await mp.getByTestId('admin-q').fill('Test')
     await mp.getByTestId('admin-search').click()
     await mp.getByText(/iki mərhələli qoruma lazımdır/).waitFor({ timeout: 15000 })
-    await mp.goto(`http://127.0.0.1:${PORT}/profile`)
+    await mp.goto(`http://127.0.0.1:${PORT}/settings/account`)
     // Yalnız telefonlu hesabda TOTP qoşulmur (GoTrue e-poçt adı tələb edir): əvvəl e-poçt bağlanır.
     await mp.getByText(/Əvvəlcə yuxarıdakı bölmədən hesabınıza e-poçt bağlayın/).waitFor({ timeout: 15000 })
     const hostMail = `e2e-host-${Date.now()}@karyeram.test`
@@ -717,7 +733,7 @@ try {
   await step('admin otağı: tələbəni № ilə tapır, səbəblə dayandırır (GoTrue qadağası), audit-də görür, bərpa edir', async () => {
     const no = sql(`select student_no from public.profiles p join auth.users u on u.id = p.id where u.phone = '${PHONE_DB}'`)
     const ap = await hctx.newPage()
-    await ap.goto(`http://127.0.0.1:${PORT}/profile`)
+    await ap.goto(`http://127.0.0.1:${PORT}/settings`)
     await ap.getByTestId('open-admin').click()
     await ap.waitForURL('**/admin')
     await ap.getByTestId('admin-q').fill(no)
@@ -857,7 +873,7 @@ try {
 
   const LINK_EMAIL = `e2e-${Date.now()}@karyeram.test`
   await step('telefon hesabına e-poçt bağlanır (kod Mailpit-dən)', async () => {
-    await page.goto(`http://127.0.0.1:${PORT}/profile`)
+    await page.goto(`http://127.0.0.1:${PORT}/settings/account`)
     await tid('link-email').click()
     await tid('link-value').fill(LINK_EMAIL)
     await tid('link-send').click()
@@ -868,7 +884,7 @@ try {
   })
 
   await step('bütün cihazlardan çıxış: refresh tokenlər ləğv olunur; bağlanmış e-poçtla yenidən giriş', async () => {
-    await page.goto(`http://127.0.0.1:${PORT}/profile`)
+    await page.goto(`http://127.0.0.1:${PORT}/settings/account`)
     await tid('sign-out-all').click()
     await page.waitForURL('**/sign-in', { timeout: 20000 })
     expect(sql(`select count(*) from auth.refresh_tokens rt join auth.users u on u.id::text = rt.user_id where u.phone = '${PHONE_DB}' and not rt.revoked`) === '0', 'refresh tokenlər ləğv olunmadı')
@@ -881,7 +897,7 @@ try {
   })
 
   await step('hesab silinir (SİL təsdiqi) və giriş səhifəsinə qayıdır', async () => {
-    await page.goto(`http://127.0.0.1:${PORT}/profile`)
+    await page.goto(`http://127.0.0.1:${PORT}/settings/account`)
     await tid('delete-open').click()
     await tid('delete-confirm').fill('sil')
     await tid('delete-go').click()

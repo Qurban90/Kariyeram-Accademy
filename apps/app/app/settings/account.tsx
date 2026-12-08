@@ -1,0 +1,179 @@
+/** Hesab və təhlükəsizlik: giriş üsulları, iki mərhələli qoruma, paket statusu, məlumat ixracı (FR-007), çıxış və hesab silmə (FR-006). */
+import { router } from 'expo-router'
+import { useRef, useState } from 'react'
+import { ActivityIndicator } from 'react-native'
+import { LinkIdentity } from '../../src/components/LinkIdentity'
+import { MfaSetup } from '../../src/components/Mfa'
+import { Button, ErrorBox, Field, Group, ListRow, P, Screen, Section, Sheet, usePalette } from '../../src/components/ui'
+import { t } from '../../src/i18n/az'
+import { api, ApiFailure } from '../../src/lib/api'
+import { useAuth } from '../../src/lib/auth'
+import { fmtDate } from '../../src/lib/dates'
+import { saveJson } from '../../src/lib/download'
+import { useEnrollments } from '../../src/lib/queries'
+import { signOutEverywhere } from '../../src/lib/settings'
+
+/** Hər klaviaturada İ hərfi olmaya bilər: "sil", "SIL", "SİL" eyni təsdiq sayılır, serverə dəqiq "SİL" gedir. */
+const isDeleteWord = (v: string) => /^s[iİıI]l$/i.test(v.trim())
+
+const msg = (e: unknown) => (e instanceof ApiFailure ? e.message : e instanceof Error ? e.message : String(e))
+
+export default function AccountSettings() {
+  const { profile, session } = useAuth()
+  const colors = usePalette()
+  const enr = useEnrollments()
+  const [busy, setBusy] = useState<'export' | 'delete' | null>(null)
+  const [signOutBusy, setSignOutBusy] = useState<'local' | 'global' | null>(null)
+  const signOutBusyRef = useRef(false)
+  const [err, setErr] = useState<string | null>(null)
+  const [del, setDel] = useState('')
+  const [showDel, setShowDel] = useState(false)
+
+  const staff = profile?.role === 'teacher' || profile?.role === 'admin'
+
+  let packTitle: string
+  if (enr.isLoading) {
+    packTitle = t.common.loading
+  } else {
+    const now = Date.now()
+    let latestMs = -Infinity
+    let latestUntil: string | null = null
+    for (const e of enr.data ?? []) {
+      const ms = Date.parse(e.access_until)
+      if (ms > now && ms > latestMs) {
+        latestMs = ms
+        latestUntil = e.access_until
+      }
+    }
+    packTitle = latestUntil ? t.settings.packActive(fmtDate(latestUntil)) : t.settings.packNone
+  }
+
+  const exportData = async () => {
+    setBusy('export')
+    setErr(null)
+    try {
+      const data = await api.exportData()
+      await saveJson(`karyeram-melumatlarim-${new Date().toISOString().slice(0, 10)}.json`, data)
+    } catch (e) {
+      setErr(msg(e))
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const doSignOut = async (scope: 'local' | 'global') => {
+    if (signOutBusyRef.current) return
+    signOutBusyRef.current = true
+    setSignOutBusy(scope)
+    setErr(null)
+    try {
+      // Çıxış uğurlu olanda auth dinləyicisi və Gate avtomatik /sign-in ekranına yönləndirir.
+      await signOutEverywhere(scope)
+    } catch (e) {
+      setErr(msg(e))
+    } finally {
+      signOutBusyRef.current = false
+      setSignOutBusy(null)
+    }
+  }
+
+  const deleteAccount = async () => {
+    setBusy('delete')
+    setErr(null)
+    try {
+      await api.deleteAccount('SİL')
+      await signOutEverywhere('local')
+      router.replace('/sign-in')
+    } catch (e) {
+      setErr(msg(e))
+      setBusy(null)
+    }
+  }
+
+  return (
+    <Screen back title={t.settings.security}>
+      <LinkIdentity />
+
+      {staff ? <MfaSetup hasEmail={!!session?.user.email} /> : null}
+
+      <Section title={t.settings.pack}>
+        <Group>
+          <ListRow
+            testID="pack-info"
+            icon="key"
+            title={packTitle}
+            onPress={() => router.navigate('/pack')}
+          />
+        </Group>
+      </Section>
+
+      <Section title={t.settings.data}>
+        <Button
+          variant="ghost"
+          testID="export"
+          label={t.profile.export}
+          loading={busy === 'export'}
+          onPress={() => { void exportData() }}
+        />
+        <P dim small>{t.settings.exportNote}</P>
+      </Section>
+
+      <Section title={t.settings.signOutSection}>
+        <Group>
+          <ListRow
+            testID="sign-out"
+            icon="exit"
+            title={t.profile.signOut}
+            onPress={() => { void doSignOut('local') }}
+            right={signOutBusy === 'local' ? <ActivityIndicator color={colors.gold} /> : undefined}
+          />
+          <ListRow
+            testID="sign-out-all"
+            icon="exit"
+            title={t.profile.signOutAll}
+            sub={t.settings.signOutAllSub}
+            onPress={() => { void doSignOut('global') }}
+            right={signOutBusy === 'global' ? <ActivityIndicator color={colors.gold} /> : undefined}
+          />
+        </Group>
+        <P dim small>{t.profile.deviceNote}</P>
+      </Section>
+
+      <ErrorBox message={err} />
+
+      <Button
+        variant="danger"
+        testID="delete-open"
+        label={t.profile.delete}
+        onPress={() => setShowDel(true)}
+      />
+
+      <Sheet visible={showDel} title={t.profile.delete} onClose={() => { setShowDel(false); setDel('') }}>
+        <P small dim>{t.profile.deleteWarn}</P>
+        <Field
+          testID="delete-confirm"
+          label={t.profile.deleteType}
+          value={del}
+          onChangeText={setDel}
+          autoCapitalize="characters"
+          autoCorrect={false}
+        />
+        <ErrorBox message={err} />
+        <Button
+          variant="danger"
+          testID="delete-go"
+          label={t.profile.deleteBtn}
+          disabled={!isDeleteWord(del)}
+          onPress={() => { void deleteAccount() }}
+          loading={busy === 'delete'}
+        />
+        <Button
+          variant="quiet"
+          testID="delete-cancel"
+          label={t.common.cancel}
+          onPress={() => { setShowDel(false); setDel('') }}
+        />
+      </Sheet>
+    </Screen>
+  )
+}
