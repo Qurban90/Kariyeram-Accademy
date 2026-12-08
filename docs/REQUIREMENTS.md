@@ -120,6 +120,7 @@ Prioritet: M (Must), S (Should), C (Could).
 | FR-109 | Şikayət: şərh, hadisə, profil (səbəb, qeyd) | M | Görünməyən hədəf `404`, özünə `self_target`, təkrar yeni sətir yaratmır, dəqiqədə 5, gündə 20; şikayətçi şərhi/hadisəni dərhal görmür; cavab nəticəni açmır | Server hazır (S5: DB testləri 26, 28, vahid); UI B-dədir |
 | FR-110 | 3 şikayətlə avtomatik gizlətmə (şərh, hadisə) | M | 3 fərqli hesaba alınan şikayətçi (≥ 72 saat, rədd tarixçəsi < 3); admin qərarından sonra təkrar yox; istifadəçiyə 24 saatda ≤ 3; profil/hesab heç vaxt; paralel şikayətdə hədd bir dəfə | Server hazır (S5: DB testləri 26, 28) |
 | FR-111 | Admin moderasiyası (App Store 1.2): siyahı, gizlət/bərpa/rədd, avatar/ad/istifadəçi adı sıfırlama | M | Yalnız admin + `aal2`; eyni hədəfin açıq şikayətləri bağlanır; audit `moderation`; başqa adminin profilinə toxunulmur | Server hazır (S5: DB testi 26, vahid); admin UI bu dalğada yoxdur (əməliyyat qaydası DEPLOYMENT.md) |
+| FR-112 | Məlumat ixracı v3 (öz məlumatının tamlığı) | M | + SRS kartları, sual xətası bildirişləri, öz çat mesajları, köhnə istifadəçi adları; hər bölmə ≤ 2000 sətir (ən yenidən), kəsilənlər `truncated`-da; sual mətni və cavab açarı yoxdur, başqasının UUID-si yoxdur | Server hazır (son rəy: DB testi 32) |
 
 ### Dostluq, axtarış, blok, bildiriş (Dalğa 3, T8; CONTRACTS-WAVE-3 5.3, 5.4)
 
@@ -179,6 +180,8 @@ Prioritet: M (Must), S (Should), C (Could).
 | SEC-017 | Moderasiyadan sui-istifadə: razılaşmış kiçik qrup istifadəçini susdura bilmir (yalnız şərh/hadisə, hesab yaşı, rədd tarixçəsi, admin qərarı, 24 saat həddi); şikayət hədəfin varlığını açmır | DB testləri 26, 28 | Hazır (S5) |
 | SEC-018 | Hesab silmə tamlığı: silinən istifadəçiyə istinad edən hər cədvəl silinir və ya anonimləşir (matris DATABASE.md), başqalarının sayğacları/dost sayı/ixracı təmizdir; Storage xətası silməni bloklamır, yetim fayl süpürülür; MFA qoşmuş hesab `aal2` ilə, yeganə admin silinmir | DB testləri 27, 28, vahid | Hazır (S5); GoTrue sessiya silinməsi və real Storage işə salınmayıb |
 | SEC-019 | Ad icazə siyahısı (NFKC) və şərh simvol qaydası: görünməz/bidi/oxşar hərflə təqlid və süzgəcdən yan keçmə bağlıdır; blok yarışı və blokla cooldown sıfırlanması yoxdur | DB testləri 23, 29, 30 | Hazır (S3–S4 rəyi) |
+| SEC-020 | Silinmiş hesabın şəxsi izi qalmır: istifadəçi haqqında audit mətni `[silinib]`, silinən adminin `detail.by` null, `live_events` identity yox, şikayət qeydi null, istifadəçi adı yalnız server sirri ilə HMAC (30 gün); qalanlar SECURITY.md 4a cədvəlindədir və ümumi sütun skanının icazə siyahısı ilə eynidir; iki admin eyni anda silə bilmir (biri `last_admin`) | DB testləri 32, 33, 27 | Hazır (son rəy) |
+| SEC-021 | Təqlid və süzgəc: kiril yazılışlı rəsmi ad (fonetik transliterasiya), söz sərhədində rol sözləri; şərhdə struktur keçid süzgəci (istənilən `host.tld`, nöqtə variantları, "dot/nöqtə") və diakritiksiz/bölünmüş/kiril termin yazılışı | DB testi 31 | Hazır (son rəy); qalıqlar R-30 |
 | SEC-016 | Bülletendə IDOR yoxdur (başqasının şərhini silmək, görünməyən hadisəyə like/şərh), sayğaclar paralel yazıda düzdür, səhifələmə gizli hadisəni sızdırmır | DB testləri 24, 25 | Hazır (S4) |
 | SEC-008 | Android ekran şəkli qadağası, iOS aşkarlama | expo-screen-capture | Qismən (kod var; native cihazda yoxlanmayıb) |
 | PRIV-001 | Minimal məlumat: ad, e-poçt və/və ya telefon | Sxem | Hazır |
