@@ -8,15 +8,14 @@ import { errorText, t } from '../../src/i18n/az'
 import { ApiFailure } from '../../src/lib/api'
 import { useAuth } from '../../src/lib/auth'
 import { fmtDate } from '../../src/lib/dates'
+import { errorMessage } from '../../src/lib/errorMsg'
 import { canPickAvatar, pickAvatar, settingsApi, settingsKey, useSettings } from '../../src/lib/settings'
 import { invalidateAfter, type Settings } from '../../src/lib/social'
 import { checkDisplayName, checkUsername, normalizeUsername } from '../../src/lib/username'
 import { font, space, type Palette } from '../../src/theme'
 
-const USER_DEBOUNCE_MS = 300
+const FIELD_DEBOUNCE_MS = 300
 const SUCCESS_BANNER_MS = 3_000
-
-const errMsg = (e: unknown) => (e instanceof ApiFailure ? e.message : e instanceof Error ? e.message : String(e))
 
 const avatarPickErr = (e: unknown): string => {
   if (e instanceof ApiFailure) {
@@ -41,6 +40,7 @@ export default function ProfileSettings() {
   const [avatarUrl, setAvatarUrl] = useState<string | null>(() => d?.avatar_url ?? null)
 
   const [nameErr, setNameErr] = useState<string | null>(null)
+  const [nameShown, setNameShown] = useState(false)
   const [userErr, setUserErr] = useState<string | null>(null)
   const [formErr, setFormErr] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -55,6 +55,7 @@ export default function ProfileSettings() {
   const aliveRef = useRef(true)
   const savingRef = useRef(false)
   const avatarBusyRef = useRef(false)
+  const nameTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const userTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const avatarDoneTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const savedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -68,6 +69,10 @@ export default function ProfileSettings() {
     aliveRef.current = true
     return () => {
       aliveRef.current = false
+      if (nameTimerRef.current !== null) {
+        clearTimeout(nameTimerRef.current)
+        nameTimerRef.current = null
+      }
       if (userTimerRef.current !== null) {
         clearTimeout(userTimerRef.current)
         userTimerRef.current = null
@@ -129,10 +134,20 @@ export default function ProfileSettings() {
     }, SUCCESS_BANNER_MS)
   }
 
+  // Ad və soyad: yazış dayandıqdan 300 ms sonra format xətası göstərilir.
   const onName = (value: string) => {
     setName(value)
+    setNameShown(false)
     if (nameErr) setNameErr(null)
     if (formErr) setFormErr(null)
+    if (nameTimerRef.current !== null) {
+      clearTimeout(nameTimerRef.current)
+      nameTimerRef.current = null
+    }
+    nameTimerRef.current = setTimeout(() => {
+      nameTimerRef.current = null
+      if (aliveRef.current) setNameShown(true)
+    }, FIELD_DEBOUNCE_MS)
   }
 
   // İstifadəçi adı: kiçik hərf, öndəki bir `@` və bütün boşluqlar atılır; 300 ms sonra format yoxlanır.
@@ -151,7 +166,7 @@ export default function ProfileSettings() {
         if (!aliveRef.current) return
         const res = checkUsername(next)
         if (!res.ok) setUserErr(errorText(res.code))
-      }, USER_DEBOUNCE_MS)
+      }, FIELD_DEBOUNCE_MS)
     }
   }
 
@@ -203,7 +218,7 @@ export default function ProfileSettings() {
         showAvatarDone()
       }
     } catch (e) {
-      if (aliveRef.current) setAvatarErr(errMsg(e))
+      if (aliveRef.current) setAvatarErr(errorMessage(e))
     } finally {
       avatarBusyRef.current = false
       if (aliveRef.current) {
@@ -224,6 +239,7 @@ export default function ProfileSettings() {
 
   const nameChanged = d ? name.trim() !== d.display_name : false
   const userChanged = d ? username !== (d.username ?? '') : false
+  const nameLive = nameShown && nameChanged && !nameCheck.ok ? errorText(nameCheck.code) : null
   const changed = nameChanged || userChanged
   const valid =
     (!nameChanged || nameCheck.ok) &&
@@ -269,6 +285,10 @@ export default function ProfileSettings() {
     const sentUser = patch.username !== undefined
     if (!sentName && !sentUser) return
 
+    if (nameTimerRef.current !== null) {
+      clearTimeout(nameTimerRef.current)
+      nameTimerRef.current = null
+    }
     if (userTimerRef.current !== null) {
       clearTimeout(userTimerRef.current)
       userTimerRef.current = null
@@ -307,7 +327,7 @@ export default function ProfileSettings() {
           setFormErr(e.message)
         }
       } else {
-        setFormErr(errMsg(e))
+        setFormErr(errorMessage(e))
       }
     } finally {
       savingRef.current = false
@@ -322,7 +342,7 @@ export default function ProfileSettings() {
       {s.isLoading ? (
         <Loading />
       ) : s.error ? (
-        <ErrorBox message={errMsg(s.error)} onRetry={() => { void s.refetch() }} />
+        <ErrorBox message={errorMessage(s.error)} onRetry={() => { void s.refetch() }} />
       ) : d ? (
         <>
           <View style={styles.photoBlock}>
@@ -386,7 +406,7 @@ export default function ProfileSettings() {
             onChangeText={onName}
             maxLength={80}
             autoComplete="name"
-            error={nameErr}
+            error={nameErr ?? nameLive}
           />
 
           <Field

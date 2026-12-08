@@ -7,20 +7,19 @@ import { LinkIdentity } from '../../src/components/LinkIdentity'
 import { MfaSetup } from '../../src/components/Mfa'
 import { Button, ErrorBox, Field, Group, ListRow, P, Screen, Section, Sheet, usePalette } from '../../src/components/ui'
 import { t } from '../../src/i18n/az'
-import { api, ApiFailure } from '../../src/lib/api'
+import { api } from '../../src/lib/api'
 import { useAuth } from '../../src/lib/auth'
 import { fmtDate } from '../../src/lib/dates'
 import { saveJson } from '../../src/lib/download'
+import { errorMessage } from '../../src/lib/errorMsg'
 import { useEnrollments } from '../../src/lib/queries'
 import { settingsApi, signOutEverywhere } from '../../src/lib/settings'
 
 /** Hər klaviaturada İ hərfi olmaya bilər: "sil", "SIL", "SİL" eyni təsdiq sayılır, serverə dəqiq "SİL" gedir. */
 const isDeleteWord = (v: string) => /^s[iİıI]l$/i.test(v.trim())
 
-const msg = (e: unknown) => (e instanceof ApiFailure ? e.message : e instanceof Error ? e.message : String(e))
-
 export default function AccountSettings() {
-  const { profile, session } = useAuth()
+  const { profile, session, signOut } = useAuth()
   const colors = usePalette()
   const enr = useEnrollments()
   const sec = useQuery({ queryKey: ['account-security'], queryFn: () => settingsApi.security() })
@@ -28,7 +27,10 @@ export default function AccountSettings() {
   const [busy, setBusy] = useState<'export' | 'delete' | null>(null)
   const [signOutBusy, setSignOutBusy] = useState<'local' | 'global' | null>(null)
   const signOutBusyRef = useRef(false)
-  const [err, setErr] = useState<string | null>(null)
+  const deleteBusyRef = useRef(false)
+  const [exportErr, setExportErr] = useState<string | null>(null)
+  const [signOutErr, setSignOutErr] = useState<string | null>(null)
+  const [deleteErr, setDeleteErr] = useState<string | null>(null)
   const [del, setDel] = useState('')
   const [showDel, setShowDel] = useState(false)
 
@@ -53,12 +55,12 @@ export default function AccountSettings() {
 
   const exportData = async () => {
     setBusy('export')
-    setErr(null)
+    setExportErr(null)
     try {
       const data = await api.exportData()
       await saveJson(`karyeram-melumatlarim-${new Date().toISOString().slice(0, 10)}.json`, data)
     } catch (e) {
-      setErr(msg(e))
+      setExportErr(errorMessage(e))
     } finally {
       setBusy(null)
     }
@@ -68,12 +70,12 @@ export default function AccountSettings() {
     if (signOutBusyRef.current) return
     signOutBusyRef.current = true
     setSignOutBusy(scope)
-    setErr(null)
+    setSignOutErr(null)
     try {
       // Çıxış uğurlu olanda auth dinləyicisi və Gate avtomatik /sign-in ekranına yönləndirir.
       await signOutEverywhere(scope)
     } catch (e) {
-      setErr(msg(e))
+      setSignOutErr(errorMessage(e))
     } finally {
       signOutBusyRef.current = false
       setSignOutBusy(null)
@@ -81,16 +83,25 @@ export default function AccountSettings() {
   }
 
   const deleteAccount = async () => {
+    if (deleteBusyRef.current) return
+    deleteBusyRef.current = true
     setBusy('delete')
-    setErr(null)
+    setDeleteErr(null)
     try {
       await api.deleteAccount('SİL')
-      await signOutEverywhere('local')
-      router.replace('/sign-in')
     } catch (e) {
-      setErr(msg(e))
+      deleteBusyRef.current = false
+      setDeleteErr(errorMessage(e))
       setBusy(null)
+      return
     }
+    // Hesab artıq silinib: çıxış xətası istifadəçini bu ekranda saxlamamalıdır.
+    try {
+      await signOutEverywhere('local')
+    } catch {
+      await signOut().catch(() => {})
+    }
+    router.replace('/sign-in')
   }
 
   return (
@@ -132,6 +143,7 @@ export default function AccountSettings() {
           loading={busy === 'export'}
           onPress={() => { void exportData() }}
         />
+        <ErrorBox message={exportErr} />
         <P dim small>{t.settings.exportNote}</P>
       </Section>
 
@@ -153,16 +165,15 @@ export default function AccountSettings() {
             right={signOutBusy === 'global' ? <ActivityIndicator color={colors.gold} /> : undefined}
           />
         </Group>
+        <ErrorBox message={signOutErr} />
         <P dim small>{t.profile.deviceNote}</P>
       </Section>
-
-      <ErrorBox message={err} />
 
       <Button
         variant="danger"
         testID="delete-open"
         label={t.profile.delete}
-        onPress={() => setShowDel(true)}
+        onPress={() => { setDeleteErr(null); setDel(''); setShowDel(true) }}
       />
 
       <Sheet visible={showDel} title={t.profile.delete} onClose={() => { setShowDel(false); setDel('') }}>
@@ -175,12 +186,12 @@ export default function AccountSettings() {
           autoCapitalize="characters"
           autoCorrect={false}
         />
-        <ErrorBox message={err} />
+        <ErrorBox message={deleteErr} />
         <Button
           variant="danger"
           testID="delete-go"
           label={t.profile.deleteBtn}
-          disabled={!isDeleteWord(del)}
+          disabled={!isDeleteWord(del) || busy === 'delete'}
           onPress={() => { void deleteAccount() }}
           loading={busy === 'delete'}
         />

@@ -109,7 +109,7 @@ export default function SignIn() {
     } catch (e) {
       if (e instanceof ApiFailure) {
         crumb('pw_signin_fail', e.status)
-        setError(e.status === 429 || e.code.startsWith('over_') ? t.auth.tooMany : e.message)
+        setError(e.code === 'invalid_credentials' ? e.message : authErrorText({ status: e.status, code: e.code, message: e.message }))
       } else {
         crumb('pw_signin_fail', '')
         setError(t.system.genericError)

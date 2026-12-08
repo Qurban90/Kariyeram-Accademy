@@ -3,15 +3,18 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { ErrorBox, Group, Loading, Screen, Section, ToggleRow } from '../../src/components/ui'
 import { t } from '../../src/i18n/az'
-import { api, ApiFailure } from '../../src/lib/api'
+import { api } from '../../src/lib/api'
 import { useAuth } from '../../src/lib/auth'
+import { errorMessage } from '../../src/lib/errorMsg'
 import { settingsApi, settingsKey, useSettings } from '../../src/lib/settings'
 import { invalidateAfter, type Settings } from '../../src/lib/social'
 import { supabase } from '../../src/lib/supabase'
 
 type RowKey = 'private' | 'feed' | 'board' | 'marketing' | 'recording'
+type ErrGroup = 'main' | 'other'
 
-const msg = (e: unknown) => (e instanceof ApiFailure ? e.message : e instanceof Error ? e.message : String(e))
+/** Sətir açarına uyğun xəta qrupunu qaytarır. */
+const groupOf = (key: RowKey): ErrGroup => (key === 'private' || key === 'feed' ? 'main' : 'other')
 
 export default function PrivacySettings() {
   const { profile, refreshProfile } = useAuth()
@@ -27,7 +30,7 @@ export default function PrivacySettings() {
   })
   const [busy, setBusy] = useState<Partial<Record<RowKey, boolean>>>({})
   const busyRef = useRef<Partial<Record<RowKey, boolean>>>({})
-  const [err, setErr] = useState<string | null>(null)
+  const [err, setErr] = useState<{ group: ErrGroup; text: string } | null>(null)
 
   const active = (doc: string) => (consents.data ?? []).some((c) => c.doc === doc && !c.revoked_at)
   const boardOn = !!profile?.show_on_board
@@ -41,7 +44,7 @@ export default function PrivacySettings() {
     try {
       await fn()
     } catch (e) {
-      setErr(msg(e))
+      setErr({ group: groupOf(key), text: errorMessage(e) })
     } finally {
       busyRef.current[key] = false
       setBusy((prev) => ({ ...prev, [key]: false }))
@@ -70,26 +73,29 @@ export default function PrivacySettings() {
       {s.isLoading ? (
         <Loading />
       ) : s.error ? (
-        <ErrorBox message={msg(s.error)} onRetry={() => { void s.refetch() }} />
+        <ErrorBox message={errorMessage(s.error)} onRetry={() => { void s.refetch() }} />
       ) : s.data ? (
-        <Group>
-          <ToggleRow
-            testID="privacy-private"
-            title={t.privacy.private}
-            sub={s.data.is_private ? t.privacy.privateOn : t.privacy.privateOff}
-            value={s.data.is_private}
-            busy={!!busy.private}
-            onChange={(x) => write('private', () => settingsApi.privacy({ isPrivate: x }))}
-          />
-          <ToggleRow
-            testID="privacy-feed"
-            title={t.privacy.feed}
-            sub={s.data.show_in_feed ? t.privacy.feedOn : t.privacy.feedOff}
-            value={s.data.show_in_feed}
-            busy={!!busy.feed}
-            onChange={(x) => write('feed', () => settingsApi.privacy({ showInFeed: x }))}
-          />
-        </Group>
+        <>
+          <Group>
+            <ToggleRow
+              testID="privacy-private"
+              title={t.privacy.private}
+              sub={s.data.is_private ? t.privacy.privateOn : t.privacy.privateOff}
+              value={s.data.is_private}
+              busy={!!busy.private}
+              onChange={(x) => write('private', () => settingsApi.privacy({ isPrivate: x }))}
+            />
+            <ToggleRow
+              testID="privacy-feed"
+              title={t.privacy.feed}
+              sub={s.data.show_in_feed ? t.privacy.feedOn : t.privacy.feedOff}
+              value={s.data.show_in_feed}
+              busy={!!busy.feed}
+              onChange={(x) => write('feed', () => settingsApi.privacy({ showInFeed: x }))}
+            />
+          </Group>
+          <ErrorBox message={err?.group === 'main' ? err.text : null} />
+        </>
       ) : null}
 
       <Section title={t.privacy.other}>
@@ -126,9 +132,8 @@ export default function PrivacySettings() {
             onChange={() => toggleConsent('recording')}
           />
         </Group>
+        <ErrorBox message={err?.group === 'other' ? err.text : null} />
       </Section>
-
-      <ErrorBox message={err} />
     </Screen>
   )
 }

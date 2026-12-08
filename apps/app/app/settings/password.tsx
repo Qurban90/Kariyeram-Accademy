@@ -8,13 +8,18 @@ import {
 } from '../../src/components/ui'
 import { t } from '../../src/i18n/az'
 import { ApiFailure } from '../../src/lib/api'
-import { requestReauth, setPassword, settingsApi } from '../../src/lib/settings'
+import { errorMessage } from '../../src/lib/errorMsg'
+import { checkPassword, requestReauth, setPassword, settingsApi } from '../../src/lib/settings'
 import { font, space, type Palette } from '../../src/theme'
 
 type Phase = 'intro' | 'code' | 'done'
 const RESEND_S = 60
 
-const msg = (e: unknown) => (e instanceof ApiFailure ? e.message : e instanceof Error ? e.message : String(e))
+/** Supabase sürət limitini (429 / over_*) uyğun mətnə çevirir, qalan xətalarda ümumi mətni qaytarır. */
+function pwError(e: unknown): string {
+  if (e instanceof ApiFailure && (e.status === 429 || e.code.startsWith('over_'))) return t.auth.tooMany
+  return errorMessage(e)
+}
 
 export default function PasswordSettings() {
   const colors = usePalette()
@@ -22,6 +27,7 @@ export default function PasswordSettings() {
   const qc = useQueryClient()
   const sec = useQuery({ queryKey: ['account-security'], queryFn: () => settingsApi.security() })
 
+  const [hadPassword, setHadPassword] = useState<boolean | null>(() => sec.data?.has_password ?? null)
   const [phase, setPhase] = useState<Phase>('intro')
   const [code, setCode] = useState('')
   const [codeErr, setCodeErr] = useState<string | null>(null)
@@ -46,6 +52,13 @@ export default function PasswordSettings() {
     }
   }, [])
 
+  // Başlıq yadda saxladıqdan sonra dəyişməsin deyə ilkin parol vəziyyəti bir dəfə tutulur.
+  useEffect(() => {
+    if (hadPassword === null && sec.data !== undefined) {
+      setHadPassword(sec.data.has_password)
+    }
+  }, [hadPassword, sec.data])
+
   const startCountdown = () => {
     if (!mounted.current) return
     setLeft(RESEND_S)
@@ -61,15 +74,16 @@ export default function PasswordSettings() {
     }, 1000)
   }
 
-  const has = sec.data?.has_password ?? false
+  const titleHas = hadPassword ?? sec.data?.has_password ?? false
   const contact = sec.data?.email ?? sec.data?.phone ?? ''
 
+  // Qaydalar məlumat qatındakı `checkPassword` yoxlamasını eynilə əks etdirir.
   const rules = [
     { label: t.pw.ruleLen, ok: [...pw].length >= 8 },
-    { label: t.pw.ruleLetter, ok: /[A-Za-zƏəIıİiÖöÜüĞğŞşÇç]/.test(pw) },
-    { label: t.pw.ruleDigit, ok: /\d/.test(pw) },
+    { label: t.pw.ruleLetter, ok: /\p{L}/u.test(pw) },
+    { label: t.pw.ruleDigit, ok: /\p{N}/u.test(pw) },
   ]
-  const allRules = rules.every((r) => r.ok)
+  const pwOk = checkPassword(pw) === null
   const mismatch = pw2.length > 0 && pw2 !== pw
 
   const send = async () => {
@@ -85,7 +99,7 @@ export default function PasswordSettings() {
       setPhase('code')
       startCountdown()
     } catch (e) {
-      if (mounted.current) setErr(msg(e))
+      if (mounted.current) setErr(pwError(e))
     } finally {
       busyRef.current = false
       if (mounted.current) setBusy(null)
@@ -115,7 +129,7 @@ export default function PasswordSettings() {
       if (e instanceof ApiFailure && e.code === 'reauthentication_not_valid') {
         setCodeErr(e.message)
       } else {
-        setErr(msg(e))
+        setErr(pwError(e))
       }
     } finally {
       busyRef.current = false
@@ -124,11 +138,11 @@ export default function PasswordSettings() {
   }
 
   return (
-    <Screen back keyboard title={has ? t.pw.change : t.pw.set}>
+    <Screen back keyboard title={titleHas ? t.pw.change : t.pw.set}>
       {sec.isLoading || (sec.isFetching && !sec.data) ? (
         <Loading />
       ) : sec.error && !sec.data ? (
-        <ErrorBox message={msg(sec.error)} onRetry={() => { void sec.refetch() }} />
+        <ErrorBox message={errorMessage(sec.error)} onRetry={() => { void sec.refetch() }} />
       ) : !sec.data ? (
         <Loading />
       ) : phase === 'intro' ? (
@@ -188,6 +202,8 @@ export default function PasswordSettings() {
             value={pw2}
             onChangeText={setPw2}
             secureTextEntry={!show}
+            textContentType="newPassword"
+            autoComplete="new-password"
             autoCapitalize="none"
             autoCorrect={false}
             error={mismatch ? t.pw.mismatch : null}
@@ -199,7 +215,7 @@ export default function PasswordSettings() {
             label={t.pw.save}
             style={s.primaryBtn}
             loading={busy === 'save'}
-            disabled={code.length !== 6 || !allRules || pw2 !== pw || busy !== null}
+            disabled={code.length !== 6 || !pwOk || pw2 !== pw || busy !== null}
             onPress={() => { void save() }}
           />
           <Button

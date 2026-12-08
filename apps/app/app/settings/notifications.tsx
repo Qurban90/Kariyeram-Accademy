@@ -6,8 +6,8 @@ import {
   Button, Card, ErrorBox, Group, H, IconButton, Loading, P, Screen, Section, Text, ToggleRow, usePalette,
 } from '../../src/components/ui'
 import { t } from '../../src/i18n/az'
-import { ApiFailure } from '../../src/lib/api'
 import { useAuth } from '../../src/lib/auth'
+import { errorMessage } from '../../src/lib/errorMsg'
 import { notificationPermission, openAppSettings } from '../../src/lib/native'
 import {
   cancelReminders, canScheduleReminders, scheduleStreakReminders, settingsApi, settingsKey, useSettings,
@@ -25,8 +25,6 @@ const REMINDER_TEXT: ReminderText = {
   body: t.notifyPrefs.reminderBody,
   channel: t.notifyPrefs.reminderChannel,
 }
-
-const msg = (e: unknown) => (e instanceof ApiFailure ? e.message : e instanceof Error ? e.message : String(e))
 
 const pad2 = (n: number) => String(n).padStart(2, '0')
 
@@ -57,17 +55,6 @@ export default function NotificationSettings() {
     refreshProfileRef.current = refreshProfile
   }, [refreshProfile])
 
-  useEffect(() => {
-    aliveRef.current = true
-    return () => {
-      aliveRef.current = false
-      if (timerRef.current !== null) {
-        clearTimeout(timerRef.current)
-        timerRef.current = null
-      }
-    }
-  }, [])
-
   const refreshPerm = useCallback(async () => {
     if (!canScheduleReminders()) return
     const status = await notificationPermission()
@@ -81,8 +68,50 @@ export default function NotificationSettings() {
     } else {
       await cancelReminders()
     }
-    await refreshPerm()
+    if (aliveRef.current) await refreshPerm()
   }, [refreshPerm])
+
+  const saveHour = useCallback(async (next: number, seq: number) => {
+    if (aliveRef.current) setErr(null)
+    try {
+      const result = await settingsApi.notify({ reminderHour: next })
+      if (hourSeqRef.current !== seq) return
+      qc.setQueryData<Settings>(settingsKey, result)
+      draftHourRef.current = null
+      if (aliveRef.current) setDraftHour(null)
+      await invalidateAfter(qc, { kind: 'settings' })
+      await refreshProfileRef.current()
+      await resched(result.notify)
+    } catch (e) {
+      if (hourSeqRef.current !== seq) return
+      draftHourRef.current = null
+      if (aliveRef.current) {
+        setDraftHour(null)
+        setErr(errorMessage(e))
+      }
+    }
+  }, [qc, resched])
+
+  const saveHourRef = useRef(saveHour)
+  useEffect(() => {
+    saveHourRef.current = saveHour
+  }, [saveHour])
+
+  useEffect(() => {
+    aliveRef.current = true
+    return () => {
+      aliveRef.current = false
+      if (timerRef.current !== null) {
+        clearTimeout(timerRef.current)
+        timerRef.current = null
+        // 600 ms gözləmə bitmədən ekrandan çıxılsa belə dəyişilmiş saat dərhal göndərilir.
+        const pending = draftHourRef.current
+        if (pending !== null) {
+          void saveHourRef.current(pending, hourSeqRef.current)
+        }
+      }
+    }
+  }, [])
 
   // Cihaz ayarlarından qayıdanda bildiriş icazəsinin vəziyyətini yeniləyir (vebdə və modulsuz yığımda işləmir).
   useEffect(() => {
@@ -103,7 +132,7 @@ export default function NotificationSettings() {
     try {
       await fn()
     } catch (e) {
-      if (aliveRef.current) setErr(msg(e))
+      if (aliveRef.current) setErr(errorMessage(e))
     } finally {
       busyRef.current[key] = false
       if (aliveRef.current) setBusy((prev) => ({ ...prev, [key]: false }))
@@ -128,27 +157,6 @@ export default function NotificationSettings() {
     })
   }
 
-  const saveHour = async (next: number, seq: number) => {
-    if (aliveRef.current) setErr(null)
-    try {
-      const result = await settingsApi.notify({ reminderHour: next })
-      if (hourSeqRef.current !== seq) return
-      qc.setQueryData<Settings>(settingsKey, result)
-      draftHourRef.current = null
-      if (aliveRef.current) setDraftHour(null)
-      await invalidateAfter(qc, { kind: 'settings' })
-      await refreshProfileRef.current()
-      await resched(result.notify)
-    } catch (e) {
-      if (hourSeqRef.current !== seq) return
-      draftHourRef.current = null
-      if (aliveRef.current) {
-        setDraftHour(null)
-        setErr(msg(e))
-      }
-    }
-  }
-
   const serverHour = s.data?.notify.reminder_hour
   const hour = draftHour ?? serverHour ?? 0
 
@@ -166,7 +174,7 @@ export default function NotificationSettings() {
     hourSeqRef.current = seq
     timerRef.current = setTimeout(() => {
       timerRef.current = null
-      void saveHour(next, seq)
+      void saveHourRef.current(next, seq)
     }, HOUR_DEBOUNCE_MS)
   }
 
@@ -183,7 +191,7 @@ export default function NotificationSettings() {
       {s.isLoading ? (
         <Loading />
       ) : s.error ? (
-        <ErrorBox message={msg(s.error)} onRetry={() => { void s.refetch() }} />
+        <ErrorBox message={errorMessage(s.error)} onRetry={() => { void s.refetch() }} />
       ) : n ? (
         <>
           <Section title={t.notifyPrefs.inApp}>

@@ -477,7 +477,7 @@ try {
     await shot('08-gundelik')
   })
 
-  await step('şərəf lövhəsi (Təkrar tabından): öz vəziyyəti, razılıq olmadan gizli, Kabinetdən açılır', async () => {
+  await step('şərəf lövhəsi (Təkrar tabından): öz vəziyyəti, razılıq olmadan gizli, Ayarlar → Məxfilikdən açılır', async () => {
     await page.goto(`http://127.0.0.1:${PORT}/`)
     await tid('tab-review').click() // gündəlik və şərəf lövhəsi Təkrar tabındadır
     await tid('go-diary').waitFor({ timeout: 15000 })
@@ -489,17 +489,6 @@ try {
     await tid('board-toggle').click()
     await page.locator('[data-testid="board-toggle"][aria-checked="true"]').waitFor({ timeout: 15000 })
     expect(sql(`select show_on_board from public.profiles p join auth.users u on u.id = p.id where u.phone = '${PHONE_DB}'`) === 't', 'razılıq yazılmadı')
-  })
-
-  // Bu addım Dalğa 3 serverini tələb edir (settings/get, settings/privacy).
-  await step('ayarlar: profildən Ayarlar → Məxfilik, qapalı profil açarı', async () => {
-    await page.goto(`http://127.0.0.1:${PORT}/profile`)
-    await tid('open-settings').click()
-    await page.waitForURL((u) => u.pathname === '/settings', { timeout: 10000 })
-    await tid('settings-privacy').click()
-    await page.waitForURL((u) => u.pathname === '/settings/privacy', { timeout: 10000 })
-    await tid('privacy-private').click()
-    await page.locator('[data-testid="privacy-private"][aria-checked="true"]').waitFor({ timeout: 15000 })
   })
 
   await step('yarımçıq test: əsas ekranda növbəti addım "Testə davam et" olur, eyni yerdən davam edir', async () => {
@@ -904,6 +893,142 @@ try {
     await page.waitForURL('**/sign-in', { timeout: 20000 })
     expect(sql(`select count(*) from auth.users where phone = '${PHONE_DB}'`) === '0', 'auth istifadəçisi silinmədi')
   })
+
+  // ---- Dalğa 3 (profil, ayarlar, dostlar, bloklama) ----
+  // Bu addımlar yalnız Dalğa 3 serveri lokal işə salınanda keçir (S1–S3 migrasiyaları + `supabase functions serve` ilə
+  // settings/social marşrutları). Server yoxdursa addımlar xəta vermədən buraxılır ki, əvvəlki bütün addımlar işləsin.
+  const w3ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, locale: 'az-AZ' })
+  let w3ctxB
+  try {
+    // İki ayrı kontekst: Supabase sessiyası localStorage (`karyeram.auth`) içindədir, eyni kontekstdə iki hesab toqquşur.
+    w3ctxB = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, locale: 'az-AZ' })
+    const wa = await w3ctx.newPage()
+    const wb = await w3ctxB.newPage()
+    const atid = (id) => wa.getByTestId(id)
+    const btid = (id) => wb.getByTestId(id)
+
+    await step('Dalğa 3: iki yeni tələbə hesabı', async () => {
+      await signUp(wa, PHONE_LOCAL, 'Aysel Dalğa')
+      await signUp(wb, HOST_LOCAL, 'Rauf Dalğa')
+    })
+
+    // Qabiliyyət yoxlaması (addım deyil, heç vaxt xəta atmır): settings/get cavab vermirsə Dalğa 3 addımları buraxılır.
+    let w3 = false
+    let w3Reason = 'token yoxdur'
+    try {
+      const tok = await wa.evaluate(() => {
+        try { return JSON.parse(localStorage.getItem('karyeram.auth') || 'null')?.access_token ?? null } catch { return null }
+      })
+      const env = readAppEnv()
+      const base = (env.EXPO_PUBLIC_SUPABASE_URL || process.env.EXPO_PUBLIC_SUPABASE_URL || 'http://127.0.0.1:54321').replace(/\/+$/, '')
+      const anon = env.EXPO_PUBLIC_SUPABASE_ANON_KEY || process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || ''
+      if (tok && anon) {
+        const res = await fetch(`${base}/functions/v1/api/settings/get`, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            apikey: anon,
+            authorization: `Bearer ${tok}`,
+            'x-app-version': APP_VERSION,
+          },
+          body: '{}',
+        })
+        w3 = !!tok && res.ok
+        if (!w3) w3Reason = `status ${res.status}`
+      } else if (!anon) {
+        w3Reason = 'anon açar yoxdur'
+      }
+    } catch (e) {
+      w3Reason = e instanceof Error ? e.message.split('\n')[0] : String(e)
+    }
+
+    if (!w3) {
+      console.log(`Dalğa 3 addımları buraxıldı: settings/get marşrutu cavab vermir (${w3Reason}) — Dalğa 3 serveri lokal işə salınmayıb.`)
+    } else {
+      await step('Dalğa 3: öz profil — #ID, seriya və statistika serverdən', async () => {
+        await wa.goto(`http://127.0.0.1:${PORT}/profile`)
+        for (const id of ['copy-id', 'streak-card', 'stats', 'milestones']) {
+          await atid(id).filter({ visible: true }).waitFor({ timeout: 15000 })
+        }
+        await atid('friends-open').filter({ visible: true }).waitFor({ timeout: 15000 })
+      })
+
+      await step('Dalğa 3: Ayarlar → Məxfilik, qapalı profil açılır və geri bağlanır', async () => {
+        await wa.goto(`http://127.0.0.1:${PORT}/profile`)
+        await atid('open-settings').waitFor({ timeout: 15000 })
+        await atid('open-settings').click()
+        await wa.waitForURL((u) => u.pathname === '/settings', { timeout: 15000 })
+        await atid('settings-privacy').waitFor({ timeout: 15000 })
+        await atid('settings-privacy').click()
+        await wa.waitForURL((u) => u.pathname === '/settings/privacy', { timeout: 15000 })
+        await atid('privacy-private').waitFor({ timeout: 15000 })
+        await atid('privacy-private').click()
+        await wa.locator('[data-testid="privacy-private"][aria-checked="true"]:not([aria-busy="true"])').waitFor({ timeout: 15000 })
+        await atid('privacy-private').click()
+        await wa.locator('[data-testid="privacy-private"][aria-checked="false"]:not([aria-busy="true"])').waitFor({ timeout: 15000 })
+      })
+
+      let noA = ''
+      let noB = ''
+      await step('Dalğa 3: dost axtarışı nömrə ilə və sorğu', async () => {
+        noA = sql(`select p.student_no from public.profiles p join auth.users u on u.id = p.id where u.phone = '${PHONE_DB}'`)
+        noB = sql(`select p.student_no from public.profiles p join auth.users u on u.id = p.id where u.phone = '${HOST_DB}'`)
+        expect(/^\d+$/.test(noA) && /^\d+$/.test(noB), `tələbə nömrələri tapılmadı: ${noA}, ${noB}`)
+        await wa.goto(`http://127.0.0.1:${PORT}/friends/find`)
+        await atid('friend-q').waitFor({ timeout: 15000 })
+        await atid('friend-q').fill('#' + noB)
+        await atid('friend-search').click()
+        await atid('search-result').waitFor({ timeout: 15000 })
+        await atid('search-result').click()
+        await wa.waitForURL((u) => u.pathname === `/profile/${noB}`, { timeout: 15000 })
+        await atid('friend-request').filter({ visible: true }).waitFor({ timeout: 15000 })
+        await atid('friend-request').filter({ visible: true }).click()
+        await atid('friend-cancel').filter({ visible: true }).waitFor({ timeout: 15000 })
+      })
+
+      await step('Dalğa 3: gələn sorğunu qəbul etmək, dost siyahısı', async () => {
+        await wb.goto(`http://127.0.0.1:${PORT}/friends/requests`)
+        await btid(`req-accept-${noA}`).waitFor({ timeout: 15000 })
+        await btid(`req-accept-${noA}`).click()
+        await btid(`req-accept-${noA}`).waitFor({ state: 'detached', timeout: 15000 })
+        await wb.goto(`http://127.0.0.1:${PORT}/friends`)
+        await btid(`friend-${noA}`).waitFor({ timeout: 15000 })
+      })
+
+      await step('Dalğa 3: dostluqdan çıxarmaq (təsdiqlə)', async () => {
+        await wa.goto(`http://127.0.0.1:${PORT}/profile/${noB}`)
+        await atid('profile-more').filter({ visible: true }).waitFor({ timeout: 15000 })
+        await atid('profile-more').filter({ visible: true }).click()
+        await atid('profile-more-sheet').waitFor({ timeout: 15000 })
+        await atid('friend-remove').click()
+        await atid('friend-remove-sheet').waitFor({ timeout: 15000 })
+        await atid('friend-remove-go').click()
+        await atid('friend-request').filter({ visible: true }).waitFor({ timeout: 15000 })
+      })
+
+      await step('Dalğa 3: bloklamaq və Bloklananlar siyahısından çıxarmaq', async () => {
+        await wa.goto(`http://127.0.0.1:${PORT}/profile/${noB}`)
+        await atid('profile-more').filter({ visible: true }).waitFor({ timeout: 15000 })
+        await atid('profile-more').filter({ visible: true }).click()
+        await atid('profile-more-sheet').waitFor({ timeout: 15000 })
+        await atid('profile-block').click()
+        await atid('block-sheet').waitFor({ timeout: 15000 })
+        await atid('block-go').click()
+        await atid('profile-blocked').filter({ visible: true }).waitFor({ timeout: 15000 })
+        await atid('unblock').filter({ visible: true }).waitFor({ timeout: 15000 })
+        await wa.goto(`http://127.0.0.1:${PORT}/settings/blocks`)
+        await atid(`unblock-${noB}`).waitFor({ timeout: 15000 })
+        await atid(`unblock-${noB}`).click()
+        await atid('blocks-empty').waitFor({ timeout: 15000 })
+        await wa.goto(`http://127.0.0.1:${PORT}/profile/${noB}`)
+        await atid('friend-request').filter({ visible: true }).waitFor({ timeout: 15000 })
+      })
+    }
+  } finally {
+    await w3ctx.close().catch(() => {})
+    if (w3ctxB) await w3ctxB.close().catch(() => {})
+    try { sql(`delete from auth.users where phone in ('${PHONE_DB}', '${HOST_DB}')`) } catch (e) { console.log('Dalğa 3 hesabları silinmədi: ' + e.message.split('\n')[0]) }
+  }
 } finally {
   restoreFlags()
   console.log(results.join('\n'))

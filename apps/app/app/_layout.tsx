@@ -22,6 +22,7 @@ import { MfaChallenge, useMfaState } from '../src/components/Mfa'
 import { crumb, installCrashCapture, useCrash } from '../src/lib/diag'
 import { WELCOME_KEY, markWelcomeSeen } from '../src/lib/guest'
 import { setNavSegment } from '../src/lib/nav'
+import { signOutEverywhere } from '../src/lib/settings'
 import { secureStorage } from '../src/lib/storage'
 import { colors } from '../src/theme'
 
@@ -99,7 +100,7 @@ function Gate() {
   }
   if (!ready) return <Loading />
   if (session && mfa.ready && mfa.needsStepUp) {
-    return <MfaChallenge onDone={() => { void mfa.recheck() }} onSignOut={() => { void signOut().then(() => router.replace('/sign-in')) }} />
+    return <MfaChallenge onDone={() => { void mfa.recheck() }} onSignOut={() => { void signOutEverywhere('local').catch(() => signOut().catch(() => {})).then(() => router.replace('/sign-in')) }} />
   }
   if (session && !profile) {
     return (

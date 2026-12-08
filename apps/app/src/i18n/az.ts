@@ -444,8 +444,7 @@ export const t = {
   },
   profile: {
     title: 'Profil', role: { student: 'Tələbə', teacher: 'Müəllim', admin: 'Admin' } as Record<string, string>,
-    subscriptions: 'Abunələr', noSubs: 'Aktiv abunə yoxdur. Pulsuz mövzular açıqdır.',
-    privacy: 'Məxfilik', export: 'Məlumatlarımı yüklə (JSON)', exportDone: 'Məlumatlar hazırlandı.',
+    export: 'Məlumatlarımı yüklə (JSON)', exportDone: 'Məlumatlar hazırlandı.',
     marketing: 'Xəbər bülleteni', recording: 'Dərs yazısına razılıq',
     delete: 'Hesabı sil', deleteWarn: 'Hesab silinəndə ad, əlaqə, test tarixçəsi, gündəlik, statistika, nailiyyətlər, dostluqlar, şərhlər və profil şəkli silinir. Bu geri qaytarılmır. Audit qeydləri şəxsi məlumatsız saxlanılır.',
     deleteType: 'Təsdiq üçün SİL yazın', deleteBtn: 'Hesabı birdəfəlik sil',
