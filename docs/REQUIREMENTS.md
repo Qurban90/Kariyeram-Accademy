@@ -109,6 +109,16 @@ Prioritet: M (Must), S (Should), C (Could).
 | FR-091 | Nailiyyətlər yalnız real məlumatdan: 50/200/500/1000/2500/5000 sual, 7/30/100 gün seriya, sınaq 80/90/100 % (≥ 20 sual), mövzunun tam bitməsi (≥ 10 sual) | S | Təkrarsız (DB unikal açarı); geriyə doldurulanlar bülletendə görünmür; `session/finish` qazanılanları qaytarır | Server hazır (S2); bülleten S4-də |
 | FR-092 | Öz profili: kart, statistika, nailiyyətlər (`profile/get`) | M | `correct_total` yalnız özünə; köhnə seriya göstərilmir | Server hazır (S2, yalnız özü); başqasının profili S3 |
 
+### Dostluq, axtarış, blok, bildiriş (Dalğa 3, T8; CONTRACTS-WAVE-3 5.3, 5.4)
+
+| ID | Tələb | P | Qəbul meyarı | Status |
+| --- | --- | --- | --- | --- |
+| FR-100 | Başqasının profili görünmə matrisi ilə (özü, dost, açıq, qapalı, bloklanan, görünməyən) | M | 5.4-ün hər sətri; qapalıda qısa ad və `null` statistika; görünməyən hər üç halda eyni `404` | Server hazır (S3: DB testi 21); UI B-dədir |
+| FR-101 | Dəqiq axtarış: `#nömrə` və ya `@ad` | M | Prefiks yoxdur, 0 və ya 1 kart; `bad_q`; dəqiqədə 10, gündə 200 | Server hazır (S3) |
+| FR-102 | İki tərəfli dostluq: sorğu, ləğv, qəbul, rədd, silmə; dostlar, gələn və göndərilən siyahıları | M | Qarşılıqlı sorğu = dostluq; rədddən 30 gün cooldown; ≤ 1000 dost, ≤ 100 cavabsız, gündə 50 sorğu; 50-lik kursorlu siyahı | Server hazır (S3: DB testləri 21, 22) |
+| FR-103 | Bloklama və blok siyahısı | M | Blok dostluğu, sorğuları, bildirişləri silir; qarşılıqlı görünmə bağlanır; blokdan çıxmaq dostluğu bərpa etmir | Server hazır (S3); like/şərh təmizliyi S4-də |
+| FR-104 | Tətbiqdaxili bildirişlər və tab nişanı (`social/summary`) | S | Dostluq sorğusu və qəbulu; alanın ayarı tətbiq olunur; oxunma (hamısı / `upTo`) | Server hazır (S3); like/şərh bildirişi S4-də; uzaq push Q6 (sonra) |
+
 ### Ayarlar və profil (Dalğa 3, T9; CONTRACTS-WAVE-3)
 
 | ID | Tələb | P | Qəbul meyarı | Status |
@@ -153,6 +163,7 @@ Prioritet: M (Must), S (Should), C (Could).
 | SEC-012 | Avatar faylında metadata (EXIF/GPS/XMP) qalmır; fayl adı istifadəçini göstərmir; bucket siyahısı bağlıdır | Vitest (`jpeg.test.ts`), DB testi 19 | Hazır kodda (şəkil deşifrə olunmur; real Storage-də yoxlanmayıb) |
 | SEC-014 | İmtahan ortasında heç bir sayğac cavabın düzlüyünü göstərmir | DB testi 20 | Hazır (S2) |
 | SEC-013 | Yeni sosial cədvəllər klientə bağlıdır (RLS, siyasət yox), bütün yeni RPC-lər yalnız service_role | DB testi 19 | Hazır (S1 cədvəlləri) |
+| SEC-015 | Sosial cavablarda daxili UUID yoxdur; blok iki istiqamətdə görünməni, axtarışı, sorğunu və bildirişi bağlayır; dostluq yazıları yarışsızdır | DB testləri 21, 22 | Hazır (S3) |
 | SEC-008 | Android ekran şəkli qadağası, iOS aşkarlama | expo-screen-capture | Qismən (kod var; native cihazda yoxlanmayıb) |
 | PRIV-001 | Minimal məlumat: ad, e-poçt və/və ya telefon | Sxem | Hazır |
 | PRIV-002 | Silinmə və ixrac | DB testi | Hazır |

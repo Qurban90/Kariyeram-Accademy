@@ -101,12 +101,35 @@ Mənbə: `_shared/settings.ts`, RPC-lər `20261209000001_social_profile.sql`. Qa
 
 | Marşrut | Gövdə | Cavab | Xəta / qeyd |
 | --- | --- | --- | --- |
-| `profile/get` | `no?: int 1..9 999 999 999` (yoxdursa özü) | `ProfileView` | S2-də yalnız özü: başqasının nömrəsi `404 not_found` (S3 görünmə matrisi ilə açır). Baxan tokendən; UUID cavabda yoxdur, kartda `avatar_url` |
+| `profile/get` | `no?: int 1..9 999 999 999` (yoxdursa özü) | `ProfileView` | S3-dən başqasının profili 5.4 matrisi ilə (aşağıda). Baxan tokendən; UUID cavabda yoxdur, kartda `avatar_url` |
 
-- `ProfileView` = `{ relation: 'self', card: UserCard, full: true, stats: Stats, milestones: Milestone[], friends_count: 0, friends_since: null }` (S2-də dost sayı həmişə 0; S3 dəyişir).
+- `ProfileView` = `{ relation, card: UserCard, full, stats: Stats | null, milestones: Milestone[] | null, friends_count: number | null, friends_since: string | null }`.
 - `UserCard` = `{ no, name, username, avatar_url, premium, role: 'teacher' | 'admin' | null, private }`; `name` boşdursa `Tələbə <no>`.
 - `Stats` = `{ answered_total, correct_total (yalnız özünə rəqəm), study_minutes = floor(study_ms / 60000), konspekt_opened, tests_finished, active_days, streak_current, streak_longest, last_active_day }`. `streak_current` oxunuşda: `last_active_day` dünəndən köhnədirsə `0`.
 - `Milestone` = `{ id, kind: 'solved' | 'streak' | 'exam' | 'topic_done', scope, level, payload, at }`. Payload: `solved {total}`, `streak {days}`, `exam {subject, subject_name, percent, total}`, `topic_done {topic_name, subject_name, total}`. Profildə bütün öz nailiyyətləri (geriyə doldurulanlar daxil), ən yenidən.
+
+### Dostluq, axtarış, blok, bildiriş (Dalğa 3, S3; CONTRACTS-WAVE-3 5.3 "T8", 5.4)
+
+Başqa istifadəçi yalnız `no` (tələbə nömrəsi, tam ədəd `1..9 999 999 999`) ilə; UUID nə qəbul olunur, nə qaytarılır (DB testi 21 bütün cavabları yoxlayır). Aktor həmişə tokendən. Yazılar (`friend/*`, `block`) `_actor_ok`: dayandırılmış → `403 suspended`, razılıqsız → `403 consent_required`. Başqasını oxumaq (`profile/get` başqası, `profile/search`) baxanın razılığını tələb edir; DB dayandırması oxumağı bağlamır.
+
+| Marşrut | Gövdə | Cavab | Xəta / qeyd |
+| --- | --- | --- | --- |
+| `profile/get` | `no?` | `ProfileView` | `404 not_found` (yoxdur / məni bloklayıb / razılıqsız: eyni cavab), `429 rate_limited` (başqası: dəqiqədə 20, gündə 500; olmayan nömrə də sayılır). Özünə limit yoxdur |
+| `profile/search` | `q: str 1..32` | `{ result: (UserCard & { relation }) \| null }` | `400 bad_q` (limitə sayılmır), `429 rate_limited` (dəqiqədə 10, gündə 200). Trim, öndəki `#`/`@` atılır, kiçik hərf; `^[1-9]\d{0,9}$` → dəqiq nömrə, istifadəçi adı formatı → dəqiq ad; prefiks yoxdur |
+| `friend/request` | `no` | `{ relation }` | `400 self_target`, `404 not_found`, `409 unblock_first`, `409 friend_limit` (1000), `429 pending_limit` (100 cavabsız), `429 request_cooldown` (rədddən 30 gün), `429 rate_limited`. İdempotent; qarşı tərəfin sorğusu varsa qəbul edir (`friend`) |
+| `friend/cancel` | `no` | `{ relation }` | `404 not_found`. İdempotent; alanın bildirişi silinir. Cavab həqiqi münasibətdir: adətən `none`; qarşı tərəf ondan əvvəl qəbul edibsə `friend` |
+| `friend/respond` | `no, accept: boolean` | `{ relation }` | `404 not_found` (gələn sorğu yoxdur: ləğv/rədd olunub, öz sorğum). Rədd → `none` (göndərən 30 gün `request_cooldown`). Avtomatik təkrar edilmir |
+| `friend/remove` | `no` | `{ relation }` | `404 not_found` (istifadəçi yoxdur). İdempotent; cavab həqiqi münasibətdir (dost deyildisə dəyişmir) |
+| `friends/list` | `kind: friends\|incoming\|outgoing`, `cursor?: str ≤ 40` | `FriendPage` | `400 bad_kind`, `400 bad_cursor`. 50-lik, `since desc, no desc` (dostda qəbul, sorğuda göndərilmə vaxtı); kursor açar dəstlidir (yeni sətir növbəti səhifəni dəyişmir); yalnız öz siyahım |
+| `block` | `no, blocked: boolean` | `{ blocked }` | `400 self_target`, `404 not_found` (məni bloklayan da), `429 rate_limited` (dəqiqədə 10, gündə 50, hər çağırış). Blok: dostluq/sorğu və iki tərəf arasındakı bildirişlər silinir; blokdan çıxmaq dostluğu bərpa etmir |
+| `blocks/list` | — | `{ items: UserCard[] }` | ən çox 500, qısa adla |
+| `notifications/list` | `before?: int` | `NotificationPage` | 30-luq, `id desc`; `unread` = oxunmamış say; razılıqsız aktorunku göstərilmir; `preview` S4-də (`comment`) |
+| `notifications/read` | `upTo?: int` | `{ unread }` | `upTo` yoxdursa hamısı (`unread: 0`), varsa `id ≤ upTo`, cavabda qalan say. İdempotent |
+| `social/summary` | — | `{ unread, incoming }` | tab nişanı |
+
+- Görünmə (5.4): özü → hamısı (`correct_total` daxil, gizlədilmiş nailiyyət də); dost → `full`, `correct_total: null`, `friends_count`, `friends_since`; dost deyil, açıq profil → `full`, statistika, `friends_since: null`; dost deyil, qapalı → `full: false`, qısa ad (`Aysel M.`), `private: true`, `stats/milestones/friends_count: null` (onun sənə gözləyən sorğusu varsa ad tam, statistika yenə yox); bloklamısan → `blocked_by_me`, qısa ad, hamısı `null`. Başqasına moderasiya ilə gizlədilmiş nailiyyət göstərilmir.
+- Dost siyahısı başqasına heç vaxt verilmir (yalnız say). Razılığını geri götürmüş istifadəçi hər yerdə (profil, axtarış, siyahı, say, bildiriş) "yoxdur" sayılır.
+- Bildiriş yalnız serverin öz RPC-lərindən yaranır (`friend_request`, `friend_accept`; S4: `like`, `comment`); alanın `notify` ayarı (`friend_requests` hər iki dostluq bildirişini idarə edir) və blok yoxlanır; eyni aktorun dostluq sorğusu bildirişi bir dənədir.
 
 ### Profil JSON sahələri (Dalğa 2)
 
@@ -127,7 +150,7 @@ Mənbə: `_shared/settings.ts`, RPC-lər `20261209000001_social_profile.sql`. Qa
 
 | Status | Kodlar |
 | --- | --- |
-| 400 | `bad_*` (Dalğa 2: `bad_hooks`, `bad_diagnostic`, `bad_chosen`, `bad_question`, `bad_done`, `bad_on`; Dalğa 3: `bad_username`, `bad_displayName`, `bad_image`, `bad_notify`), Dalğa 3: `username_reserved`, `name_reserved`, `content_blocked`, `link_not_allowed`, `self_target`, `invalid_code`, `not_viewed`, `not_finished`, `bad_json`, `confirm_required` və s. |
+| 400 | `bad_*` (Dalğa 2: `bad_hooks`, `bad_diagnostic`, `bad_chosen`, `bad_question`, `bad_done`, `bad_on`; Dalğa 3: `bad_username`, `bad_displayName`, `bad_image`, `bad_notify`), Dalğa 3: `username_reserved`, `name_reserved`, `content_blocked`, `link_not_allowed`, `self_target`, `bad_q`, `bad_cursor`, `bad_kind`, `bad_no`, `invalid_code`, `not_viewed`, `not_finished`, `bad_json`, `confirm_required` və s. |
 | 401 | `unauthorized` (token yoxdur və ya etibarsızdır) |
 | 403 | `forbidden`, `suspended`, `device_not_active`, `banned`, `consent_required`, `self` (admin özünə), `mfa_required` |
 | 404 | `not_found`, `no_profile`, `no_questions`, `no_mistakes`, `no_venue` |

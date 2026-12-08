@@ -152,6 +152,12 @@ cd apps/app && npx eas build --profile production --platform all
 3. **Yoxlama (SQL Editor):** `select count(*) from public.profiles p left join public.user_stats s on s.user_id = p.id where s.user_id is null;` → 0; `select kind, count(*) from public.feed_events group by kind;` (hamısı `backfill = true` olmalıdır: `select count(*) from public.feed_events where not backfill;` deploydan dərhal sonra 0). Bir test bitirin → `session/finish` cavabında `milestones` massivi; `profile/get` → `stats.answered_total` artıb.
 4. **Rəqəmlər dəyişə bilər:** köhnə telefon hesablaması (test bitən günlər) ilə yeni server seriyası (cavab verilən günlər) fərqlidir; mənbə serverdir, uzlaşdırma yoxdur (kontrakt 4).
 
+## Dalğa 3, S3: dostluq, blok, bildiriş (migrasiya `20261209000003`)
+
+1. **Sıra:** S2-dən sonra (`feed_events`, `_card_full`, `_stats_json` ondadır). Üç yeni boş cədvəl; mövcud cədvəllərə yalnız FK yaradılarkən qısa SHARE ROW EXCLUSIVE (`profiles`, `feed_events`), `lock_timeout 5s`. `profile_view` yeni versiyası köhnə klientin özü üçün çağırışını dəyişmir.
+2. **Funksiyalar:** `api` funksiyası yenidən yerləşdirilir (yeni marşrutlar `_shared/router.ts`-dədir); yeni sirr yoxdur.
+3. **Yoxlama:** iki test hesabı ilə: A `profile/search {q:"#<B nömrəsi>"}` → kart; `friend/request {no}` → `outgoing`; B `social/summary` → `incoming: 1`; B `friend/respond {no, accept:true}` → `friend`; A `profile/get {no}` → `relation: friend`. SQL Editor: `select count(*) from public.friendships;` və `select count(*) from public.notifications;` artır. Klientin birbaşa oxuması bağlıdır: anon/authenticated açarla `/rest/v1/friendships` boş və ya 401/403.
+
 ## 6. Geri qaytarma
 
 - Funksiyalar: əvvəlki commit-dən yenidən deploy.
