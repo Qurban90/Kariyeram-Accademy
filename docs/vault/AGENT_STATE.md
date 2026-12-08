@@ -133,9 +133,9 @@ Kontrakt [[CONTRACTS-WAVE-3]] (bölmə 12: server dilimləri S0–S5), dizayn [[
 - [x] W3-P0 Təməl komponentlər, `native.ts` (B): `31e0b40`, `b589ecf`, `216a585`
 - [x] W3-P1 Ayarlar qabığı, profilin bölünməsi (B): `61418bc`, `7290de4`
 - [x] W3-P2 Ad, istifadəçi adı, şəkil, parol (B): `104803c`, `857d419`, `0478195`; 425 vahid. Hesabat: scratchpad `w3-ui-batchA-report.md`; rəy gedir (paket `review-w3-ui-batchA.diff`)
-- [ ] W3-P3 Öz profil və statistika (B) — dəst B sürücüsü işləyir (P3+P4; hesabat scratchpad `w3-ui-batchB-report.md`)
-- [ ] W3-P4 Başqasının profili, axtarış, sorğular, dostlar, bloklama (B)
-- [ ] W3-P5 QR: mənim QR, skaner (B)
+- [x] W3-P3 Öz profil və statistika (B): `942dc93`, `f061a9f`, `c24b646`; qonaq testi `resetDiag` `8cae798`; W3-PA-fix (14 bənd) `2e7ad65`
+- [x] W3-P4 Başqasının profili, axtarış, sorğular, dostlar, bloklama (B): `ba5720f`, `a015802`, `e895e07`, `16d1651`; 476 vahid. Hesabat: scratchpad `w3-ui-batchB-report.md`; rəy gedir (paket `review-w3-ui-batchB.diff`)
+- [ ] W3-P5 QR: mənim QR, skaner (B) — dəst C sürücüsü işləyir (P5–P7 + native paketlərin quraşdırılması; hesabat scratchpad `w3-ui-batchC-report.md`)
 - [ ] W3-P6 Bülleten tabı, like, şərhlər, bildirişlər (B)
 - [ ] W3-P7 Şikayət, `/account-delete` veb səhifəsi (B)
 - [ ] W3-R Tapşırıq rəyləri və düzəliş raundları
@@ -147,3 +147,4 @@ Dalğa 2 açıq qalan (2026-12-08): W2-A düzəliş raundu 2 gözləyir (təkrar
 - 2026-12-08 · Dalğa 2 son düzəlişlər: UI W2-B8 `c4b73f9`, `a7e77db`; limit raund 3 `2147357`, `c23bed2`. Təkrar rəy: limit "birləşdirməyə hazır"; UI-da 8 bənddən 7-si düzəlib, biri hökmlə qəbul olundu ([[DECISIONS]] H8), qalanı xırda. Gate 2 yoxlaması ayrıca worktree-də gedir (`kariyeram-wt/gate`, budaq `karyeram/roadmap-9-gate` = backend + ui + vault). Dalğa 3: server S1 `637cb6c..be8bf4f` commit olunub (S2 gedir), UI P0a `31e0b40`.
 - 2026-12-08 · UI budağına backend yenidən birləşdirildi (`3c3ab47`: typecheck 0, 470 vahid). W3 server S1–S2 rəyi: S2 kod üzrə hazır, S1 üçün 3 vacib düzəliş (adda admin təqlidi, istifadəçi adı yoxlamasına limit, parol siyasətinin deploy skripti) → S3–S4 sessiyasına əlavə olundu. Quraşdırılmalı native paketlər (P5-də): `expo-image-picker`, `expo-image-manipulator`, `expo-notifications`, `expo-clipboard`, `expo-camera`.
 - 2026-12-08 · W3 UI dəst A rəyi: kritik yoxdur, 5 vacib + 9 xırda → dəst B sürücüsünə W3-PA-fix kimi göndərildi. Yeni xəta kodu `name_mixed_script` (mətn UI-ya verilməlidir).
+- 2026-12-08 · W3 server S3–S4 rəyi: 3 vacib (bloklama ilə sorğu gözləməsinin sıfırlanması, ad yoxlamasının hələ keçilməsi → icazə siyahısı, şərhlərdə gizli simvollar) + xırdalar → S5 sessiyasına əlavə olundu. Hökm: dayandırılmış hesab axtarışda görünmür və yeni sorğu almır.
