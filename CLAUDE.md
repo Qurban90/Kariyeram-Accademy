@@ -101,12 +101,13 @@ Bu qaydalar səthi, şablon ekranların qarşısını alır. Yeni ekran və ya k
 
 Bu bölmə görülən işlərin sıra ilə qısa xülasəsidir ki, yeni sessiya (başqa model də ola bilər) haradan davam edəcəyini bilsin. Təfərrüat, rəqəmlər və açıq problemlər `docs/AI_HANDOFF.md`-dədir; ikisi ziddiyyət təşkil etsə, kodu və git tarixçəsini əsas götür və hər iki faylı düzəlt.
 
-### Hazırkı vəziyyət (2026-12-01)
+### Hazırkı vəziyyət (2026-12-02)
 
-- **Kod:** dörd tablı öyrənmə paneli, yeni test ekranı, irəliləyiş xülasəsi və sual xətası bildirişi yazılıb (budaq `claude/optimistic-keller-f0ke0o`, `main`-dən irəlidə). Lokal yoxlama: tip yoxlaması, vahid testlər, DB testləri keçir; veb yığımı saxta serverlə brauzerdə açılıb. Veb E2E yeni axına uyğunlaşdırılıb, amma işə salınmayıb.
-- **Server (istehsal):** hələ köhnədir. `20261120000001` və sonrakı migrasiyalar, yeni API marşrutları tətbiq olunmayıb: `deploy-backend.yml` işə salınmalıdır (sahibin icazəsi ilə). Ona qədər yeni tətbiq istehsal serveri ilə işləməz (`progress` marşrutu və `test_sessions.total` sütunu yoxdur).
-- **Android:** çökmənin səbəbi 3D modulunun telefonda yüklənməsidir. Telefonda 3D söndürülüb və 3D kodu ekranlara yalnız tənbəl yüklənir. Bu budaqdan yeni APK yığılmayıb və telefonda yoxlanmayıb.
-- **Məzmun:** bazada 247 sual var (Qanunvericilik 208, İnformatika 39). Sahibin saytındakı (`karyeram-ders.karyeram.workers.dev`) 2 186 sual və səsli dərslər köçürülməyib: sayt şəxsi kodla bağlıdır, mənbə fayllar sahibin kompüterindədir.
+- **Kod:** dörd tablı öyrənmə paneli, yeni test ekranı, irəliləyiş xülasəsi və sual xətası bildirişi `main`-dədir (pull request #1, `16a8ffe`). İş budağında `main`-də olmayan commit-lər var (test düzəlişləri, idxal qaydası `0bc6fe9`, sənədlər): yeni pull request sahibin icazəsi ilə. Lokal yoxlama (2026-12-02, sahibin kompüteri): tip yoxlaması və vahid testlər (151) keçir.
+- **Server (istehsal):** yenidir (2026-12-02, `deploy-backend` #5): 19/19 migrasiya, yeni API marşrutları. Müəllim otağı sahib TOTP qoşana qədər açılmır.
+- **Veb:** yenidir (2026-12-02, `deploy-web` #5), giriş ekranı açılır; girişdən sonrası AI tərəfindən yoxlanmayıb.
+- **Android:** çökmənin səbəbi 3D modulunun telefonda yüklənməsidir. Telefonda 3D söndürülüb və 3D kodu ekranlara yalnız tənbəl yüklənir. 2026-12-02-də `main`-dən yeni APK yığıldı (`android-apk` #10, debug imza, "pilot" buraxılışında); telefonda yoxlanmayıb.
+- **Məzmun:** bazada 2 220 sual: Qanunvericilik 2 181 (20 mövzu, 2026-12-02-də sahibin saytından köçürülüb), İnformatika 39. Səsli dərslər (14) köçürülməyib.
 
 ### Görülən işlər, sıra ilə
 
@@ -127,9 +128,11 @@ Bu bölmə görülən işlərin sıra ilə qısa xülasəsidir ki, yeni sessiya 
 9. **Kinematik giriş və pulsuz mərhələ (11-20).** `main`-ə avtomatik 3D giriş (`Cinema`) və "hələlik pulsuz" əlavə olundu; serverdə təhlükəsizlik sərtləşdirməsi yazıldı (`20261120000001`), amma istehsala tətbiq olunmadı.
 10. **V1 planı və dörd tab (12-01).** Sahibin buraxılış planına görə: iş budağındakı çökmə düzəlişi birləşdirildi, pulsuz mərhələ serverə keçdi (`app_config.free_access`), dörd tablı panel, "növbəti addım", yeni test ekranı, `progress` və `question/report` marşrutları, müəllim otağında bildirişlər (ADR 0009). Tapılan gizli xətalar: otaq ekranı `Cinema` vasitəsilə 3D kitabxanasını telefonda birbaşa yükləyirdi (yeni APK açılışda çökərdi); su nişanı qatı telefon brauzerində səhifəni enləndirirdi.
 
+11. **Məzmun və deploy (12-02, sahibin kompüterindən).** Sahibin saytından 2 181 Qanunvericilik sualı bazaya köçürüldü (20 mövzu; 5 təkrar atıldı, köhnə 25 Konstitusiya sualının korlanmış mətni düzəldi). İdxal qaydası: təkrar = eyni mətn və eyni variantlar (köhnə qayda ümumi mətnli 56 sualı atardı). Sonra sıra ilə server, veb və APK deploy edildi.
+
 ### Növbəti addım (buradan davam et)
 
-1. Sıra (hər biri üçün sahibdən ayrıca icazə): `main`-ə birləşdirmə → `deploy-backend.yml` (migrasiyalar və funksiyalar) → `deploy-web.yml` → `android-apk.yml`. Server tətbiqdən əvvəl yenilənməlidir. APK-dan sonra sahib telefonda yoxlayır: giriş, Əsas ekran, "növbəti addım" ilə test, izah, nəticə, Təkrar, Paket. `js_fatal` gəlməməlidir; `home_data` izi görünməlidir.
+1. ~~`main`-ə birləşdirmə~~ (12-01) → ~~`deploy-backend`~~ → ~~`deploy-web`~~ → ~~`android-apk`~~ (hamısı 12-02-də uğurlu; təfərrüat `docs/AI_HANDOFF.md`, "Pilot"). İndi: sahib Kabinetdən iki mərhələli qorumanı (TOTP) qoşur, yoxsa müəllim otağı açılmır. Sahib yeni APK-nı telefonda yoxlayır: giriş, Əsas ekran, "növbəti addım" ilə test, izah, nəticə, Təkrar, Paket. `js_fatal` gəlməməlidir; `home_data` izi görünməlidir. İş budağındakı commit-lər üçün pull request (sahibin icazəsi ilə).
 2. İzləri oxumaq (bulud sessiyasında Supabase Management API-nin açarı proksi tərəfindən əlavə olunur, başlıqda yer tutucu yazılır):
 
 ```bash
@@ -143,15 +146,15 @@ fetch(u,{headers:{Authorization:"Bearer sbp_placeholder"}}).then(async r=>{const
    SQL-də dırnaq tək olmalıdır (`'%diag%'`; qoşa dırnaq identifikator sayılır). Sorğular arasında 6+ saniyə gözlə (429). Cədvəl `logs`-dur, `select *` qadağandır. İz formatı: `diag|yığım|işə salma|sıra|mərhələ|təfərrüat`.
 3. İz mərhələləri: `app_start`, `session_restore`, `otp_verify_*`, `profile_ok`, `home_data`, `device_claim_*`, `js_fatal/js_stack`, `gl_*`. `js_fatal` varsa səbəb JS xətasıdır, mətn izdədir. Mərhələli açılış və ən sadə ekran silinib (səbəb tapılıb); köhnə APK-ların izində `hall_*` və `stage_next_N` görünə bilər.
 4. Telefonda hələ açılmayıb: fənn otağı, test, nəticə, konspekt, gündəlik, kabinet, canlı dərs. Hər birini sahibdən ayrı-ayrı yoxlat.
-5. Məzmun: sahib `Karyeram_Sayt/public/_q` qovluğunu və dərs fayllarını verəndə `scripts/import-questions-api.mts` ilə bazaya yüklə (repoya yazma). Səsli dərslərin sxemi fayllar görüləndən sonra qərarlaşdırılır.
+5. Məzmun: Qanunvericiliyin sualları köçürülüb (12-02, üsul `docs/AI_HANDOFF.md`, "Məzmun"). Qalır: 14 səsli dərs (`Karyeram_Sayt/public/_p/*/lesson.bin`, yalnız sahibin kompüterində; sxem fayllar görüləndən sonra), İnformatikanın qalan mövzuları, digər fənlər.
 6. Qalan V1 işləri: səsli dərs pleyeri, hüquqi mətnlər (R-02), mağaza hesabları, Sentry/telemetriya, Google Play qapalı testi (14 gün şərti).
 7. Native 3D-ni geri qaytarmaq istəsən: `docs/AI_HANDOFF.md`, "Android-də 3D çökür" bəndi.
 
 ### Bulud sessiyasının məhdudiyyətləri
 
-- Docker bu mühitdə həmişə olmur: olmayanda lokal Supabase qalxmır, inteqrasiya və veb E2E işə salınmır (DB testləri lokal Postgres ilə işləyir). İşə salmadığını "işə salınmayıb" yaz.
+- Docker bu mühitdə həmişə olmur (2026-12-01-də işləyirdi: `dockerd` əl ilə qaldırılır): olmayanda lokal Supabase qalxmır, inteqrasiya və veb E2E işə salınmır (DB testləri lokal Postgres ilə işləyir). İşə salmadığını "işə salınmayıb" yaz. E2E-də brauzer: `E2E_CHROMIUM=/opt/pw-browsers/chromium`.
 - Android emulyatoru işə salmaq olmur (KVM yoxdur, `dl.google.com` bağlıdır). Telefonda yoxlamanı yalnız sahib edə bilər; "telefonda işləyir" demə, sahib təsdiqləməyibsə.
-- `*.supabase.co` və `qurban90.github.io` buradan açılmır; yalnız Management API (`api.supabase.com`) əlçatandır.
+- Şəbəkə mühitin ayarından asılıdır. 2026-12-01-dən `kariyeram-accademy` mühitində şəbəkə tam açıqdır: `ccnwynpcjqtilngounvd.supabase.co`, `qurban90.github.io` və `www.figma.com` açılır; əvvəl yalnız Management API (`api.supabase.com`) əlçatan idi. Mühitin quraşdırma skripti yeni sessiyada `npm ci` edir.
 - Lokal test steki hər sessiyada (bəzən sessiya ortasında da) sönür, yenidən qaldırmaq lazımdır:
 
 ```bash

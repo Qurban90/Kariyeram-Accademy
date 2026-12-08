@@ -103,7 +103,9 @@ export function validateRows(rows: string[][]): ImportResult {
     if (trap === null) errs.push('tele: bəli/xeyr')
     const optionExplanations = options.map((_, k) => get(`izah_${LETTERS[k]!.toLowerCase()}`))
     const explanation = get('izah')
-    const key = `${subject}|${topic}|${stem.toLocaleLowerCase('az')}`
+    // Təkrar = eyni mövzu, eyni mətn və eyni variantlar. "Hansı fikir doğrudur?" kimi ümumi mətn
+    // fərqli variantlarla ayrı sualdır (DİM testlərində çox olur), təkrar sayılmır.
+    const key = `${subject}|${topic}|${stem.toLocaleLowerCase('az')}|${options.map((o) => o.toLocaleLowerCase('az')).sort().join('|')}`
     if (seen.has(key)) errs.push(`təkrar sual (sətir ${seen.get(key)})`)
 
     if (errs.length) { errs.forEach((m) => errors.push({ row: rowNo, message: m })); return }

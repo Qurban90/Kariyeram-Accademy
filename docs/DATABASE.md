@@ -97,3 +97,48 @@ npm run import:questions -- suallar.csv --db "$DATABASE_URL"
 ```
 
 Hər hansı sətirdə xəta varsa heç nə yazılmır (sətir nömrəsi ilə siyahı çıxır). Eyni mövzuda eyni mətnli sual təkrar yazılmır, ona görə yenidən işə salmaq təhlükəsizdir. Defolt status `review` (tələbə görmür); pilot üçün `--status published`. Dərc etmə: tətbiqdə Kabinet → Müəllim otağı.
+
+## Konspekt idxalı
+
+Konspekt şkafını (`library_items`, mətn üçün `library_bodies`) müəllim otağı olmadan toplu doldurmaq üçün: `scripts/import-library.mts` (validasiya `packages/core/src/importLibrary.ts`). Manifest CSV-dir (UTF-8, BOM ola bilər, ayırıcı `;` və ya `,`), fayl yolları manifestə nisbətəndir. Manifest və fayllar repoya yazılmır.
+
+| Sütun | Məcburi | Qayda |
+| --- | --- | --- |
+| Fənn | bəli | Mövcud fənn kodu (`supabase/prod/base.sql`; `--subjects` ilə dəyişmək olar) |
+| Mövzu | xeyr | Mövcud mövzunun adı (yaradılmır; bazada yoxdursa SQL dayanır) |
+| Başlıq | bəli | 1–140 simvol; eyni fənndə təkrar olmaz (böyük-kiçik hərf fərq etmir) |
+| Növ | bəli | `pdf` və ya `text`/`mətn` |
+| Pulsuz | xeyr | bəli/xeyr, defolt bəli. Pulsuz mərhələdə PDF yalnız `bəli` ilə açılır (`_library_access`: mətnə `free_access` kifayətdir, PDF-ə yox) |
+| Fayl | bəli | `pdf`: `.pdf`, ≤ 15 MB (bucket limiti); `text`: `.txt`/`.md`, ≤ 200 000 simvol |
+
+```bash
+npm run import:library -- manifest.csv --dry-run
+```
+
+```bash
+npm run import:library -- manifest.csv --sql ../idxal/konspekt.sql --ref <project-ref>
+```
+
+Hər hansı sətirdə xəta varsa heç bir fayl yazılmır (çıxış kodu 1). `--sql` üçün `--ref` məcburidir. Repodan kənarda üç fayl yazılır və **bu sıra ilə** işə salınır (repo qovluğunda, Git Bash; əmr sonda bu sıranı çap edir):
+
+1. **Yükləmə** `konspekt.upload.sh` (istənilən qovluqdan işə salmaq olar): skript əvvəl repo qovluğuna keçir, bütün mənbə fayllarının mövcudluğunu yoxlayır, sonra hər PDF üçün `npx supabase storage cp <repo-ya nisbi yol> ss:///library/<fənn>/<uuid>.pdf --remote=<ref>`. Fayl artıq varsa (`Error status 400` + `Duplicate`/`already exists`) "artıq var" yazılır və bu xəta sayılmır; hər digər (və ya tanınmayan) xəta uğursuzdur: siyahı sona qədər gedir, uğursuzlar sadalanır, çıxış kodu 1. PDF-lər repo ilə eyni diskdə olmalıdır.
+2. **Sınaq** `konspekt.sinaq.sql`: əsl SQL ilə eynidir, amma sonda `SINAQ` istisnası ilə hər şeyi geri qaytarır (yazılacaq/atlanacaq sayı mesajdadır). PDF storage-də yoxdursa ilk belə PDF-də dayanır, ona görə sınaq yalnız yükləmədən **sonra** tam işləyir.
+3. **Əsl işə salma** `konspekt.sql`: bir `DO` bloku (hamısı və ya heç biri). Hər sətir `staff_library_add` ilə yazılır, yəni müəllim otağının yazdığı sətirdən fərqlənmir (`created_by` = `--staff` nömrəli müəllim/admin, defolt 1; audit `library_add`). Eyni fənn + başlıq artıq varsa atlanır. PDF `storage.objects`-də yoxdursa, metadata-da ölçüsü yoxdursa və ya ölçü fayldan fərqlidirsə heç nə yazılmır. Siyahı manifest sırası ilə görünsün deyə `created_at` sətir nömrəsi qədər saniyə geri çəkilir.
+
+```bash
+npx supabase db query --remote=<ref> --yes -f konspekt.sinaq.sql
+```
+
+```bash
+npx supabase db query --remote=<ref> --yes -f konspekt.sql
+```
+
+PDF yolu yalnız fənn + başlıqdan alınır (təkrar qaydası ilə eyni: böyük-kiçik hərf fərq etmir), faylın məzmunundan yox. Təkrar işə salmada fayl eyni yola düşür, yetim fayl yaranmır. **Məhdudiyyət:** eyni başlıqla yeni məzmun yükləmək konspekti əvəz etmir: `cp` mövcud faylın üzərinə yazmır ("artıq var"), SQL sətri atlayır. Əvəz etmək üçün əvvəl köhnəsini müəllim otağından sil (`staff/library/delete` faylı da silir), sonra yenidən idxal et. Token və ya açar lazım deyil: Supabase CLI-nin öz girişi işlədilir.
+
+İstehsalda yoxlanmış faktlar (2026-12-07, Supabase CLI 3.0.0, Windows + Git Bash, 16 İnformatika PDF-i):
+
+- `storage cp` mütləq `C:/...` mənbəni qəbul etmir (`StorageUnsupportedOperationError`: `C:` sxem kimi oxunur); nisbi mənbə işləyir. Buna görə skript repo qovluğuna keçir və nisbi yol verir.
+- `storage cp` mövcud obyektin üzərinə yazmır: təkrar yükləmə `StorageGatewayStatusError` "Error status 400" (dublikat) qaytarır.
+- `storage cp` `storage.objects.metadata`-da `size` (fayl ölçüsü ilə eyni) və `mimetype: application/pdf` yazır, yəni SQL-in ölçü yoxlaması işləyir.
+- `db query --remote` `staff_library_add`-i işlədə və `storage.objects`-i oxuya bilir. `raise notice` mesajları göstərilmir: görünən nəticə sonda fənn üzrə say sorğusudur (sınaqda isə `SINAQ ...` xəta mesajı).
+- "Artıq var" tanınması xətanın gövdəsindəki `Duplicate`/`already exists` sözünə əsaslanır (storage API-nin standart dublikat cavabı); söz tapılmasa xəta uğursuz sayılır (təhlükəsiz tərəf).

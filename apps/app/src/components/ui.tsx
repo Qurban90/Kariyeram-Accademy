@@ -3,9 +3,9 @@
  * Vizual qayda: səthlər sakit və tünddür, qızılı yalnız seçimi və növbəti addımı göstərir (bax theme.ts).
  */
 import { router } from 'expo-router'
-import { useRef, useState, type ComponentRef, type ReactNode } from 'react'
+import { useContext, useRef, useState, type ComponentRef, type ReactNode } from 'react'
 import {
-  ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions,
+  ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions,
   type StyleProp, type TextInputProps, type TextStyle, type ViewStyle,
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
@@ -13,6 +13,7 @@ import { t } from '../i18n/az'
 import { StatusBar } from 'expo-status-bar'
 import { font, fx, fxOf, radius, roomColors, space, touch, type, type Palette } from '../theme'
 import { Icon, type IconName } from './Icon'
+import { KeyboardFocusContext, useKeyboardScroll } from './KeyboardScroll'
 import { Text } from './Text'
 import { usePalette, useSheet } from './Theme'
 
@@ -22,7 +23,7 @@ export { RoomTheme, usePalette, useSheet } from './Theme'
 
 /* ───────────────────────── Konteynerlər ───────────────────────── */
 
-export function Screen({ children, scroll = true, title, back, right, padded = true, glow, tab, dock }: {
+export function Screen({ children, scroll = true, title, back, right, padded = true, glow, tab, dock, keyboard }: {
   children: ReactNode; scroll?: boolean; title?: string; back?: boolean | (() => void); right?: ReactNode; padded?: boolean
   /** Yuxarıdan düşən fənər işığı: giriş və məktəb zalı kimi "qarşılama" ekranları üçün. */
   glow?: boolean
@@ -30,9 +31,17 @@ export function Screen({ children, scroll = true, title, back, right, padded = t
   tab?: boolean
   /** Sürüşən məzmunun altında sabit qalan sahə: əsas əməl baş barmağın çatdığı yerdə durur (bax `StepDock`). */
   dock?: ReactNode
+  /**
+   * Formalı ekran: klaviatura açıldıqda məzmunu yığır və fokuslanmış sahəni altındakı düymə ilə görünən zonaya sürüşdürür.
+   * `dock` klaviaturadan yayınan sahənin xaricində qalır, ona görə `keyboard` ekranı `dock`-a güvənməməlidir.
+   * `scroll={false}` olduqda və vebdə təsiri yoxdur.
+   */
+  keyboard?: boolean
 }) {
   const colors = usePalette()
   const s = useSheet(makeS)
+  const activeKeyboard = Boolean(keyboard && scroll && Platform.OS !== 'web')
+  const { scrollRef, onInputFocus, onScroll, onContentSizeChange } = useKeyboardScroll(activeKeyboard)
   const body = <View style={[padded && s.pad, { gap: space.lg, flexGrow: 1 }]}>{children}</View>
   return (
     <SafeAreaView style={s.screen} edges={tab ? ['top', 'left', 'right'] : ['top', 'left', 'right', 'bottom']}>
@@ -53,7 +62,25 @@ export function Screen({ children, scroll = true, title, back, right, padded = t
           <View style={{ minWidth: touch, alignItems: 'flex-end' }}>{right}</View>
         </View>
       )}
-      {scroll ? <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled">{body}</ScrollView> : body}
+      {activeKeyboard ? (
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+          <KeyboardFocusContext.Provider value={onInputFocus}>
+            <ScrollView
+              ref={scrollRef}
+              style={{ flex: 1 }}
+              contentContainerStyle={{ flexGrow: 1 }}
+              keyboardShouldPersistTaps="handled"
+              onScroll={onScroll}
+              onContentSizeChange={onContentSizeChange}
+              scrollEventThrottle={16}
+            >
+              {body}
+            </ScrollView>
+          </KeyboardFocusContext.Provider>
+        </KeyboardAvoidingView>
+      ) : scroll ? (
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled">{body}</ScrollView>
+      ) : body}
       {dock}
     </SafeAreaView>
   )
@@ -168,20 +195,22 @@ export function Sheet({ visible, onClose, title, children, testID }: { visible: 
   const wide = width >= 640
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
-      <View style={[s.scrim, wide ? { justifyContent: 'center', alignItems: 'center', padding: space.xl } : { justifyContent: 'flex-end' }]}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityRole="button" accessibilityLabel={t.common.close} />
-        <View testID={testID} style={[s.sheet, wide ? s.sheetWide : s.sheetNarrow]} accessibilityViewIsModal role="dialog" aria-modal aria-label={title}>
-          {!wide ? <View style={s.grabber} /> : null}
-          <View style={s.sheetHead}>
-            <H level={2} style={{ flex: 1 }}>{title}</H>
-            <Pressable accessibilityRole="button" accessibilityLabel={t.common.close} onPress={onClose} hitSlop={8}
-              style={({ pressed }) => [s.closeBtn, pressed && { backgroundColor: colors.line }]}>
-              <Icon name="x" size={18} color={colors.ivoryDim} />
-            </Pressable>
+      <KeyboardFocusContext.Provider value={null}>
+        <View style={[s.scrim, wide ? { justifyContent: 'center', alignItems: 'center', padding: space.xl } : { justifyContent: 'flex-end' }]}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityRole="button" accessibilityLabel={t.common.close} />
+          <View testID={testID} style={[s.sheet, wide ? s.sheetWide : s.sheetNarrow]} accessibilityViewIsModal role="dialog" aria-modal aria-label={title}>
+            {!wide ? <View style={s.grabber} /> : null}
+            <View style={s.sheetHead}>
+              <H level={2} style={{ flex: 1 }}>{title}</H>
+              <Pressable accessibilityRole="button" accessibilityLabel={t.common.close} onPress={onClose} hitSlop={8}
+                style={({ pressed }) => [s.closeBtn, pressed && { backgroundColor: colors.line }]}>
+                <Icon name="x" size={18} color={colors.ivoryDim} />
+              </Pressable>
+            </View>
+            <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: space.md }} style={{ flexShrink: 1 }}>{children}</ScrollView>
           </View>
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: space.md }} style={{ flexShrink: 1 }}>{children}</ScrollView>
         </View>
-      </View>
+      </KeyboardFocusContext.Provider>
     </Modal>
   )
 }
@@ -295,14 +324,17 @@ export function Check({ label, value, onChange, testID }: { label: string; value
 export function Field({ label, error, hint, style, onFocus, onBlur, ...rest }: TextInputProps & { label: string; error?: string | null; hint?: string }) {
   const colors = usePalette()
   const s = useSheet(makeS)
+  const ref = useRef<ComponentRef<typeof TextInput>>(null)
+  const onKeyboardFocus = useContext(KeyboardFocusContext)
   const [focused, setFocused] = useState(false)
   return (
     <View style={{ gap: space.xs + 2 }}>
       <Text style={s.label} nativeID={`lbl-${label}`}>{label}</Text>
       <TextInput
+        ref={ref}
         accessibilityLabel={label} aria-labelledby={`lbl-${label}`} placeholderTextColor={colors.ivoryFaint}
         selectionColor={colors.gold} cursorColor={colors.gold}
-        onFocus={(e) => { setFocused(true); onFocus?.(e) }} onBlur={(e) => { setFocused(false); onBlur?.(e) }}
+        onFocus={(e) => { setFocused(true); onKeyboardFocus?.(ref); onFocus?.(e) }} onBlur={(e) => { setFocused(false); onBlur?.(e) }}
         style={[s.input, focused && s.inputFocus, error ? { borderColor: colors.bad } : null, style]} {...rest}
       />
       {error ? <Text style={s.err} accessibilityLiveRegion="polite">{error}</Text> : hint ? <Text style={s.hint}>{hint}</Text> : null}
@@ -317,6 +349,7 @@ export function OtpInput({ value, onChange, onSubmit, label, error, autoFocus, t
   const colors = usePalette()
   const s = useSheet(makeS)
   const ref = useRef<ComponentRef<typeof TextInput>>(null)
+  const onKeyboardFocus = useContext(KeyboardFocusContext)
   const [focused, setFocused] = useState(false)
   const active = Math.min(value.length, 5)
   return (
@@ -326,7 +359,7 @@ export function OtpInput({ value, onChange, onSubmit, label, error, autoFocus, t
         onChangeText={(v) => onChange(v.replace(/\D/g, '').slice(0, 6))}
         keyboardType="number-pad" autoComplete="one-time-code" textContentType="oneTimeCode" maxLength={6}
         onSubmitEditing={onSubmit} autoFocus={autoFocus} caretHidden
-        onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+        onFocus={() => { setFocused(true); onKeyboardFocus?.(ref) }} onBlur={() => setFocused(false)}
         style={s.otpHidden}
       />
       {Array.from({ length: 6 }, (_, i) => (

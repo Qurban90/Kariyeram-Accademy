@@ -4,7 +4,7 @@
  *
  *   node scripts/import-questions.mts sual.csv --db "$DATABASE_URL" [--dry-run] [--status review|published]
  *
- * Qaydalar: fənn əvvəlcədən mövcud olmalıdır; mövzu yoxdursa yaradılır; eyni mövzuda eyni mətnli sual təkrar yazılmır.
+ * Qaydalar: fənn əvvəlcədən mövcud olmalıdır; mövzu yoxdursa yaradılır; eyni mövzuda eyni mətnli və eyni variantlı sual təkrar yazılmır.
  * Defolt status "review": tələbələr görmür, müəllim yoxlayıb dərc etməlidir (FR-062).
  */
 import { execFileSync } from 'node:child_process'
@@ -53,7 +53,9 @@ with ins as (
   insert into public.questions (topic_id, stem, options, answer_index, option_explanations, explanation, level, trap, law_ref, status)
   select t.id, i.stem, i.options, i.answer_index, i.option_explanations, i.explanation, i.level, i.trap, i.law_ref, '${status}'::public.question_status
   from _imp i join public.topics t on t.subject_id = i.subject and t.name = i.topic
-  where not exists (select 1 from public.questions q where q.topic_id = t.id and lower(q.stem) = lower(i.stem))
+  where not exists (select 1 from public.questions q where q.topic_id = t.id and lower(q.stem) = lower(i.stem)
+    and (select array_agg(lower(v) order by lower(v)) from jsonb_array_elements_text(q.options) v)
+      = (select array_agg(lower(v) order by lower(v)) from jsonb_array_elements_text(i.options) v))
   returning 1)
 select 'yazıldı=' || (select count(*) from ins) || ' təkrar(atlandı)=' || ((select count(*) from _imp) - (select count(*) from ins));
 commit;

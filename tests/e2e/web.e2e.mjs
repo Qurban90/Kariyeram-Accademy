@@ -78,8 +78,17 @@ sql(`update public.app_config set free_access = false`)
 // ona görə bayraq yalnız bu lokal test bazasında söndürülür və sonda qaytarılır; MFA qaydasının özü DB testlərində (12, 13) yoxlanır.
 const staffMfaWas = sql(`select staff_mfa_required from public.app_config limit 1`)
 sql(`update public.app_config set staff_mfa_required = false`)
+// Bayraqlar əvvəlki dəyərinə qaytarılır (lokal baza başqa işlər üçün dəyişmiş qalmasın). Brauzer açılmasa da çağırılır.
+const restoreFlags = () => {
+  try { if (staffMfaWas === 't') sql(`update public.app_config set staff_mfa_required = true`) } catch (e) { console.log('staff_mfa_required əvvəlki dəyərinə qaytarılmadı: ' + e.message.split('\n')[0]) }
+  try { if (freeAccessWas === 't') sql(`update public.app_config set free_access = true`) } catch (e) { console.log('free_access əvvəlki dəyərinə qaytarılmadı: ' + e.message.split('\n')[0]) }
+}
 
-const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'] })
+// E2E_CHROMIUM: Playwright-in öz brauzeri yüklənməyən mühitdə (məs. bulud sessiyası) hazır Chromium-un yolu.
+const browser = await chromium.launch({
+  executablePath: process.env.E2E_CHROMIUM || undefined,
+  args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'],
+}).catch((e) => { restoreFlags(); throw e })
 const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, locale: 'az-AZ', acceptDownloads: true })
 // Tətbiq həmişə sadə görünüşlə (dörd tab: Əsas, Fənlər, Təkrar, Paket) açılır. 3D məktəb ayrıca turdur: Paket tabından
 // açılır (/school), yalnız həmin seansda yanılı qalır və saxlanmır (ADR 0009). Ona görə 3D addımları turu özü açır.
@@ -339,7 +348,7 @@ try {
   })
 
   let answered = 0
-  await step('mövzu testi: serverdən sual, cavab, yazılı nəticə, izah, su nişanı, sual xətası bildirişi, otağa qayıdış', async () => {
+  await step('mövzu testi: serverdən sual, cavab, yazılı nəticə, izah, sual xətası bildirişi, su nişanı yalnız nəticədə, otağa qayıdış', async () => {
     await tid('start-test').click()
     await page.waitForURL('**/test/**', { timeout: 15000 })
     for (let i = 0; i < 12; i++) {
@@ -356,8 +365,8 @@ try {
       expect(marks === 1, 'seçilən variantda yazılı nəticə (verdict-right / verdict-wrong) yoxdur')
       expect(await tid('verdict-right').count() === 1, 'düzgün variant yazı ilə göstərilmir')
       if (i === 0) {
-        // Yalnız görünən element sayılır: altda gizli qalan Paket tabının hesab sətrində də "№" var, o, su nişanı deyil.
-        expect(await page.getByText(/№ \d+/).filter({ visible: true }).count() > 0, 'su nişanı yoxdur')
+        // Test ekranında su nişanı göstərilmir; yalnız görünən element sayılır: altda gizli qalan Paket tabının hesab sətrində də "№" var, o, su nişanı deyil.
+        expect(await page.getByText(/№ \d+/).filter({ visible: true }).count() === 0, 'test ekranında su nişanı görünür')
         await shot('06-test-izah')
         // Sual xətası bildirişi (FR-059): başlıqdakı bayraq düyməsi pəncərəni açır, səbəb seçilir, göndərilir, pəncərə bağlanır.
         await tid('report-open').click()
@@ -378,6 +387,7 @@ try {
     await page.waitForURL('**/result/**', { timeout: 15000 })
     await tid('percent').waitFor()
     await tid('review-1').waitFor({ timeout: 15000 })
+    expect(await page.getByText(/№ \d+/).filter({ visible: true }).count() > 0, 'nəticə ekranında su nişanı yoxdur')
     await shot('07-netice')
     expect(sql(`select count(*) from public.answers a join public.test_sessions s on s.id = a.session_id join auth.users u on u.id = s.student_id where u.phone = '${PHONE_DB}'`) === String(answered), 'cavab sayı uyğun deyil')
     // Test otaqdan başlanıb: nəticədəki "Otağa qayıt" yeni ekran açmır, altda qalan həmin otağa qaytarır.
@@ -770,9 +780,7 @@ try {
     expect(sql(`select count(*) from auth.users where phone = '${PHONE_DB}'`) === '0', 'auth istifadəçisi silinmədi')
   })
 } finally {
-  // Pulsuz mərhələ bayrağı əvvəlki dəyərinə qaytarılır (lokal baza başqa işlər üçün dəyişmiş qalmasın).
-  try { if (staffMfaWas === 't') sql(`update public.app_config set staff_mfa_required = true`) } catch (e) { console.log('staff_mfa_required əvvəlki dəyərinə qaytarılmadı: ' + e.message.split('\n')[0]) }
-  try { if (freeAccessWas === 't') sql(`update public.app_config set free_access = true`) } catch (e) { console.log('free_access əvvəlki dəyərinə qaytarılmadı: ' + e.message.split('\n')[0]) }
+  restoreFlags()
   console.log(results.join('\n'))
   const serious = consoleErrors.filter((e) => !/favicon|DevTools|Download the React DevTools/.test(e))
   if (serious.length) console.log(`\nBrauzer konsol xətaları (${serious.length}):\n` + serious.slice(0, 10).map((e) => '  - ' + e.slice(0, 200)).join('\n'))
