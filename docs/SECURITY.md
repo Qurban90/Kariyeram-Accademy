@@ -6,6 +6,16 @@ Versiya 0.1 · 2026-11-04. Bu sənəd heç bir şeyin "100% təhlükəsiz" oldu�
 
 Native tətbiq açılış mərhələlərinin adını və tutulmayan JS xətasının mətnini Supabase-ə oxuma sorğusunun süzgəcində göndərir (`src/lib/diag.ts`); bunlar yalnız giriş jurnalında qalır. İstifadəçi ID-si, e-poçt, OTP və token göndərilmir, mətn hərf-rəqəmə qədər təmizlənir və 170 simvolla məhdudlanır. Risk: xəta mətninə təsadüfən məzmun düşə bilər; ona görə suallar və cavablar heç vaxt xəta mətninə yazılmamalıdır.
 
+## Girişsiz diaqnostika hovuzu (Dalğa 2, 2026-12-08, ADR 0011)
+
+Qeydiyyatdan əvvəlki mini səviyyə testi üçün iki girişsiz marşrut var (`public/diagnostic`, `public/diagnostic/answer`). Bu, ADR 0003-ün dar istisnasıdır.
+
+- **Bilərəkdən açıq olan:** yalnız `questions.diagnostic = true` və dərc olunmuş suallar (fənn başına ən çox 20; müəllim/admin `staff/question/diagnostic` ilə seçir, audit). Bu sualların mətni, variantları, düzgün cavabı və izahı faktiki olaraq ictimaidir: hovuza bankdan "qurban verilən" sual kimi baxılmalıdır.
+- **Qorunan qalan:** bankın qalanı. `questions` RLS-i dəyişməyib (anon və tələbə `diagnostic` sütununu da oxumur, DB testi 17); hovuzda olmayan, dərc olunmamış və mövcud olmayan sual eyni `404 not_found` qaytarır (ID təxmini ilə bankın varlığı yoxlanmır); `onboarding/complete` yalnız hovuz suallarını qəbul edir və cavabları serverdə yoxlayır (klientin dediyi nəticəyə etibar edilmir).
+- **Skreypinq həddi:** hovuzun ölçüsü (fənn × 20) və IP limiti (dəqiqədə 10, gündə 100). Hovuzun hamısını yığmaq mümkündür; məqsəd bankın qalanını qorumaqdır, hovuzu yox.
+- **IP və məxfilik:** xam IP bazada və jurnalda saxlanmır. Açar `HMAC-SHA256(sirr, "gün|ip")`-dir, gündə dəyişir (günlər arasında eyni IP əlaqələndirilmir), DB yalnız 64 hex açar qəbul edir, sətirlər 2 gündən sonra silinir.
+- **IP başlığı yoxlanmayıb:** Supabase Edge üçün müştəri IP-sinin başlığı rəsmi sənəddə yoxdur (R-16). Kod bir funksiyadadır (`_shared/public.ts → clientIp`) və `CLIENT_IP_HEADER` ilə bərkidilə bilər.
+
 ## 1. Qorunan aktivlər
 
 | Aktiv | Niyə dəyərlidir |
@@ -50,7 +60,11 @@ Native tətbiq açılış mərhələlərinin adını və tutulmayan JS xətasın
 | D | PDF açılışı ilə server CPU-sunu yormaq (hər açılışda su nişanı) | Tələbəyə gündə 200 açılış, fayl ≤ 15 MB | DB testi |
 | I | Konspekt PDF-inin imzalı keçidlə ötürülməsi | Keçid yoxdur: fayl yalnız Edge-dən, su nişanı ilə | E2E (storage sorğusu olmadığı yoxlanır) |
 | D | Kod brute-force | Saatda 10 yanlış cəhd | DB testi |
-| D | API-yə kütləvi sorğu | Supabase platforma limitləri; bizdə ayrıca IP rate limit **yoxdur** | Risk R-06 |
+| D | API-yə kütləvi sorğu | Supabase platforma limitləri; girişli marşrutlarda ayrıca IP rate limit **yoxdur** (istifadəçi üzrə limitlər var) | Risk R-06 |
+| D | Girişsiz `public/*` marşrutlarına kütləvi sorğu | IP üzrə dəqiqədə 10, gündə 100 (rədd olunan da sayılır, fail-closed); gövdə ≤ 4 KB; limit funksiyası xəta versə fail-open + jurnal | DB testi 17, vitest, inteqrasiya (işə salınmayıb) |
+| I | Girişsiz marşrutla bankın qalanını oxumaq | Yalnız `diagnostic` + dərc olunmuş sual; başqa ID eyni `404`; `questions` RLS dəyişməyib | DB testi 17 |
+| T | Onboarding-də saxta səviyyə nəticəsi | Server cavabları özü yoxlayır; yalnız hovuz sualları, ≤ 10, təkrarsız; idempotent (ilk yazılan qalır) | DB testi 17, vitest |
+| E | Tələbə hovuzu dəyişir | `staff_set_question_diagnostic` yalnız müəllim/admin, MFA qaydası, audit | DB testi 17 |
 | **E**levation of privilege | Tələbə canlı dərs yaradır, söz götürür | `live_create_session`, `live_set_role` yalnız host/admin; NULL sahib boşluğu bağlanıb | DB testləri |
 | E | Köməkçi host başqasını köməkçi edir | Yalnız əsas host | DB testi |
 | E | Müəllim cavab açarını REST ilə iz qoymadan dəyişir | Müəllimə `questions` yalnız oxumaq üçün açıqdır; status dəyişikliyi audit ilə RPC-dən | DB testi |
@@ -73,7 +87,7 @@ Native tətbiq açılış mərhələlərinin adını və tutulmayan JS xətasın
 | R-03 | Məlumatın saxlanma yeri qanuna uyğun deyil | Orta | Yüksək | **Yüksək** | Hüquqi rəy; Supabase regionu buna görə seçiləcək |
 | R-04 | Native build-lər (iOS/Android) heç vaxt işə salınmayıb | Yüksək | Yüksək | **Yüksək** | EAS development build, real cihazda yoxlama (ekran qoruması, LiveKit, SecureStore) |
 | R-05 | SMS provayderi qoşulmayıb, SMS dəyəri və çatdırılma | Orta | Yüksək | **Yüksək** | Provayder seçimi (müdir), sınaq, e-poçt alternativ kimi qalır |
-| R-06 | IP səviyyəsində rate limit yoxdur | Orta | Orta | Orta | Supabase/edge limitləri ölçülməli, lazım olsa WAF |
+| R-06 | Girişli marşrutlarda IP səviyyəsində rate limit yoxdur (girişsiz `public/*`-da var, 2026-12-08) | Orta | Orta | Orta | Supabase/edge limitləri ölçülməli, lazım olsa WAF |
 | R-07 | Yük testi yalnız lokal edilib (PERF-001..003, bax PERFORMANCE.md) | Yüksək | Orta | Orta | k6 skriptləri, LiveKit Cloud yük testi |
 | R-08 | ~~`APP_ORIGINS` boşdursa CORS `*`~~ | Orta | Aşağı | **Bağlanıb (2026-11-20)** | `APP_ORIGINS` təyin olunmayıbsa `Access-Control-Allow-Origin` başlığı heç göndərilmir (native tətbiq CORS istəmir); naməlum origin də cavabsız qalır. Veb üçün istehsalda `APP_ORIGINS` təyin edilməlidir (DEPLOYMENT.md) |
 | R-09 | Vebdə aktiv test ekranında nə ekran qoruması, nə su nişanı var | Yüksək | Yüksək | **Kritik** | Vebdə ekran qoruması texniki olaraq mümkün deyil və ekran şəkli aşkarlanmır (`ScreenGuard` vebdə işləmir, audit-ə siqnal getmir). 2026-12-07-dən (D-02, sahibin qərarı) aktiv test ekranında su nişanı da yoxdur: vebdə sualın ekran şəkli həm asandır, həm də anonimdir. **Səviyyə Orta → Kritik (2026-12-07):** təsir Orta → Yüksək, çünki su nişanı sızan şəklin mənbəyini göstərən yeganə vasitə idi; aktiv (sual bankı) və təhdid R-01 ilə eynidir, vebdə isə çəkmək ondan da asandır. Vebdə qalan tədbirlər həcmi azaldır, şəkli və mənbəni yox: sual serverdən bir-bir gəlir, cavab açarı yalnız cavabdan sonra (ADR-0003); gündəlik sual limiti (defolt 400); sürət yoxlaması (median < 1.5 san → 1 saat dayandırma), bir aktiv sessiya, tək cihaz; audit və `question_views` (kim hansı sualı nə vaxt görüb, 35 gün). **Sahibin qərarı gözlənilir:** su nişanını yalnız vebdə test ekranında saxlamaq, testi vebdə bağlamaq və ya riski qəbul etmək |
@@ -81,6 +95,9 @@ Native tətbiq açılış mərhələlərinin adını və tutulmayan JS xətasın
 | R-12 | Vebdə sessiya tokeni `localStorage`-dadır (XSS olarsa oğurlana bilər) | Aşağı | Yüksək | Orta | Üçüncü tərəf skript yoxdur; istehsalda CSP başlığı; native-də SecureStore |
 | R-13 | PDF konspekt endirilib yayıla bilər | Orta | Orta | Aşağı | **Azaldılıb (2026-11-04):** fayla birbaşa ünvan verilmir; server hər açılışda hər səhifəyə və metadataya tələbə nömrəsi və tarixi yazır (sızan nüsxənin mənbəyi görünür). Qalan risk: su nişanını PDF redaktoru ilə silmək mümkündür (gizli, görünməz nişan — plan) |
 | R-11 | Müəllim/admin hesabının ələ keçirilməsi | Aşağı | Yüksək | Aşağı | **Azaldılıb (2026-11-04, gücləndirilib 2026-11-20):** TOTP MFA. `admin/*` həmişə aal2; `staff_mfa_required` **defolt açıqdır** və konfiqurasiya oxunmasa belə fail-closed (true) qalır — bütün müəllimlərin `staff/*` marşrutları və sual bankının birbaşa oxunması (RLS) aal2 tələb edir; yalnız admin söndürə bilər. Admin digər adminlərə toxuna bilmir, hər əməliyyat audit-dədir. Qalan: bərpa kodları yoxdur (telefon itərsə admin faktoru DB-dən silməlidir) |
+| R-15 | Diaqnostika hovuzu ictimaidir (girişsiz oxunur, cavabı və izahı ilə) | Yüksək | Aşağı | Orta | Bilərəkdən qəbul olunub (ADR 0011). Hovuz kiçik saxlanır (fənn başına ≤ 20), sualları müəllim seçir; hovuza bankın ən dəyərli sualları qoyulmur. Sızan hovuz sualı dövriyyədən çıxarılıb yenisi ilə əvəzlənə bilər |
+| R-16 | Girişsiz marşrutlarda IP-nin gəldiyi başlıq Supabase-də rəsmi sənədlə təsdiqlənməyib | Orta | Orta | Orta | Kod `cf-connecting-ip` → `x-forwarded-for` (birinci) → `x-real-ip` sırası ilə oxuyur. Başlıq saxtalaşdırıla bilərsə limit yan keçilə bilər; IP heç gəlmirsə hamı bir açarı paylaşır və limit bütün qonaqları bloklayır. Deploydan sonra real başlığı yoxlayıb `CLIENT_IP_HEADER` təyin etmək lazımdır (DEPLOYMENT.md) |
+| R-17 | Ortaq IP (mobil operator CGNAT, universitet şəbəkəsi) arxasındakı qonaqlar gündəlik 100 limitini birlikdə doldurur | Orta | Aşağı | Aşağı | Limit yalnız qeydiyyatdan əvvəlki testə aiddir: test atlanıb qeydiyyata keçmək olur (klient `rate_limited`-də testi ötürür). Lazım olsa limitlər `public.ts`-də dəyişdirilir |
 | R-14 | Dayandırılmış istifadəçi PostgREST ilə öz məlumatını oxumağa davam edir (JWT yerli yoxlanır, ≤ 1 saat) | Orta | Aşağı | Aşağı | Yazma əməliyyatlarının hamısı Edge API-dən keçir və dərhal bağlanır; yalnız öz məlumatı oxunur |
 
 ## 5. Sirlər
@@ -91,6 +108,7 @@ Native tətbiq açılış mərhələlərinin adını və tutulmayan JS xətasın
 | Variant permutasiya sirri | DB: `private.perm_secret` (sxemə heç bir klient rolunun icazəsi yoxdur; yalnız `_perm` SECURITY DEFINER oxuyur) | Yalnız server |
 | `LIVEKIT_API_KEY/SECRET` | `supabase secrets set` | Yalnız server |
 | SMS provayder tokeni | Supabase Auth ayarları | Yalnız Supabase |
+| `RATE_LIMIT_SALT` (istəyə bağlı) | `supabase secrets set`; verilməyibsə IP açarı `service_role` açarı ilə imzalanır | Yalnız server |
 | `EXPO_PUBLIC_SUPABASE_ANON_KEY` | Tətbiq paketi | **İctimai** (sir deyil, RLS qoruyur) |
 
 Repoda heç bir real sir yoxdur. Lokal test açarları (`devkey/secret`, Supabase lokal açarları) yalnız lokal stek üçündür.

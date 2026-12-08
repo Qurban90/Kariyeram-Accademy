@@ -109,6 +109,15 @@ cd apps/app && npx eas build --profile production --platform all
 - [ ] `select * from cron.job` → `karyeram-cleanup` var; ertəsi gün `cron.job_run_details`-də uğurlu.
 - [ ] Admin otağı açılır (admin hesabı ilə), texniki iş rejimi aç/bağla işləyir.
 
+## Dalğa 2: onboarding və diaqnostika hovuzu (migrasiya `20261208000001`)
+
+1. **Sıra: əvvəl backend, sonra veb və APK.** `deploy-backend` (migrasiya + `api` funksiyası) bitməmiş yeni klient yayılmamalıdır. Səhvən əvvəl klient yayılsa da giriş pozulmur: klient profil oxumasında olmayan sütunu (42703) tanıyır, köhnə sütunlarla təkrar oxuyur və `legacy_schema = true` qəbul edir (`onboarding_done_at = onboarded_at`, qonaq məlumatına toxunmur); yeni marşrutlar isə `404 not_found` qaytarır və klient səssizcə keçir.
+2. **Açar formatını yoxlayın (deploydan əvvəl).** Girişsiz marşrutlarda klient `Authorization: Bearer <EXPO_PUBLIC_SUPABASE_ANON_KEY>` göndərir və `[functions.api] verify_jwt = true` qalır; bu, açarın köhnə formatlı (JWT, `eyJ...`) olmasına əsaslanır. Layihə yeni formatlı açar (`sb_publishable_...`) işlədirsə, şlüz onu JWT kimi qəbul etməyə bilər: onda `verify_jwt` davranışı yenidən baxılmalıdır (konfiqurasiya hələlik dəyişdirilməyib).
+3. **IP başlığını yoxlayın (deploydan sonra).** Funksiya jurnalında `client_ip_missing` xəbərdarlığı varsa IP gəlmir və bütün qonaqlar bir limit açarını paylaşır. Real başlıq müəyyən ediləndən sonra: `npx supabase secrets set CLIENT_IP_HEADER=<başlıq>` (məs. `cf-connecting-ip`) və funksiyanı yenidən deploy edin. İstəyə bağlı: `RATE_LIMIT_SALT=<təsadüfi uzun sətir>` (verilməyibsə `service_role` açarı işlədilir).
+4. **Hovuzu doldurun.** Migrasiyadan sonra hovuz boşdur: `public/diagnostic` boş siyahı qaytarır (klient testi ötürür). Müəllim/admin (MFA ilə) `staff/question/diagnostic` `{question, on: true}` çağırır (müəllim otağında UI yoxdur), və ya sahibin icazəsi ilə panel → SQL Editor: `select public.staff_set_question_diagnostic('<admin id>', '<sual id>', true);` (audit-ə yazılır; birbaşa `update` yazmayın). Fənn başına 10–20 sual, bankın ən dəyərli sualları yox (R-15).
+5. `app_config.store_enabled` `false` qalır (mağaza hesabları açılana qədər; ADR 0010).
+6. Yoxlama: mövcud istifadəçi girəndə `/welcome`-ə düşmür (`select count(*) from profiles where onboarded_at is not null and onboarding_done_at is null` → 0); `public/diagnostic` hər fəndən 1 sual qaytarır və cavab açarı yoxdur; 11-ci sorğu bir dəqiqədə `429`.
+
 ## 6. Geri qaytarma
 
 - Funksiyalar: əvvəlki commit-dən yenidən deploy.

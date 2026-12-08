@@ -47,6 +47,8 @@ Prioritet: M (Must), S (Should), C (Could).
 | FR-007 | Məlumat ixracı (JSON) | S | Tələbə öz məlumatını yükləyir | Hazır (DB + API + UI, E2E) |
 | FR-008 | Tək aktiv cihaz, cihaz dəyişimi audit | M | Köhnə cihaz bloklanır | Hazır (DB + UI) |
 | FR-009 | Bütün cihazlardan çıxış | S | Sessiyalar ləğv | Hazır (refresh tokenlər serverdə ləğv, E2E) |
+| FR-010 | Qeydiyyatdan əvvəl motivasiya sualları (hədəf, gündəlik vaxt, səviyyə) və hər fəndən 1 suallıq girişsiz səviyyə testi; qeydiyyat və razılıqdan sonra bir çağırışla hesaba yazılır | M | Atlana bilir; server cavabları özü yoxlayır; idempotent; şəbəkə xətasında itki yoxdur; mövcud istifadəçi təkrar keçmir | Server hazır (DB + API, DB və vahid testlər; inteqrasiya testi yazılıb, işə salınmayıb); klient məlumat qatı hazır; ekranlar Dalğa 2 UI işində |
+| FR-011 | Tətbiq turu bir dəfə avtomatik açılır, "Təkrar izlə" ilə yenidən | S | Status profildə (`tour_done_at`) və lokal açarda; şəbəkəsiz də ikinci dəfə açılmır | Server və klient məlumat qatı hazır; ekran Dalğa 2 UI işində |
 
 ### Özünü öyrənmə
 
@@ -107,6 +109,7 @@ Prioritet: M (Must), S (Should), C (Could).
 | FR-061 | Sual analizi: tələli, şübhəli açar, asan/çətin | S | Min 30 cavab | Hazır (core + API + müəllim otağı UI, E2E) |
 | FR-062 | Sual statusu: qaralama, yoxlama, dərc, köhnəlmiş | M | Tələbə yalnız dərc olunanı görür | Hazır (DB + müəllim otağı UI, E2E) |
 | FR-063 | Qiymət və qeyd gündəliyə | S | Dərhal tələbədə görünür | Hazır (tələbə № ilə; DB + API + UI, E2E) |
+| FR-065 | Diaqnostika hovuzunun idarəsi (`staff/question/diagnostic`) | S | Yalnız müəllim/admin, yalnız dərc olunmuş sual, fənn başına ≤ 20, audit | Server hazır (DB + API); müəllim otağında UI yoxdur (Dalğa 2-də planlaşdırılmayıb) |
 | FR-064 | Admin: istifadəçi dayandırma, audit | M | Hər əməliyyat audit-ə | Hazır (axtarış, dayandırma/bərpa GoTrue qadağası ilə, rol, audit jurnalı, texniki iş/minimum versiya; DB + API + UI, inteqrasiya + E2E) |
 
 ## 5. Qeyri-funksional tələblər
@@ -127,10 +130,13 @@ Prioritet: M (Must), S (Should), C (Could).
 | SEC-006 | Webhook imzası və təkrar qorunması | Vitest | Hazır |
 | SEC-007 | Sirlər repoda yoxdur, CI-də secret scanning | gitleaks | Hazır (gitignore; gitleaks GitHub Actions-da hər push-da işləyir. Yanlış həyəcanlar `.gitleaksignore`-da izahla saxlanır) |
 | SEC-009 | Müəllim/admin üçün iki mərhələli qoruma (TOTP) | Supabase Auth MFA, aal2 | Hazır (admin/* məcburi; müəllim üçün qoşubsa və ya admin məcburi edibsə; API + RLS + UI; inteqrasiya + E2E) |
+| SEC-010 | Girişsiz marşrutlar yalnız diaqnostika hovuzunu verir; bankın qalanı bağlı qalır | DB testi (RLS + RPC) | Hazır (DB testi 17) |
+| SEC-011 | Girişsiz marşrutlarda IP limiti (dəqiqədə 10, gündə 100), sui-istifadədə fail-closed | DB + vahid test | Hazır kodda; istehsalda IP başlığı yoxlanmayıb (R-16) |
 | SEC-008 | Android ekran şəkli qadağası, iOS aşkarlama | expo-screen-capture | Qismən (kod var; native cihazda yoxlanmayıb) |
 | PRIV-001 | Minimal məlumat: ad, e-poçt və/və ya telefon | Sxem | Hazır |
 | PRIV-002 | Silinmə və ixrac | DB testi | Hazır |
 | PRIV-003 | Razılıq versiyaları saxlanılır | DB | Hazır |
+| PRIV-004 | Xam IP saxlanmır: limit açarı gündə dəyişən HMAC, 2 gün saxlanır | DB testi (yalnız 64 hex açar qəbul olunur) | Hazır |
 | TEST-001 | Alqoritm vahid testləri | Vitest | Hazır |
 | TEST-002 | DB/RLS testləri real Postgres-də | psql | Hazır |
 | TEST-003 | Lokal Supabase ilə end-to-end API testi | supabase start | Hazır (11 inteqrasiya testi) |

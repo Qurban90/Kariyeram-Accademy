@@ -20,6 +20,7 @@ Migrasiyalar (`supabase/migrations`), ardıcıllıqla:
 | `20261104000014_pdf_stamp.sql` | PDF limiti 15 MB (bucket), `library_open`-a tələbə üçün gündə 200 açılış limiti |
 | `20261104000015_staff_mfa.sql` | `app_config.staff_mfa_required`, `_staff_aal_ok()`, sual bankında məhdudlaşdırıcı RLS siyasəti (aal2), `admin_set_config` yeni parametrlə |
 | `20261120000001_security_hardening.sql` | `test_sessions.total` sütunu + sütun-səviyyəli SELECT (seed/question_ids klientə bağlı), `answers` klient oxunuşu bağlı, `private.perm_secret` ilə server variant permutasiyası, `answers.server_ms` (viewed_at-dan), MFA defolt açıq (fail-closed), dayandırma yoxlamaları (library/board/client_event), `staff_library_delete` yalnız yaradan/admin, `live_set_role` only_host_audio-ya uyğun, `srs_apply` (CAS), yol prefiksi dəqiq müqayisə, qlobal kod limiti |
+| `20261208000001_onboarding_diagnostic.sql` | Dalğa 2: `questions.diagnostic` (+ qismən indeks `questions_diagnostic`), `profiles.onboarding_done_at/study_prefs/diagnostic_result/tour_done_at`, `app_config.store_enabled`; razılıq vermiş mövcud istifadəçilərə `onboarding_done_at = onboarded_at`; `public_rate_hits` (yalnız heş açar); RPC-lər `public_rate_take`, `diagnostic_items`, `diagnostic_check`, `complete_onboarding`, `set_tour_done`, `staff_set_question_diagnostic`; `maintenance_cleanup` limit sayğaclarını da silir. Hamısı əlavədir və təkrar tətbiq oluna bilir (DB testi 17) |
 | `20261104000013_scale.sql` | Çatışmayan xarici açar indeksləri, `maintenance_cleanup` (saxlama siyasəti, pg_cron ilə gündəlik), `app_config` (minimum versiya, texniki iş), `admin_set_config` |
 
 ## Prinsiplər
@@ -38,6 +39,7 @@ Migrasiyalar (`supabase/migrations`), ardıcıllıqla:
 | Müəllim | `staff_create_codes`, `staff_set_question_status`, `staff_item_responses` |
 | Hesab | `accept_consents`, `revoke_consent`, `export_my_data`, `prepare_account_deletion`, `report_client_event` |
 | Admin | `is_admin`, `admin_find_users`, `admin_suspend`, `admin_unsuspend`, `admin_set_role`, `admin_audit`, `admin_set_config` |
+| Dalğa 2 | `public_rate_take`, `diagnostic_items`, `diagnostic_check`, `complete_onboarding`, `set_tour_done`, `staff_set_question_diagnostic` |
 | Xidmət | `maintenance_cleanup` (pg_cron: `karyeram-cleanup`, hər gün 00:17 UTC) |
 | Canlı | `live_create_session`, `live_join`, `live_leave`, `live_set_state`, `live_settings`, `live_raise_hand`, `live_lower_hand`, `live_hands_queue`, `live_set_role`, `live_ban`, `live_chat_post`, `live_webhook_event`, `live_attendance` |
 
@@ -46,6 +48,15 @@ Migrasiyalar (`supabase/migrations`), ardıcıllıqla:
 - `my_progress(p_student)`: mövzu üzrə saylar (dərc olunmuş, görülmüş, son cavabı düz, təkrar vaxtı çatmış) və mövzunun bu tələbəyə açıq olub-olmaması. "Vaxtı çatıb" `@karyeram/core`-dakı `isDue` ilə eynidir (kart yeni deyil və `due` keçmişdədir). Yalnız `service_role`.
 - `question_reports` (sual xətası bildirişləri): bir tələbə, bir sual, bir sətir. RLS: tələbə özününkünü, müəllim/admin (MFA ilə) hamısını oxuyur; yazı yalnız `report_question` RPC ilə. `staff_question_reports` açıq bildirişləri sual üzrə qruplaşdırır, `staff_resolve_reports` bağlayır (audit).
 - `app_config.free_access` (pulsuz mərhələ): açıq olanda bütün mövzular və mətn konspektləri hamıya açıqdır; PDF və canlı dərs abunəli qalır.
+
+### Dalğa 2: onboarding, diaqnostika hovuzu, tur (2026-12-08)
+
+- Kilid xərci (migrasiyadakı şərhlər): sütun əlavələri yalnız metadatadır (qısa ACCESS EXCLUSIVE, cədvəl yenidən yazılmır); `questions_diagnostic` indeksi SHARE kilidi ilə bir dəfə oxuma (~2 000 sətir); backfill yalnız razılıq vermiş profillərə toxunur.
+- `diagnostic_items()` / `diagnostic_check()`: girişsiz marşrutların mənbəyi; yalnız `diagnostic and status = 'published'`. Variantlar saxlanmış sırada, `correct_index = answer_index` (bax API.md).
+- `complete_onboarding(p_user, p_hooks, p_diagnostic)`: profil `for update` kilidlənir; razılıq və dayandırma yoxlanır; `onboarding_done_at` varsa saxlanmış nəticə qaytarılır (idempotent); cavablar serverdə qiymətləndirilir; `test_sessions`, `answers`, `srs_cards`-a yazmır.
+- `public_rate_take(p_key, p_per_minute, p_per_day, p_now)`: açar 64 hex olmalıdır (xam IP rədd olunur: `bad_key`); dəqiqə və gün pəncərələri `on conflict` ilə atomik artırılır.
+- `staff_set_question_diagnostic`: fənn sətri kilidlənir ki, paralel işarələmə 20 limitini aşmasın; audit `question_diagnostic`.
+- `questions` RLS dəyişməyib: tələbə və anon `diagnostic` sütununu da oxumur.
 
 ## Saxlama siyasəti
 
@@ -56,6 +67,7 @@ Migrasiyalar (`supabase/migrations`), ardıcıllıqla:
 | `live_events` (webhook təkrar qoruması) | 30 gün | Təkrar hadisə pəncərəsi dəqiqələrdir |
 | `live_chat` | Dərs bitəndən 90 gün sonra | Mübahisə halları üçün kifayətdir |
 | `audit_events` | Klient siqnalları 180 gün, qalanı 400 gün | Bir illik təhlükəsizlik araşdırması |
+| `public_rate_hits` (girişsiz marşrutların IP limiti, yalnız heş) | 2 gün | Gündəlik pəncərə üçün kifayətdir; açar gündə dəyişir |
 | Cavablar, gündəlik, FSRS kartları | Hesab silinənə qədər | Tələbənin öz tarixçəsi |
 
 Silmə 20 000 sətirlik hissələrlə gedir (uzun kilid yoxdur). Əl ilə: `select public.maintenance_cleanup();`
