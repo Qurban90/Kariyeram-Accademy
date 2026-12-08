@@ -119,3 +119,26 @@ Hər addım bitəndə commit nömrəsi ilə işarələnir; sessiya yaddaşı it�
 İcrada (2026-12-08): W2-A server (Opus, backend worktree; hesabat scratchpad `w2-server-report.md`), W2-B1..B3 (UI sürücüsü + Gemini, ui worktree; hesabat scratchpad `w2-ui-batch1-report.md`), Dalğa 3 kontraktı (`docs/vault/CONTRACTS-WAVE-3.md`, Opus memar). Sürücü təlimatı: scratchpad `b-driver.md`. Scratchpad qovluğu: `AppData/Local/Temp/claude/s/906379914939/scratchpad/`. Qeyd: əsas qovluqda commit yalnız yol göstərilməklə edilir və `git status` çıxışı həmişə süzülür.
 
 Dalğa 3 hazırlığı (2026-12-08): kontrakt [[CONTRACTS-WAVE-3]] donduruldu (`9388a26`); dizayn sənədi `DESIGN-WAVE-3.md` yazılır.
+
+## Dalğa 3 icra ardıcıllığı (ledger)
+
+Kontrakt [[CONTRACTS-WAVE-3]] (bölmə 12: server dilimləri S0–S5), dizayn [[DESIGN-WAVE-3]] (iş paketləri P0–P7). UI paketləri uyğun server dilimindən asılı deyil: klient kontraktına (S0) qarşı yazılır.
+
+- [ ] W3-S0 Klient kontraktı (A): `social.ts`, `settings.ts`, `qr.ts`, `username.ts`; təhvil qeydi scratchpad `w3-contract-api.md`
+- [ ] W3-S1 Profil və ayarlar (A)
+- [ ] W3-S2 Statistika və nailiyyət (A)
+- [ ] W3-S3 Dostluq və bildiriş (A)
+- [ ] W3-S4 Bülleten (A)
+- [ ] W3-S5 Moderasiya və həyat dövrü, hesab silmə (A)
+- [ ] W3-P0 Təməl komponentlər, `native.ts` (B)
+- [ ] W3-P1 Ayarlar qabığı, profilin bölünməsi (B)
+- [ ] W3-P2 Ad, istifadəçi adı, şəkil, parol (B)
+- [ ] W3-P3 Öz profil və statistika (B)
+- [ ] W3-P4 Başqasının profili, axtarış, sorğular, dostlar, bloklama (B)
+- [ ] W3-P5 QR: mənim QR, skaner (B)
+- [ ] W3-P6 Bülleten tabı, like, şərhlər, bildirişlər (B)
+- [ ] W3-P7 Şikayət, `/account-delete` veb səhifəsi (B)
+- [ ] W3-R Tapşırıq rəyləri və düzəliş raundları
+- [ ] Gate 3: təhlükəsizlik auditi, əlçatanlıq, yekun rəy, tam yoxlama
+
+Dalğa 2 açıq qalan (2026-12-08): W2-A düzəliş raundu 2 gözləyir (təkrar rəy: gündəlik hədd sayğacında yarış, `capacity` jurnalsız, XFF son elementi və qeyri-qlobal ünvanlar, inteqrasiya testində duz) — W3-S0 bitən kimi A-ya verilir. UI dəst 1 rəyi: 3 vacib + 5 xırda → dəst 2 sürücüsünə W2-B7 kimi göndərilib.
