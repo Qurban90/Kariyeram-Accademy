@@ -20,7 +20,7 @@ import { AuthProvider, useAuth } from '../src/lib/auth'
 import { checkAppConfig, useAppStatus } from '../src/lib/appStatus'
 import { MfaChallenge, useMfaState } from '../src/components/Mfa'
 import { crumb, installCrashCapture, useCrash } from '../src/lib/diag'
-import { WELCOME_KEY } from '../src/lib/guest'
+import { WELCOME_KEY, markWelcomeSeen } from '../src/lib/guest'
 import { setNavSegment } from '../src/lib/nav'
 import { secureStorage } from '../src/lib/storage'
 import { colors } from '../src/theme'
@@ -63,6 +63,13 @@ function Gate() {
     )
     return () => { alive = false }
   }, [ready, !!session])
+
+  // Mövcud hesab (razılıq verilib) qarşılamanı heç vaxt görməməlidir: köhnə sessiyası olan pilot istifadəçisində də bayraq yazılır.
+  useEffect(() => {
+    if (!session || !profile?.onboarded_at || welcomeSeen === true) return
+    void markWelcomeSeen()
+    setWelcomeSeen(true)
+  }, [!!session, !!profile?.onboarded_at, welcomeSeen])
 
   useEffect(() => {
     if (!ready) return
