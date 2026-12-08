@@ -22,11 +22,13 @@ export function ReportSheet({
   target,
   onClose,
   onReported,
+  onBlocked,
 }: {
   visible: boolean
   target: { kind: ReportKind; target: number; name: string; card?: UserCard }
   onClose: () => void
   onReported: () => void
+  onBlocked?: () => void
 }) {
   const colors = usePalette()
   const [reason, setReason] = useState<ContentReportReason | null>(null)
@@ -192,6 +194,7 @@ export function ReportSheet({
           visible={blockOpen}
           card={target.card}
           onClose={() => setBlockOpen(false)}
+          onBlocked={onBlocked}
           onDone={() => {
             setBlockOpen(false)
             finish()

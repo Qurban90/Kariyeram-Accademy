@@ -275,10 +275,8 @@ export function FeedCard({
             visible={blockOpen}
             card={actor}
             onClose={() => setBlockOpen(false)}
-            onDone={() => {
-              setBlockOpen(false)
-              onBlocked?.()
-            }}
+            onBlocked={onBlocked}
+            onDone={() => setBlockOpen(false)}
           />
 
           <ReportSheet
@@ -288,6 +286,7 @@ export function FeedCard({
             onReported={() => {
               void qc.invalidateQueries({ queryKey: socialKeys.feed() })
             }}
+            onBlocked={onBlocked}
           />
         </>
       ) : null}
@@ -348,15 +347,20 @@ export function CommentRow({ comment, event }: { comment: FeedComment; event: nu
 
   return (
     <View style={s.commentRow} testID={`comment-${comment.id}`}>
-      <Avatar
-        size={32}
-        uri={comment.author.avatar_url}
-        name={comment.author.name}
-        premium={false}
-        onPress={openAuthor}
+      <Pressable
         testID={`comment-author-${comment.id}`}
-        label={t.feed.openProfile(comment.author.name)}
-      />
+        accessibilityRole="button"
+        accessibilityLabel={t.feed.openProfile(comment.author.name)}
+        onPress={openAuthor}
+        style={s.commentAvatarHit}
+      >
+        <Avatar
+          size={32}
+          uri={comment.author.avatar_url}
+          name={comment.author.name}
+          premium={false}
+        />
+      </Pressable>
       <View style={s.commentCol}>
         <NameLine card={comment.author} level={3} me={comment.mine} />
         <Text style={s.commentTime}>{relTime(comment.created_at)}</Text>
@@ -582,6 +586,13 @@ const makeStyles = (colors: Palette) => StyleSheet.create({
     paddingVertical: space.md,
     paddingHorizontal: space.lg,
     gap: space.md,
+  },
+  commentAvatarHit: {
+    width: 44,
+    height: 44,
+    margin: -6,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   commentCol: {
     flex: 1,
