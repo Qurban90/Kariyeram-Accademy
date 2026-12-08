@@ -206,6 +206,12 @@ export const t = {
     yourAnswer: 'Sənin cavabın', rightAnswer: 'Düzgün cavab',
   },
   tabs: { home: 'Əsas', subjects: 'Fənlər', review: 'Təkrar', pack: 'Paket' },
+  avatar: {
+    label: (name: string) => `Profil: ${name}`,
+    labelPremium: (name: string) => `Profil: ${name}. Paket aktivdir`,
+    noName: 'Profil',
+    premium: 'Paket',
+  },
   home: {
     hello: 'Salam!',
     readiness: 'Hazırlıq',

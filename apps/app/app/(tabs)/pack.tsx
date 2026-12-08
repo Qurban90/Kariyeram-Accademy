@@ -44,9 +44,7 @@ export default function Pack() {
   }
 
   return (
-    <Screen tab>
-      <H>{t.pack.title}</H>
-
+    <Screen tab avatar title={t.pack.title}>
       {active.length ? (
         <Section title={t.pack.active}>
           <Group>

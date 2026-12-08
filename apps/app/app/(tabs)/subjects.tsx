@@ -14,11 +14,10 @@ export default function Subjects() {
   useFocusEffect(useCallback(() => { void progress.refetch() }, [progress.refetch]))
   const per = useMemo(() => bySubject(progress.data ?? []), [progress.data])
 
-  if (subjects.isLoading || progress.isLoading) return <Screen tab><Loading /></Screen>
+  if (subjects.isLoading || progress.isLoading) return <Screen tab avatar title={t.subjects.title}><Loading /></Screen>
 
   return (
-    <Screen tab>
-      <H>{t.subjects.title}</H>
+    <Screen tab avatar title={t.subjects.title}>
       <P dim small testID="bank-note">{t.subjects.bankNote}</P>
       <ErrorBox message={subjects.error ? (subjects.error as Error).message : progress.error ? (progress.error as Error).message : null}
         onRetry={() => { void subjects.refetch(); void progress.refetch() }} />

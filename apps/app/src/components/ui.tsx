@@ -12,6 +12,7 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { t } from '../i18n/az'
 import { StatusBar } from 'expo-status-bar'
 import { font, fx, fxOf, radius, roomColors, space, touch, type, type Palette } from '../theme'
+import { ProfileAvatar } from './Avatar'
 import { Icon, type IconName } from './Icon'
 import { KeyboardFocusContext, useKeyboardScroll } from './KeyboardScroll'
 import { Text } from './Text'
@@ -23,12 +24,14 @@ export { RoomTheme, usePalette, useSheet } from './Theme'
 
 /* ───────────────────────── Konteynerlər ───────────────────────── */
 
-export function Screen({ children, scroll = true, title, back, right, padded = true, glow, tab, dock, keyboard }: {
+export function Screen({ children, scroll = true, title, back, right, padded = true, glow, tab, avatar, dock, keyboard }: {
   children: ReactNode; scroll?: boolean; title?: string; back?: boolean | (() => void); right?: ReactNode; padded?: boolean
   /** Yuxarıdan düşən fənər işığı: giriş və məktəb zalı kimi "qarşılama" ekranları üçün. */
   glow?: boolean
   /** Tab ekranı: alt təhlükəsiz sahəni tab paneli tutur. */
   tab?: boolean
+  /** Tab ekranı: yuxarı solda profil şəkli və sabit başlıq sətri; yalnız `tab` ilə. */
+  avatar?: boolean
   /** Sürüşən məzmunun altında sabit qalan sahə: əsas əməl baş barmağın çatdığı yerdə durur (bax `StepDock`). */
   dock?: ReactNode
   /**
@@ -47,7 +50,13 @@ export function Screen({ children, scroll = true, title, back, right, padded = t
     <SafeAreaView style={s.screen} edges={tab ? ['top', 'left', 'right'] : ['top', 'left', 'right', 'bottom']}>
       <StatusBar style={colors === roomColors ? 'dark' : 'light'} />
       {glow ? <View style={s.lamp} /> : null}
-      {(title || back) && (
+      {avatar && tab ? (
+        <View style={s.tabHeader}>
+          <ProfileAvatar />
+          <Text accessibilityRole="header" numberOfLines={1} style={s.tabTitle}>{title}</Text>
+          {right}
+        </View>
+      ) : (title || back) && (
         <View style={s.header}>
           {back ? (
             <Pressable
@@ -515,6 +524,8 @@ const makeS = (colors: Palette) => {
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.md, minHeight: 60, gap: space.sm },
   backBtn: { width: touch, height: touch, borderRadius: touch / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line },
   headerTitle: { flex: 1, color: colors.ivory, fontFamily: type.display, fontSize: 19, textAlign: 'center' },
+  tabHeader: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingTop: space.sm, minHeight: 60, maxWidth: 760, width: '100%', alignSelf: 'center' },
+  tabTitle: { flex: 1, color: colors.ivory, fontFamily: type.display, fontSize: 24, lineHeight: 30, letterSpacing: -0.2 },
   sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md, flexWrap: 'wrap' },
 
   card: { backgroundColor: colors.surface, boxShadow: f.cardShadow, borderRadius: radius.lg, padding: space.lg + 2, borderWidth: 1, borderColor: colors.line, gap: space.sm },

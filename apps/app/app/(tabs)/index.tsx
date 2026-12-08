@@ -5,7 +5,7 @@
 import { router, useFocusEffect } from 'expo-router'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
-import { Badge, ErrorBox, Group, H, Icon, ListRow, Loading, Meter, Screen, Section, StepDock, Text, usePalette, useSheet } from '../../src/components/ui'
+import { Badge, ErrorBox, Group, Icon, ListRow, Loading, Meter, Screen, Section, StepDock, Text, usePalette, useSheet } from '../../src/components/ui'
 import { t } from '../../src/i18n/az'
 import { ApiFailure } from '../../src/lib/api'
 import { useAuth } from '../../src/lib/auth'
@@ -42,11 +42,13 @@ export default function Home() {
   const loading = subjects.isLoading || progress.isLoading || active.isLoading
   useEffect(() => { if (!loading) crumb('home_data', `fenn=${subjects.data?.length ?? 0} movzu=${rows.length}`) }, [loading])
 
-  if (loading) return <Screen tab><Loading /></Screen>
+  const first = profile?.display_name?.split(' ')[0] || ''
+  const title = first ? t.hall.greeting(first) : t.home.hello
+
+  if (loading) return <Screen tab avatar title={title}><Loading /></Screen>
 
   const list = subjects.data ?? []
   const name = (id: string) => list.find((s) => s.id === id)?.name ?? id
-  const first = profile?.display_name?.split(' ')[0] || ''
   const correct = rows.reduce((a, r) => a + r.correct, 0)
   const seen = rows.reduce((a, r) => a + r.seen, 0)
   const liveNow = (live.data ?? []).filter((s) => s.state === 'live').length
@@ -90,11 +92,8 @@ export default function Home() {
   }
 
   return (
-    <Screen tab dock={dock}>
-      <View style={st.top}>
-        <H style={st.greet}>{first ? t.hall.greeting(first) : t.home.hello}</H>
-        <Badge testID="streak" tone={prog.streak ? 'gold' : 'neutral'} icon="flame" label={prog.streak ? t.diary.streak(prog.streak) : t.home.streakNone} />
-      </View>
+    <Screen tab avatar title={title} dock={dock}>
+      <Badge testID="streak" tone={prog.streak ? 'gold' : 'neutral'} icon="flame" label={prog.streak ? t.diary.streak(prog.streak) : t.home.streakNone} />
       <Meter testID="readiness" label={t.home.readiness} value={readiness(rows)}
         caption={seen ? t.home.readinessSub(correct, seen) : t.home.readinessNone} />
 
@@ -131,8 +130,6 @@ export default function Home() {
 }
 
 const makeSt = (colors: Palette) => StyleSheet.create({
-  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md, flexWrap: 'wrap' },
-  greet: { flexShrink: 1 },
   right: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   pct: { color: colors.ivoryDim, fontFamily: fontType.semibold, fontSize: font.body, fontVariant: ['tabular-nums'] },
 })

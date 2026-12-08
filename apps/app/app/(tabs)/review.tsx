@@ -5,7 +5,7 @@
 import { router, useFocusEffect } from 'expo-router'
 import { useCallback, useMemo, useState } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
-import { Bar, Empty, ErrorBox, Group, H, Icon, ListRow, Loading, P, Screen, Section, StepDock, Text, usePalette, useSheet } from '../../src/components/ui'
+import { Bar, Empty, ErrorBox, Group, Icon, ListRow, Loading, P, Screen, Section, StepDock, Text, usePalette, useSheet } from '../../src/components/ui'
 import { t } from '../../src/i18n/az'
 import { ApiFailure } from '../../src/lib/api'
 import { bySubject, reviewSize } from '../../src/lib/learning'
@@ -29,7 +29,7 @@ export default function Review() {
   const per = useMemo(() => [...bySubject(rows.filter((r) => r.open)).values()], [rows])
   const weak = useMemo(() => weakFromDiary(diary.data ?? []), [diary.data])
 
-  if (subjects.isLoading || progress.isLoading) return <Screen tab><Loading /></Screen>
+  if (subjects.isLoading || progress.isLoading) return <Screen tab avatar title={t.review.title}><Loading /></Screen>
 
   const name = (id: string) => subjects.data?.find((s) => s.id === id)?.name ?? id
   const due = per.filter((s) => s.due > 0).sort((a, b) => b.due - a.due)
@@ -51,8 +51,7 @@ export default function Review() {
   ) : undefined
 
   return (
-    <Screen tab dock={dock}>
-      <H>{t.review.title}</H>
+    <Screen tab avatar title={t.review.title} dock={dock}>
       <ErrorBox message={progress.error ? (progress.error as Error).message : err} onRetry={progress.error ? () => { void progress.refetch() } : undefined} />
 
       <Section title={t.review.queue}>
