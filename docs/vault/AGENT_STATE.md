@@ -135,9 +135,9 @@ Kontrakt [[CONTRACTS-WAVE-3]] (bölmə 12: server dilimləri S0–S5), dizayn [[
 - [x] W3-P2 Ad, istifadəçi adı, şəkil, parol (B): `104803c`, `857d419`, `0478195`; 425 vahid. Hesabat: scratchpad `w3-ui-batchA-report.md`; rəy gedir (paket `review-w3-ui-batchA.diff`)
 - [x] W3-P3 Öz profil və statistika (B): `942dc93`, `f061a9f`, `c24b646`; qonaq testi `resetDiag` `8cae798`; W3-PA-fix (14 bənd) `2e7ad65`
 - [x] W3-P4 Başqasının profili, axtarış, sorğular, dostlar, bloklama (B): `ba5720f`, `a015802`, `e895e07`, `16d1651`; 476 vahid. Hesabat: scratchpad `w3-ui-batchB-report.md`; rəy gedir (paket `review-w3-ui-batchB.diff`)
-- [ ] W3-P5 QR: mənim QR, skaner (B) — dəst C sürücüsü işləyir (P5–P7 + native paketlərin quraşdırılması; hesabat scratchpad `w3-ui-batchC-report.md`)
-- [ ] W3-P6 Bülleten tabı, like, şərhlər, bildirişlər (B)
-- [ ] W3-P7 Şikayət, `/account-delete` veb səhifəsi (B)
+- [x] W3-P5 QR (B): asılılıqlar `31fa6d0`, `86b983f`; `af63c5b`, `8042c99`. W3-PB-fix (14 bənd): `4fc69eb`, `61051eb`
+- [x] W3-P6 Bülleten (B): `0fa0ef0`, `8197e81`, `d5489b5`, `a5991ba`
+- [x] W3-P7 Şikayət, `/account-delete` (B): `fe791a1`, `7f411fc`, E2E və xəta mətnləri `9e044b7`; 483 vahid, veb yığımı qurulur. Hesabat: scratchpad `w3-ui-batchC-report.md`; rəy gedir (paket `review-w3-ui-batchC.diff`). YENİ ANDROID YIĞIMI TƏLƏB OLUNUR (expo-camera, expo-clipboard, expo-image-picker, expo-image-manipulator, expo-notifications, qrcode); yığılmayıb və yoxlanmayıb
 - [ ] W3-R Tapşırıq rəyləri və düzəliş raundları
 - [ ] Gate 3: təhlükəsizlik auditi, əlçatanlıq, yekun rəy, tam yoxlama
 
@@ -150,3 +150,4 @@ Dalğa 2 açıq qalan (2026-12-08): W2-A düzəliş raundu 2 gözləyir (təkrar
 - 2026-12-08 · W3 server S3–S4 rəyi: 3 vacib (bloklama ilə sorğu gözləməsinin sıfırlanması, ad yoxlamasının hələ keçilməsi → icazə siyahısı, şərhlərdə gizli simvollar) + xırdalar → S5 sessiyasına əlavə olundu. Hökm: dayandırılmış hesab axtarışda görünmür və yeni sorğu almır.
 - 2026-12-08 · W3 UI dəst B rəyi: kritik yoxdur, 4 vacib (profil serversiz boş qalır, 30 san köhnə məlumat, yüklənərkən "0", gündəlik mətni) + 10 xırda → dəst C sürücüsünə W3-PB-fix kimi göndərildi. Server S5 sapmaları: silinmiş istifadəçi adının sha256 heşi 30 gün saxlanır (rəyçi qiymətləndirir), canlı çat mesajları da silinir, `content_reports` açarı dəyişib.
 - 2026-12-08 · W3 server S5 təhlükəsizlik rəyi: kritik yoxdur; 2 bloklayan (kirillə rol adları, silinmədən sonra açıqlanmamış izlər) + 7 əlavə → yekun düzəliş raundu bitdi: backend `3e5a1b8` (migrasiya `…08`), `bb035ed` (`deploy-web.yml`: `/account-delete` 200), `ea682d5` (sənədlər; saxlama cədvəli SECURITY.md 4a). 445 vahid, DB 33 fayl / 1787 yoxlama. Hesabat: scratchpad `w3-server-final-fixes-report.md`. Bu raundun təkrar rəyi Gate 3-ün yekun təhlükəsizlik rəyinə daxil ediləcək. Sahibdən lazım: dəstək e-poçtu, qadağan sözlər siyahısı, `RATE_LIMIT_SALT`.
+- 2026-12-08 · Bütün UI paketləri (P0–P7) və bütün server dilimləri (S0–S5) yazılıb. İcrada: UI dəst C rəyi; klient qatına kiçik əlavələr (A: `useSupportEmail`, silmədə 401, `useSocialSummary` geri çəkilmə, bildiriş oxundu, hesaba bağlı tur bayrağı, `resetTourStrict`, `passwordRules`). Sonra: birləşdirmə, Gate 3.
