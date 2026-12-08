@@ -74,6 +74,11 @@ reset lock_timeout;
 -- Paralellik: mənbənin günlük sətri ƏVVƏL `on conflict do nothing` ilə yaradılır. Eyni açarla paralel ilk sorğulardan
 -- yalnız biri sətri həqiqətən yaradır (row_count = 1; digərləri onun commit-ini gözləyib 0 alır), sayğacı da yalnız o
 -- artırır: N paralel ilk sorğu sayğacı dəqiq 1 artırır (DB testi 18, real paralel sessiyalar).
+-- Hədd dolandan sonra (gün sayğacı > p_max_keys) yeni mənbə HEÇ NƏ yazmadan rədd olunur: sətir yaradıb silmək və
+-- sayğacı artırmaq yoxdur. Bu ön yoxlama yalnız sürət üçündür; həddin özünü kilid altında artan sayğac təmin edir
+-- (sayğac gün ərzində yalnız artır, ona görə "> p_max_keys" görən sorğu köhnə yolla da rədd olunardı).
+-- `public_rate_days.keys`-in mənası: ≤ p_max_keys → bu gün qəbul olunmuş yeni mənbələrin sayı; > p_max_keys → hədd
+-- dolub (artıq dəqiq say deyil: ilk rədd və həddin sərhədində paralel gələn rəddlər onu bir neçə vahid qaldırır).
 create or replace function public.public_rate_take(p_key text, p_per_minute int default 10, p_per_day int default 100,
                                                    p_max_keys int default 20000, p_now timestamptz default now()) returns jsonb
 language plpgsql security definer set search_path = public as $$
@@ -81,6 +86,11 @@ declare v_day date := (p_now at time zone 'utc')::date; v_min timestamptz := dat
         v_new int; v_keys int; v_d int; v_m int;
 begin
   if p_key is null or p_key !~ '^[0-9a-f]{64}$' then return jsonb_build_object('error', 'bad_key'); end if;
+  -- Hədd artıq dolub və bu mənbə bu gün görünməyib: yazısız rədd (sətir və sayğac churn-u yoxdur).
+  if not exists (select 1 from public.public_rate_hits where key = p_key and day = v_day)
+     and (select keys from public.public_rate_days where day = v_day) > p_max_keys then
+    return jsonb_build_object('ok', false, 'reason', 'capacity');
+  end if;
   insert into public.public_rate_hits (key, day, day_hits, min_start, min_hits) values (p_key, v_day, 0, v_min, 0)
   on conflict (key, day) do nothing;
   get diagnostics v_new = row_count;

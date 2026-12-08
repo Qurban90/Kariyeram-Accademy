@@ -6,6 +6,8 @@ eval "$(npx supabase status -o env 2>/dev/null | sed 's/^/export /')"
 # Girişsiz marşrutlar (public/*) RATE_LIMIT_SALT-sız 503 verir: fayl yoxdursa və ya sirr qısadırsa əvvəlcədən dayan.
 ENV_LOCAL="$(dirname "$0")/../../supabase/functions/.env.local"
 SALT="$(grep -E '^RATE_LIMIT_SALT=' "$ENV_LOCAL" 2>/dev/null | tail -1 | cut -d= -f2- || true)"
+# Windows-da (CRLF ilə saxlanmış .env.local) sətrin sonundakı \r uzunluğa daxil olmasın: 31 simvollu sirr 32 sayılardı.
+SALT="${SALT%$'\r'}"
 if [[ ${#SALT} -lt 32 ]]; then
   echo "supabase/functions/.env.local-da RATE_LIMIT_SALT (>= 32 simvol) yoxdur: docs/TESTING.md nümunəsinə baxın, sonra functions serve-i yenidən başladın." >&2
   exit 1
