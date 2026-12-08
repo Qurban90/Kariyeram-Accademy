@@ -2,7 +2,7 @@
  * Bir bülleten hadisəsinin şərhlər ekranı (`/feed/[event]`): hadisə xülasəsi,
  * yuxarıda şərh yazma qutusu (idempotent `clientId` ilə) və ən yenidən köhnəyə şərh siyahısı.
  */
-import { useQueryClient } from '@tanstack/react-query'
+import { useQueryClient, type InfiniteData } from '@tanstack/react-query'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AccessibilityInfo, StyleSheet, View } from 'react-native'
@@ -11,6 +11,7 @@ import { Button, Card, Empty, ErrorBox, Field, Group, Loading, P, Screen, Text, 
 import { errorText, t } from '../../src/i18n/az'
 import { ApiFailure } from '../../src/lib/api'
 import { errorMessage } from '../../src/lib/errorMsg'
+import { eventAbout } from '../../src/lib/eventAbout'
 import { msShort } from '../../src/lib/milestones'
 import {
   checkCommentBody,
@@ -20,26 +21,13 @@ import {
   socialKeys,
   useComments,
   useFeed,
-  type MilestoneKind,
+  type NotificationPage,
 } from '../../src/lib/social'
 import { font, space, type Palette } from '../../src/theme'
 
 const EVENT_RE = /^[1-9][0-9]{0,9}$/
 const MAX_BODY = 300
 const WARN_LEFT = 20
-const MILESTONE_KINDS: readonly MilestoneKind[] = ['solved', 'streak', 'exam', 'topic_done']
-
-function isMilestoneKind(v: string | undefined): v is MilestoneKind {
-  return v !== undefined && (MILESTONE_KINDS as readonly string[]).includes(v)
-}
-
-function parseLevel(v: string | undefined): number | null {
-  if (v === undefined) return null
-  const trimmed = v.trim()
-  if (trimmed.length === 0) return null
-  const n = Number(trimmed)
-  return Number.isFinite(n) ? n : null
-}
 
 function goBack() {
   if (router.canGoBack()) router.back()
@@ -57,6 +45,7 @@ function CommentsScreen({ event, kind, level }: { event: number; kind?: string; 
   const [sending, setSending] = useState(false)
   const [sendErr, setSendErr] = useState<string | null>(null)
   const [sendGone, setSendGone] = useState(false)
+  const [blocked, setBlocked] = useState(false)
   const sendingRef = useRef(false)
   const aliveRef = useRef(true)
 
@@ -71,6 +60,10 @@ function CommentsScreen({ event, kind, level }: { event: number; kind?: string; 
     () => feed.data?.pages.flatMap((p) => p.items).find((x) => x.id === event),
     [feed.data, event],
   )
+  const about = useMemo(
+    () => eventAbout(event, qc.getQueryData<InfiniteData<NotificationPage, unknown>>(socialKeys.notifications()), kind, level),
+    [qc, event, kind, level],
+  )
   const comments = useMemo(
     () => list.data?.pages.flatMap((p) => p.items) ?? [],
     [list.data],
@@ -78,18 +71,20 @@ function CommentsScreen({ event, kind, level }: { event: number; kind?: string; 
 
   const gone = sendGone || (list.error instanceof ApiFailure && list.error.status === 404)
   const left = MAX_BODY - [...body].length
-  const validKind = isMilestoneKind(kind) ? kind : null
-  const levelNum = parseLevel(level)
 
+  // Limit serverlə eyni (Unicode kod nöqtələri ilə) yoxlanır; qəbul olunmayan artıq simvol `clientId`-ni yeniləmir.
   // Yeni mətn yeni şərh sayılır; redaktəsiz təkrar cəhddə eyni `clientId` qalır ki, dublikat yaranmasın.
   const onChange = (v: string) => {
-    setBody(v)
+    const chars = [...v]
+    const next = chars.length > MAX_BODY ? chars.slice(0, MAX_BODY).join('') : v
+    if (next === body) return
+    setBody(next)
     setSendErr(null)
     setClientId(newClientId())
   }
 
   const send = async () => {
-    if (sendingRef.current) return
+    if (blocked || sendingRef.current) return
     const c = checkCommentBody(body)
     if (!c.ok) {
       setSendErr(c.code === 'bad_body' ? t.comments.badBody : errorText('link_not_allowed'))
@@ -127,11 +122,14 @@ function CommentsScreen({ event, kind, level }: { event: number; kind?: string; 
         <FeedCard
           item={item}
           compact
-          onBlocked={() => { void qc.invalidateQueries({ queryKey: socialKeys.comments(event) }) }}
+          onBlocked={() => {
+            setBlocked(true)
+            void qc.invalidateQueries({ queryKey: socialKeys.comments(event) })
+          }}
         />
-      ) : validKind !== null && levelNum !== null ? (
+      ) : about !== null ? (
         <Card>
-          <P>{t.comments.about(msShort(validKind, levelNum))}</P>
+          <P>{t.comments.about(msShort(about.kind, about.level))}</P>
         </Card>
       ) : null}
 
@@ -142,7 +140,6 @@ function CommentsScreen({ event, kind, level }: { event: number; kind?: string; 
             label={t.comments.inputLabel}
             placeholder={t.comments.ph}
             multiline
-            maxLength={MAX_BODY}
             value={body}
             onChangeText={onChange}
             editable={!sending}
@@ -160,7 +157,7 @@ function CommentsScreen({ event, kind, level }: { event: number; kind?: string; 
               testID="comment-send"
               icon="send"
               label={t.comments.send}
-              disabled={!body.trim() || sending}
+              disabled={!body.trim() || sending || blocked}
               loading={sending}
               onPress={() => { void send() }}
               style={s.sendBtn}
