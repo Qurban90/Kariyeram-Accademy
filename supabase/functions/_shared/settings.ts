@@ -79,7 +79,12 @@ export async function avatar(db: Db, store: AvatarStore | undefined, user: strin
     await drop(path, 'rpc_failed')
     throw e
   }
-  if (r && r.error) {
+  // Gözlənilməz cavab (null, obyekt deyil): yeni fayl silinir, 500 internal (DB vəziyyəti dəyişməyib sayılır).
+  if (!r || typeof r !== 'object') {
+    await drop(path, 'bad_rpc_result')
+    throw new ApiError('internal', 500)
+  }
+  if (r.error) {
     await drop(path, 'rejected')
     unwrap(r)
   }
@@ -87,10 +92,18 @@ export async function avatar(db: Db, store: AvatarStore | undefined, user: strin
   return { avatar_url: s.publicUrl(path) }
 }
 
+/**
+ * Avatarı silmək. DB vəziyyəti həlledicidir: `clear_avatar` yolu sildikdən sonra fayl silinməsi yalnız cəhddir
+ * (fayl yoxdursa, Storage xəta verirsə və ya Storage konfiqurasiya olunmayıbsa jurnal yazılır, cavab yenə uğurludur).
+ * Yetim faylları S5-in `maintenance_cleanup`-ı süpürür (DATABASE.md).
+ */
 export async function removeAvatar(db: Db, store: AvatarStore | undefined, user: string, log: Log = noop) {
-  const r = unwrap(await db.rpc<Record<string, unknown>>('clear_avatar', { p_user: user }))
-  if (typeof r.old_path === 'string' && store) {
-    await store.remove(r.old_path).catch((e) => log('avatar_remove_failed', { why: 'cleared', err: String(e).slice(0, 200) }))
+  const raw = await db.rpc<Record<string, unknown> | null>('clear_avatar', { p_user: user })
+  if (!raw || typeof raw !== 'object') throw new ApiError('internal', 500)
+  const r = unwrap(raw)
+  if (typeof r.old_path === 'string') {
+    if (!store) log('avatar_orphan', { why: 'storage_not_configured' })
+    else await store.remove(r.old_path).catch((e) => log('avatar_remove_failed', { why: 'cleared', err: String(e).slice(0, 200) }))
   }
   return { avatar_url: null }
 }
