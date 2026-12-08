@@ -26,6 +26,7 @@ export interface GuestState { hooks: StoredHooks | null; diag: GuestDiag | null;
 const MAX_ANSWERS = 10
 /** Serverin bir cavab üçün qəbul etdiyi ən böyük vaxt (complete_onboarding: 7 rəqəm). */
 const MAX_MS = 9_999_999
+// Hook dəyərləri: api.ts-dəki tiplərlə eyni; Edge `_shared/onboarding.ts` və DB `complete_onboarding` də eyni siyahını yoxlayır.
 const GOALS: readonly Goal[] = ['dq', 'magistr', 'both']
 const MINUTES: readonly DailyMinutes[] = [10, 20, 40]
 const LEVELS: readonly StudyLevel[] = ['new', 'some', 'strong']

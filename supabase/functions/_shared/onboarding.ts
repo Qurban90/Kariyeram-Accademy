@@ -7,6 +7,8 @@ import { ApiError } from './errors.ts'
 export interface Hooks { goal: 'dq' | 'magistr' | 'both'; dailyMinutes: 10 | 20 | 40; level: 'new' | 'some' | 'strong' }
 export interface DiagAnswer { question: string; chosen: number | null; ms: number }
 
+// Hook dəyərləri. Eyni siyahı: DB `complete_onboarding` (migrasiya 20261208000001) və klient
+// `apps/app/src/lib/api.ts` + `guest.ts`. Dəyişəndə üçünü də dəyiş.
 const GOALS = ['dq', 'magistr', 'both']
 const MINUTES = [10, 20, 40]
 const LEVELS = ['new', 'some', 'strong']
