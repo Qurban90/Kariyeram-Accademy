@@ -109,6 +109,14 @@ Prioritet: M (Must), S (Should), C (Could).
 | FR-091 | Nailiyyətlər yalnız real məlumatdan: 50/200/500/1000/2500/5000 sual, 7/30/100 gün seriya, sınaq 80/90/100 % (≥ 20 sual), mövzunun tam bitməsi (≥ 10 sual) | S | Təkrarsız (DB unikal açarı); geriyə doldurulanlar bülletendə görünmür; `session/finish` qazanılanları qaytarır | Server hazır (S2); bülleten S4-də |
 | FR-092 | Öz profili: kart, statistika, nailiyyətlər (`profile/get`) | M | `correct_total` yalnız özünə; köhnə seriya göstərilmir | Server hazır (S2, yalnız özü); başqasının profili S3 |
 
+### Bülleten (Dalğa 3, T7; CONTRACTS-WAVE-3 5.3, 5.4)
+
+| ID | Tələb | P | Qəbul meyarı | Status |
+| --- | --- | --- | --- | --- |
+| FR-105 | Dostların və öz nailiyyətlərinin bülleteni, ən yenidən, sonsuz sürüşmə | M | Yalnız dostlar + özü; `show_in_feed`, moderasiya, `backfill`, blok tətbiq olunur; 20-lik açar dəstli səhifə, gizli hadisə `next`-i açmır | Server hazır (S4: DB testi 24); UI B-dədir |
+| FR-106 | "Təbrik et" (like): idempotent, həqiqi say | M | İstənilən vəziyyət, öz hadisəsinə yox, paralel sayğac düzdür, bildiriş birləşir | Server hazır (S4: DB testləri 24, 25) |
+| FR-107 | Şərh yazmaq, oxumaq, yalnız özününkünü silmək | M | 1..300, keçid/termin süzgəci, 5/dəq, `clientId` idempotent, başqasınınkı `forbidden`, bloklananın şərhi görünmür | Server hazır (S4: DB testləri 24, 25) |
+
 ### Dostluq, axtarış, blok, bildiriş (Dalğa 3, T8; CONTRACTS-WAVE-3 5.3, 5.4)
 
 | ID | Tələb | P | Qəbul meyarı | Status |
@@ -116,8 +124,8 @@ Prioritet: M (Must), S (Should), C (Could).
 | FR-100 | Başqasının profili görünmə matrisi ilə (özü, dost, açıq, qapalı, bloklanan, görünməyən) | M | 5.4-ün hər sətri; qapalıda qısa ad və `null` statistika; görünməyən hər üç halda eyni `404` | Server hazır (S3: DB testi 21); UI B-dədir |
 | FR-101 | Dəqiq axtarış: `#nömrə` və ya `@ad` | M | Prefiks yoxdur, 0 və ya 1 kart; `bad_q`; dəqiqədə 10, gündə 200 | Server hazır (S3) |
 | FR-102 | İki tərəfli dostluq: sorğu, ləğv, qəbul, rədd, silmə; dostlar, gələn və göndərilən siyahıları | M | Qarşılıqlı sorğu = dostluq; rədddən 30 gün cooldown; ≤ 1000 dost, ≤ 100 cavabsız, gündə 50 sorğu; 50-lik kursorlu siyahı | Server hazır (S3: DB testləri 21, 22) |
-| FR-103 | Bloklama və blok siyahısı | M | Blok dostluğu, sorğuları, bildirişləri silir; qarşılıqlı görünmə bağlanır; blokdan çıxmaq dostluğu bərpa etmir | Server hazır (S3); like/şərh təmizliyi S4-də |
-| FR-104 | Tətbiqdaxili bildirişlər və tab nişanı (`social/summary`) | S | Dostluq sorğusu və qəbulu; alanın ayarı tətbiq olunur; oxunma (hamısı / `upTo`) | Server hazır (S3); like/şərh bildirişi S4-də; uzaq push Q6 (sonra) |
+| FR-103 | Bloklama və blok siyahısı | M | Blok dostluğu, sorğuları, bildirişləri silir; qarşılıqlı görünmə bağlanır; blokdan çıxmaq dostluğu bərpa etmir | Server hazır (S3; like/şərh təmizliyi S4) |
+| FR-104 | Tətbiqdaxili bildirişlər və tab nişanı (`social/summary`) | S | Dostluq sorğusu və qəbulu; alanın ayarı tətbiq olunur; oxunma (hamısı / `upTo`) | Server hazır (S3, S4: like birləşir, şərhdə preview); uzaq push Q6 (sonra) |
 
 ### Ayarlar və profil (Dalğa 3, T9; CONTRACTS-WAVE-3)
 
@@ -164,6 +172,7 @@ Prioritet: M (Must), S (Should), C (Could).
 | SEC-014 | İmtahan ortasında heç bir sayğac cavabın düzlüyünü göstərmir | DB testi 20 | Hazır (S2) |
 | SEC-013 | Yeni sosial cədvəllər klientə bağlıdır (RLS, siyasət yox), bütün yeni RPC-lər yalnız service_role | DB testi 19 | Hazır (S1 cədvəlləri) |
 | SEC-015 | Sosial cavablarda daxili UUID yoxdur; blok iki istiqamətdə görünməni, axtarışı, sorğunu və bildirişi bağlayır; dostluq yazıları yarışsızdır | DB testləri 21, 22 | Hazır (S3) |
+| SEC-016 | Bülletendə IDOR yoxdur (başqasının şərhini silmək, görünməyən hadisəyə like/şərh), sayğaclar paralel yazıda düzdür, səhifələmə gizli hadisəni sızdırmır | DB testləri 24, 25 | Hazır (S4) |
 | SEC-008 | Android ekran şəkli qadağası, iOS aşkarlama | expo-screen-capture | Qismən (kod var; native cihazda yoxlanmayıb) |
 | PRIV-001 | Minimal məlumat: ad, e-poçt və/və ya telefon | Sxem | Hazır |
 | PRIV-002 | Silinmə və ixrac | DB testi | Hazır |

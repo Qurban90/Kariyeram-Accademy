@@ -93,6 +93,10 @@ Qeydiyyatdan əvvəlki mini səviyyə testi üçün iki girişsiz marşrut var (
 | S | Başqasına saxta bildiriş yazmaq | `notifications` klientə bağlıdır; yalnız `_notify` (service_role), aktor tokendən, blok və alanın ayarı yoxlanır | DB testi 21 |
 | T | Dostluq sorğusunun vəziyyət maşınını yarışla pozmaq (iki sətir, qəbul olunmuş ləğv) | Cütə bir sətir (PK + `user_a < user_b`), cüt kilidi altında ardıcıl yazı | DB testi 22 (paralel sessiyalar) |
 | D | Bloklanmış istifadəçinin sorğu/bildirişlə təqibi | Blok sorğu, dostluq və bildirişləri silir; bloklayana sorğu `not_found`; rədddən 30 gün `request_cooldown`; cavabsız ≤ 100, gündə 50 | DB testi 21, 22 |
+| T | IDOR: başqasının şərhini silmək, görünməyən hadisəyə like/şərh (dost olmayan, gizli, `show_in_feed = false`, bloklayan, təxmin edilmiş id) | Aktor tokendən; silmə yalnız `user_id = p_user` (`forbidden`); hər yazı və oxuda `_can_see_event`, görünməyən → eyni `not_found`; görünmə yoxlamasından əvvəl limit | DB testi 24 |
+| T | Paralel like/unlike və şərhlə sayğacı pozmaq | Sayğac yalnız trigger-lə, hadisə sətrinin kilidi altında; like cavabı həqiqi say; `clientId` unikal | DB testi 25 (paralel sessiyalar) |
+| I | Bülleten səhifələməsi ilə gizli hadisənin varlığını bilmək (`next`/kursor) | `next` yalnız növbəti görünən hadisədən; gizli hadisə id-si ilə kursor boş səhifə verir | DB testi 24 |
+| D | Şərh/like seli, şərhdə keçid və təhqir | Şərh 5/dəq, 200/gün; like 60/1000; keçid və termin süzgəci; blok qarşılıqlı like/şərhləri silir | DB testi 24 |
 
 ## 4. Risk reyestri
 
@@ -120,6 +124,7 @@ Qeydiyyatdan əvvəlki mini səviyyə testi üçün iki girişsiz marşrut var (
 | R-21 | Blok statusunun dolayı bilinməsi: bloklanan istifadəçi bloklayanın kartını görməsə də, eyni nömrə əvvəl görünüb sonra `not_found` olursa bloklandığını təxmin edə bilər | Orta | Aşağı | Aşağı | Bilərəkdən qəbul olunub (kontrakt 5.4): "yoxdur", "razılıq verməyib" və "bloklayıb" eyni cavabdır; bloklananın blok cəhdi də `not_found`-dur. Tam gizlətmə mümkün deyil |
 | R-22 | Rədd olunan sorğunun göndərəni 30 gün ərzində `request_cooldown` alaraq rədd edildiyini bilir | Yüksək | Aşağı | Aşağı | Kontraktın seçimi (təcavüzə qarşı); alternativ (göndərənə `outgoing` göstərmək) sorğu siyahısını yalançı edərdi |
 | R-23 | Avatar JPEG-inin cədvəl seqmentləri (DQT/DHT/DRI) və skan baytları struktur yoxlanmadan köçürülür: xüsusi qurulmuş fayl başqa istifadəçilərin telefonundakı şəkil dekoderinə yönəlmiş pozuq cədvəl və ya əlavə məlumat daşıya bilər | Aşağı | Orta | Orta | Qəbul olunmuş qalıq risk (rəy, 2026-12-08). EXIF/GPS/XMP/COM silinməsi dürüst fayllar üçün işləyir (`jpeg.test.ts`); EOI-dən sonrakı baytlar rədd olunur. Növbəti addım (izləmə): cədvəllərin struktur yoxlaması (DQT 64/128 bayt, DHT say cəmi ≤ 256) və ya serverdə yenidən kodlaşdırma (təmiz JS kodek; Edge CPU dəyəri ölçülməli) |
+| R-24 | Like bildirişinin `count`-u like/unlike/like təkrarı ilə şişə bilər (eyni istifadəçinin təkrar like-ı oxunmamış bildirişdə yenidən sayılır) | Orta | Aşağı | Aşağı | Like limiti (60/dəq) ilə məhduddur; sayğac (`like_count`) düzdür, yalnız bildiriş mətnindəki say təxminidir |
 | R-14 | Dayandırılmış istifadəçi PostgREST ilə öz məlumatını oxumağa davam edir (JWT yerli yoxlanır, ≤ 1 saat) | Orta | Aşağı | Aşağı | Yazma əməliyyatlarının hamısı Edge API-dən keçir və dərhal bağlanır; yalnız öz məlumatı oxunur |
 
 ## 5. Sirlər

@@ -41,6 +41,7 @@ Migrasiyalar (`supabase/migrations`), ardıcıllıqla:
 | Admin | `is_admin`, `admin_find_users`, `admin_suspend`, `admin_unsuspend`, `admin_set_role`, `admin_audit`, `admin_set_config` |
 | Dalğa 2 | `public_rate_take`, `diagnostic_items`, `diagnostic_check`, `complete_onboarding`, `set_tour_done`, `staff_set_question_diagnostic` |
 | Dalğa 3 (S1) | `_fold`, `_actor_ok`, `_user_rate`, `_premium`, `_text_ok`, `_username_check`, `_settings_json`, `settings_get`, `settings_profile`, `settings_privacy`, `settings_notify`, `set_avatar`, `clear_avatar`, `account_security` |
+| Dalğa 3 (S4) | `_feed_like_count`, `_feed_comment_count` (trigger), `_can_see_event`, `_comment_json`, `_block_cleanup` (like/şərhlə), `feed_list`, `feed_like`, `feed_comments`, `feed_comment_add`, `feed_comment_delete`, `notifications_list` (preview) |
 | Dalğa 3 (S3) | `_user_by_no`, `_blocked`, `_friends`, `_relation`, `_card`, `_pair_key`, `_pair_lock`, `_friends_count`, `_friends_raw`, `_milestones_public`, `_notify`, `_block_cleanup`, `_unread_count`, `_friend_accept`, `profile_view` (yeni versiya), `profile_search`, `friend_request`, `friend_cancel`, `friend_respond`, `friend_remove`, `friends_list`, `block_set`, `blocks_list`, `notifications_list`, `notifications_read`, `social_summary` |
 | Dalğa 3 (S2) | `_ms_levels`, `_baku_today`, `_milestone`, `_stats_on_answer`, `_milestones_json`, `_session_milestones`, `_stats_json`, `_card_full`, `profile_view`; yeni versiyalar: `submit_answer`, `finish_session`, `library_open` |
 | Xidmət | `maintenance_cleanup` (pg_cron: `karyeram-cleanup`, hər gün 00:17 UTC) |
@@ -80,6 +81,15 @@ Migrasiyalar (`supabase/migrations`), ardıcıllıqla:
 - Geriyə doldurma (migrasiyada): `user_library_reads` audit `library_open`-dan (mövcud konspektlər); `user_stats` hər profil üçün (`answers` ⋈ `test_sessions`; imtahanın düz cavabları yalnız bitmiş sessiyadan; seriya boşluq-ada üsulu); `feed_events` `backfill = true` (keçilmiş `solved`, `streak_longest`-ə qədər `streak`, fənn üzrə ən yaxşı imtahan, kartla tam görülmüş mövzular). `on conflict do nothing`: mövcud sətirlərə toxunmur, ikinci işə salma 0 dəyişiklik (test 20). Deploy anında köhnə funksiya ilə yazılan bir neçə cavab sayılmaya bilər.
 - İsti yol: `_stats_on_answer` PK ilə **bir** `UPDATE` (kilid onun içində), `feed_events`-ə yazı yalnız həd keçiləndə; hesab sətri yoxdursa bir dəfə `insert`. Ölçüm `scripts/bench-answer.sh` (lokal klaster; 300 tələbə, 150 000 cavab/baxış/kart; yalnız `submit_answer`, 6 000 çağırış): p50 0.218 → 0.265 ms və 0.215 → 0.268 ms, p95 0.310 → 0.352 ms və 0.260 → 0.306 ms (iki qaçış; ≈ +0.045 ms, RPC vaxtının ≈ 15 %-i). Uçdan-uca (HTTP, `tests/load`) ölçülməyib. Migrasiya (geriyə doldurma daxil) bu məlumatda ≈ 0.3 s.
 - `profile_view(p_viewer, p_no)`: S2-də yalnız özü; `_card_full` (S3-də `_card(v, t)` onun üzərində qurulacaq), `_stats_json` (`streak_shown`), `_milestones_json`.
+
+### Dalğa 3, S4: bülleten (migrasiya `20261209000005_feed.sql`)
+
+- Fayl nömrəsi: kontraktda `…04`; rəy düzəlişi migrasiyası (`…04`) S3-dən sonra yazıldığı üçün S4 = `…05`, S5 `…06` olmalıdır.
+- `feed_likes (event_id, user_id)` pk, indeks `(user_id)`. `feed_comments`: `body` 1..300, `client_id` (`unique (user_id, client_id)`: təkrar göndəriş eyni sətir), `hidden_at/hidden_by` (S5), indekslər `(event_id, id desc)`, `(user_id, created_at desc)`, `(hidden_by)`. Silmə sərtdir. `notifications.comment_id` → `feed_comments` FK (`on delete cascade`, `not valid` + `validate`). RLS, siyasət yox.
+- Sayğaclar yalnız trigger-lərlə: `feed_likes` insert/delete → `like_count ± 1`; `feed_comments` insert/delete/`hidden_at` dəyişməsi → yalnız görünən şərhlər `comment_count`-da. Yeniləmə `feed_events` sətrinin kilidi altındadır: paralel like/unlike və şərh əlavə/silmədə sayğac sətir sayına bərabər qalır, `feed_like` cavabındakı say həqiqidir (DB testi 25: 8 paralel like → cavablar 1..8, sayğac 8).
+- `_can_see_event(v, e)`: `hidden_at is null`, `not backfill`, və sahib `v` və ya (`show_in_feed`, `_friends`, `_consented`). Blok dostluğu sildiyi üçün bloklu cüt avtomatik düşür.
+- `feed_list`: mənbələr = özü + dostlar (show_in_feed, razılıq); hər mənbədən `feed_events (user_id, id desc)` indeksi ilə ən çox 21 sətir (`lateral`), birləşmə, `id desc limit 21`; `next` = 20-ci id, yalnız 21-ci görünən varsa. Dost ≤ 1000: ən çox 21 000 indeks sətri oxunur (adətən hadisə azdır).
+- Limitlər: `like` 60/1000, `comment` 5/200 (`_user_rate`); hər ikisi görünmə yoxlamasından əvvəl (görünməyən id ilə yoxlama da sayılır).
 
 ### Dalğa 3: S1–S2 rəyinin düzəlişləri (migrasiya `20261209000004_review_s1s2.sql`)
 

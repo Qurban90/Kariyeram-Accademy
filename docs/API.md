@@ -15,7 +15,7 @@
 
 | Marşrut | Gövdə | Cavab | Qeyd |
 | --- | --- | --- | --- |
-| `account/consent` | `docs: string[1..5]`, `displayName?` | `{onboarded}` | Cari versiyalar qeyd olunur. Ad `settings/profile` ilə eyni yoxlamadan keçir (2026-12-08): `400 bad_name` (uzunluq, görünməz simvol), `name_reserved`, `name_mixed_script`, `content_blocked` |
+| `account/consent` | `docs: string[1..5]`, `displayName?` | `{onboarded}` | Cari versiyalar qeyd olunur. Ad `settings/profile` ilə eyni yoxlamadan keçir (2026-12-08): `400 bad_name` (uzunluq, görünməz simvol), `name_reserved`, `name_mixed_script`, `bad_body`, `bad_clientId`, `bad_event`, `bad_liked`, `bad_comment`, `content_blocked` |
 | `account/revoke` | `doc: marketing\|recording` | `{ok}` | Məcburi sənədlər geri götürülmür |
 | `account/export` | — | şəxsi məlumat JSON | Cavab açarları daxil deyil |
 | `account/delete` | `confirm: "SİL"` | `{ok}` | Şəxsi məlumat silinir, audit anonim qalır |
@@ -130,6 +130,21 @@ Başqa istifadəçi yalnız `no` (tələbə nömrəsi, tam ədəd `1..9 999 999 
 - Görünmə (5.4): özü → hamısı (`correct_total` daxil, gizlədilmiş nailiyyət də); dost → `full`, `correct_total: null`, `friends_count`, `friends_since`; dost deyil, açıq profil → `full`, statistika, `friends_since: null`; dost deyil, qapalı → `full: false`, qısa ad (`Aysel M.`), `private: true`, `stats/milestones/friends_count: null` (onun sənə gözləyən sorğusu varsa ad tam, statistika yenə yox); bloklamısan → `blocked_by_me`, qısa ad, hamısı `null`. Başqasına moderasiya ilə gizlədilmiş nailiyyət göstərilmir.
 - Dost siyahısı başqasına heç vaxt verilmir (yalnız say). Razılığını geri götürmüş istifadəçi hər yerdə (profil, axtarış, siyahı, say, bildiriş) "yoxdur" sayılır.
 - Bildiriş yalnız serverin öz RPC-lərindən yaranır (`friend_request`, `friend_accept`; S4: `like`, `comment`); alanın `notify` ayarı (`friend_requests` hər iki dostluq bildirişini idarə edir) və blok yoxlanır; eyni aktorun dostluq sorğusu bildirişi bir dənədir.
+
+### Bülleten, like, şərh (Dalğa 3, S4; CONTRACTS-WAVE-3 5.3 "T7", 5.4)
+
+Yazılar (`feed/like`, `feed/comment`) `_actor_ok`: `403 suspended` / `consent_required`; oxuma baxanın razılığını tələb edir. Görünməyən hadisə (dost deyil, `show_in_feed = false`, moderasiya ilə gizli, geriyə doldurulmuş, bloklu cüt, olmayan və ya təxmin edilmiş id) hər yerdə eyni `404 not_found`.
+
+| Marşrut | Gövdə | Cavab | Xəta / qeyd |
+| --- | --- | --- | --- |
+| `feed/list` | `before?: int` | `{ items: FeedItem[], next: number \| null }` | 20-lik, `id desc`; dostlar (`show_in_feed`, razılıq) ∪ özü; `backfill` və gizlədilmiş yox; `next` yalnız növbəti görünən hadisə varsa (gizli hadisələr `next`-i açmır); açar dəstli: yeni hadisə sonrakı səhifəni dəyişmir |
+| `feed/like` | `event: int, liked: boolean` | `{ event, liked, like_count }` | İstənilən vəziyyət (toggle yox), idempotent; `like_count` həqiqidir. `400 self_target` (öz hadisəsi), `404 not_found`, `429 rate_limited` (dəqiqədə 60, gündə 1000; görünməyən id cəhdləri də sayılır). Yeni like → sahibinə bildiriş (oxunmamış bir sətir, `count` artır) |
+| `feed/comments` | `event: int, before?: int` | `{ items: Comment[], next }` | 30-luq, ən yenidən; gizlədilmiş, razılıqsız və baxanla arasında blok olan müəllifin şərhləri süzülür; müəllif kartı `_card` ilə (qapalı və dost deyilsə qısa ad) |
+| `feed/comment` | `event: int, body: str 1..300, clientId: uuid` | `Comment` | `400 bad_body` (trim, 1..300 Unicode simvolu: kod nöqtəsi), `400 bad_clientId`, `400 link_not_allowed`, `400 content_blocked`, `404 not_found`, `429 rate_limited` (dəqiqədə 5, gündə 200). Eyni `clientId` → eyni şərh (200), limit yenidən sayılmır. Öz hadisəsinə yazmaq olar (bildiriş yox) |
+| `feed/comment/delete` | `comment: int` | `{ deleted: true }` | Yalnız müəllif: başqasının şərhi (hadisə sahibi də) `403 forbidden`; olmayan şərh `{ deleted: true }`. Sərt silmə; şərhin bildirişi də silinir. Dayandırılmış hesab da öz şərhini silə bilər |
+
+- `FeedItem` = `{ id, kind, level, payload, created_at, actor: UserCard & { me }, like_count, liked_by_me, comment_count }`; `Comment` = `{ id, author: UserCard, body, created_at, mine }` (`clientId` geri qaytarılmır).
+- Bildiriş `comment` üçün `preview` = şərhin ilk 80 simvolu. Blok iki tərəfin bir-birinin hadisələrinə like və şərhlərini silir.
 
 ### Profil JSON sahələri (Dalğa 2)
 

@@ -169,6 +169,12 @@ S2 isti yolu (`_stats_on_answer`) DB səviyyəsində ölçülüb (DATABASE.md: R
 2. **Funksiyalar:** `api` funksiyası yenidən yerləşdirilir (yeni marşrutlar `_shared/router.ts`-dədir); yeni sirr yoxdur.
 3. **Yoxlama:** iki test hesabı ilə: A `profile/search {q:"#<B nömrəsi>"}` → kart; `friend/request {no}` → `outgoing`; B `social/summary` → `incoming: 1`; B `friend/respond {no, accept:true}` → `friend`; A `profile/get {no}` → `relation: friend`. SQL Editor: `select count(*) from public.friendships;` və `select count(*) from public.notifications;` artır. Klientin birbaşa oxuması bağlıdır: anon/authenticated açarla `/rest/v1/friendships` boş və ya 401/403.
 
+## Dalğa 3, S4: bülleten (migrasiya `20261209000005`)
+
+1. **Sıra:** `…03` (S3) və `…04` (rəy düzəlişi) sonra. İki yeni boş cədvəl, iki trigger (yalnız yeni cədvəllərdə), `notifications`-a FK (`not valid` + `validate`; cədvəl yenidir). `lock_timeout 5s`. **Fayl adı kontraktdakından fərqlidir (`…05`)**: S5 migrasiyası `…06` adlanmalıdır.
+2. **Funksiyalar:** `api` yenidən yerləşdirilir (`feed/*` marşrutları); yeni sirr yoxdur.
+3. **Yoxlama:** iki dost hesabla: biri test bitirib nailiyyət qazanır (və ya SQL Editor-da `feed_events`-ə `[DEMO]` hadisə) → digəri `feed/list` → hadisə görünür; `feed/like {event, liked:true}` iki dəfə → `like_count: 1`; `feed/comment` eyni `clientId` ilə iki dəfə → eyni `id`; sahib `notifications/list` → `like` və `comment` (`preview`). `select id, like_count, comment_count from public.feed_events order by id desc limit 5;` sətir saylarına bərabər.
+
 ## 6. Geri qaytarma
 
 - Funksiyalar: əvvəlki commit-dən yenidən deploy.
