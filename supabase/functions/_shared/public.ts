@@ -22,8 +22,12 @@ export interface PublicDeps {
   secret: string | undefined
   /** CLIENT_IP_HEADER (istəyə bağlı): verilibsə IP yalnız bu başlıqdan oxunur. */
   ipHeader?: string
+  /** TRUSTED_PROXY_HOPS: x-forwarded-for-un sağdan neçənci elementi (0 = x-forwarded-for işlədilmir; defolt). */
+  hops?: number
   log: (msg: string, data: Record<string, unknown>) => void
   now?: Date
+  /** "İzolyatda gündə bir dəfə" jurnal qeydləri üçün yaddaş (testlərdə hər dəfə yeni). */
+  once?: Set<string>
 }
 
 type Handler = (db: Db, body: Record<string, unknown>) => Promise<unknown>
@@ -94,22 +98,72 @@ export function parseIp(raw: string): { v: 4 | 6; addr: string } | null {
   return { v: 6, addr: g.join(':') }
 }
 
+/** IPv4 xüsusi diapazonlar (qlobal deyil): [şəbəkə, prefiks uzunluğu]. */
+const V4_SPECIAL: [number, number][] = [
+  [0x00000000, 8], // 0.0.0.0/8 "bu şəbəkə"
+  [0x0a000000, 8], // 10/8 (RFC 1918)
+  [0x64400000, 10], // 100.64/10 (CGNAT, RFC 6598)
+  [0x7f000000, 8], // 127/8 loopback
+  [0xa9fe0000, 16], // 169.254/16 link-local
+  [0xac100000, 12], // 172.16/12 (RFC 1918)
+  [0xc0000000, 24], // 192.0.0/24 IETF
+  [0xc0000200, 24], // 192.0.2/24 sənədləşdirmə
+  [0xc0a80000, 16], // 192.168/16 (RFC 1918)
+  [0xc6120000, 15], // 198.18/15 benchmark
+  [0xc6336400, 24], // 198.51.100/24 sənədləşdirmə
+  [0xcb007100, 24], // 203.0.113/24 sənədləşdirmə
+  [0xe0000000, 4], // 224/4 multicast
+  [0xf0000000, 4], // 240/4 reserved + 255.255.255.255
+]
+
 /**
- * Müştəri IP-si yalnız platformanın qoyduğu başlıqdan. x-forwarded-for-un BİRİNCİ elementi heç vaxt oxunmur: onu klient
- * yazır, proksilər isə sona əlavə edir. Sıra: `CLIENT_IP_HEADER` (verilibsə yalnız o, siyahıdırsa sonuncu element) →
- * `cf-connecting-ip` → x-forwarded-for-un SONUNCU elementi. Supabase Edge-də hansının gəldiyi rəsmi sənəddə yoxdur
- * (YOXLANMAYIB, docs/DEPLOYMENT.md: deploydan əvvəlki yoxlama siyahısı). Kanonik ünvan və ya null.
+ * Yalnız qlobal (internetdə marşrutlanan) ünvan limit mənbəyi ola bilər. Xüsusi ünvan (RFC 1918, loopback, link-local,
+ * CGNAT, unique-local və s.) başlıqda görünürsə, o, klient deyil, infrastrukturdur (proksi, şlüz): onu qəbul etsək
+ * bütün qonaqlar səssizcə bir açara düşərdi. IPv6: yalnız 2000::/3 (qlobal unicast), sənədləşdirmə 2001:db8::/32 xaric.
  */
-export function clientIp(h: Headers, only?: string): string | null {
-  const last = (name: string) => {
-    const v = h.get(name)
-    if (!v) return null
-    return parseIp(v.split(',').at(-1) ?? '')?.addr ?? null
+export function isGlobal(p: { v: 4 | 6; addr: string }): boolean {
+  if (p.v === 4) {
+    const n = p.addr.split('.').reduce((a, o) => a * 256 + Number(o), 0)
+    return !V4_SPECIAL.some(([net, len]) => Math.floor(n / 2 ** (32 - len)) === Math.floor(net / 2 ** (32 - len)))
   }
-  if (only) return last(only.toLowerCase())
+  const first = parseInt(p.addr.slice(0, 4), 16)
+  return first >= 0x2000 && first <= 0x3fff && !p.addr.startsWith('2001:0db8:')
+}
+
+export interface IpConfig {
+  /** CLIENT_IP_HEADER: verilibsə yalnız bu başlıq (siyahıdırsa sağdan `hops`-cu element, defolt 1). */
+  header?: string
+  /** TRUSTED_PROXY_HOPS: cf-connecting-ip yoxdursa x-forwarded-for-un sağdan neçənci elementi. 0/undefined: işlədilmir. */
+  hops?: number
+}
+
+/**
+ * Müştəri IP-si yalnız platformanın qoyduğu başlıqdan. Qaydalar:
+ * - x-forwarded-for-un SOLDAKI elementləri klientindir (proksilər sağa əlavə edir): yalnız sağdan sayılır.
+ * - Başlıq VARSA, amma dəyəri zədəli, siyahı və ya qlobal olmayan ünvandırsa → IP yoxdur (növbəti başlığa keçilmir:
+ *   əks halda klient zədəli dəyər göndərib ehtiyat mənbəyə keçidi özü seçərdi). Yalnız başlıq YOXDURSA növbətiyə keçilir.
+ * - Sıra: `CLIENT_IP_HEADER` (verilibsə yalnız o) → `cf-connecting-ip` → `TRUSTED_PROXY_HOPS` > 0 olarsa
+ *   x-forwarded-for-un sağdan N-ci elementi. Defolt hops = 0 (ehtiyatlı): x-forwarded-for ümumiyyətlə oxunmur, çünki
+ *   neçə proksinin əlavə etdiyi bilinmir (CDN → şlüz → runtime zəncirində sonuncu element infrastrukturdur).
+ * Supabase Edge-də hansı başlığın gəldiyi rəsmi sənəddə yoxdur (YOXLANMAYIB, docs/DEPLOYMENT.md yoxlama siyahısı).
+ */
+export function clientIp(h: Headers, cfg: IpConfig = {}): { ip: string | null; source: string } {
+  const pick = (name: string, hops: number): string | null | undefined => {
+    const v = h.get(name)
+    if (v === null) return undefined
+    const parts = v.split(',')
+    if (parts.length < hops) return null
+    const p = parseIp(parts[parts.length - hops]!)
+    return p && isGlobal(p) ? p.addr : null
+  }
+  if (cfg.header) {
+    const name = cfg.header.toLowerCase()
+    return { ip: pick(name, cfg.hops && cfg.hops > 0 ? cfg.hops : 1) ?? null, source: name }
+  }
   const cf = h.get('cf-connecting-ip')
-  const fromCf = cf ? parseIp(cf)?.addr ?? null : null
-  return fromCf ?? last('x-forwarded-for')
+  if (cf !== null) return { ip: cf.includes(',') ? null : pick('cf-connecting-ip', 1) ?? null, source: 'cf-connecting-ip' }
+  if (cfg.hops && cfg.hops > 0) return { ip: pick('x-forwarded-for', cfg.hops) ?? null, source: `x-forwarded-for#${cfg.hops}` }
+  return { ip: null, source: 'none' }
 }
 
 /** Limit mənbəyi: IPv4 olduğu kimi, IPv6 /64 şəbəkəsi (kanonik ünvanın ilk 4 hextet-i). */
@@ -126,15 +180,32 @@ export async function ipKey(bucket: string, secret: string, now: Date): Promise<
   return Array.from(sig, (b) => b.toString(16).padStart(2, '0')).join('')
 }
 
+/** Modul səviyyəsində (izolyat ömrü boyu) "gündə bir dəfə" yaddaşı; testlər deps.once ilə öz yaddaşını verir. */
+const isolateOnce = new Set<string>()
+
+/** Eyni hadisəni izolyatda UTC günü ərzində bir dəfə jurnala yazır (jurnal selinin qarşısı). */
+function logOnce(d: PublicDeps, event: string, data: Record<string, unknown>): void {
+  const seen = d.once ?? isolateOnce
+  const k = `${event}|${(d.now ?? new Date()).toISOString().slice(0, 10)}`
+  if (seen.has(k)) return
+  seen.add(k)
+  d.log(event, data)
+}
+
 async function take(d: PublicDeps, key: string): Promise<void> {
-  let r: { ok?: unknown; error?: unknown } | null
+  let r: { ok?: unknown; error?: unknown; reason?: unknown } | null
   try {
-    r = await d.db.rpc<{ ok?: unknown; error?: unknown }>('public_rate_take', { p_key: key })
+    r = await d.db.rpc<{ ok?: unknown; error?: unknown; reason?: unknown }>('public_rate_take', { p_key: key })
   } catch (e) {
     d.log('rate_limiter_error', { err: String(e).slice(0, 200) })
     return
   }
-  if (r && r.ok === false) throw new ApiError('rate_limited', 429)
+  if (r && r.ok === false) {
+    // Gündəlik yeni mənbə həddi doldu: yeni qonaqlar bu gün testə girə bilmir. Klient müqaviləsi bu halı ayırmır,
+    // ona görə klientə adi 429 rate_limited gedir; görünürlük jurnal (rate_capacity) və audit_events (DB) ilədir.
+    if (r.reason === 'capacity') logOnce(d, 'rate_capacity', { hint: 'public_rate_take: gündəlik yeni mənbə həddi doldu (DEPLOYMENT.md, Dalğa 2)' })
+    throw new ApiError('rate_limited', 429)
+  }
   if (!r || r.ok !== true) d.log('rate_limiter_error', { err: String(r?.error ?? 'unexpected') })
 }
 
@@ -148,14 +219,16 @@ export async function handlePublic(route: string, req: { headers: Headers; body:
   const h = Object.prototype.hasOwnProperty.call(handlers, route) ? handlers[route] : undefined
   if (!h) throw new ApiError('not_found', 404)
   if (!d.secret || d.secret.length < MIN_SALT) {
-    d.log('rate_limit_salt_missing', { hint: `RATE_LIMIT_SALT (>= ${MIN_SALT} simvol) təyin edilməyib; girişsiz marşrutlar bağlıdır` })
+    logOnce(d, 'rate_limit_salt_missing', { hint: `RATE_LIMIT_SALT (>= ${MIN_SALT} simvol) təyin edilməyib; girişsiz marşrutlar bağlıdır` })
     throw new ApiError('diagnostic_not_configured', 503)
   }
-  const ip = clientIp(req.headers, d.ipHeader)
+  const { ip, source } = clientIp(req.headers, { header: d.ipHeader, hops: d.hops })
   if (!ip) {
-    d.log('client_ip_missing', { header: d.ipHeader ?? 'cf-connecting-ip | x-forwarded-for (son)' })
+    // Funksiya "səssizcə heç vaxt işləmir" vəziyyətinə düşməsin: gündə bir dəfə, hansı mənbəyə baxıldığı ilə.
+    logOnce(d, 'client_ip_missing', { source, hint: 'CLIENT_IP_HEADER / TRUSTED_PROXY_HOPS (DEPLOYMENT.md, Dalğa 2)' })
     throw new ApiError('ip_unavailable', 503)
   }
+  if (source.startsWith('x-forwarded-for#')) logOnce(d, 'client_ip_source', { source })
   await take(d, await ipKey(rateBucket(ip), d.secret, d.now ?? new Date()))
   return h(d.db, obj(req.body))
 }

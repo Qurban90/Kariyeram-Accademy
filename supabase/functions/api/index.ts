@@ -28,6 +28,8 @@ const appConfig = cachedConfig(() => getAppConfig(supa), Number(env('APP_CONFIG_
 const rateSecret = env('RATE_LIMIT_SALT') || undefined
 // İstehsalda müştəri IP-sinin gəldiyi başlıq yoxlanandan sonra təyin olunur (docs/DEPLOYMENT.md); boşdursa standart sıra.
 const ipHeader = env('CLIENT_IP_HEADER') || undefined
+// x-forwarded-for-un sağdan neçənci elementi müştəridir (0..5). Defolt 0: x-forwarded-for işlədilmir (DEPLOYMENT.md).
+const trustedHops = Math.min(5, Math.max(0, Math.trunc(Number(env('TRUSTED_PROXY_HOPS')) || 0)))
 
 const origins = env('APP_ORIGINS').split(',').map((s) => s.trim()).filter(Boolean)
 
@@ -67,7 +69,7 @@ Deno.serve(async (req) => {
       if (raw === null) return reply({ error: 'too_large' }, 413)
       const body = raw ? JSON.parse(raw) : {}
       const out = await handlePublic(route, { headers: req.headers, body },
-        { db, secret: rateSecret, ipHeader, log: (msg, data) => log('error', msg, { rid, route, ...data }) })
+        { db, secret: rateSecret, ipHeader, hops: trustedHops, log: (msg, data) => log('error', msg, { rid, route, ...data }) })
       log('info', 'api', { rid, route, ms: Date.now() - started })
       return reply(out)
     } catch (e) {
