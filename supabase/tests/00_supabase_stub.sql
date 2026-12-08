@@ -3,6 +3,8 @@
 create schema if not exists auth;
 create schema if not exists extensions;
 create table if not exists auth.users (id uuid primary key, email text, phone text, raw_user_meta_data jsonb not null default '{}'::jsonb);
+-- Dalğa 3 (account_security): parolun olub-olmadığı. Supabase-də sütun var; OTP istifadəçisində boş və ya NULL-dur.
+alter table auth.users add column if not exists encrypted_password text;
 create or replace function auth.uid() returns uuid language sql stable as $$
   select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
 $$;

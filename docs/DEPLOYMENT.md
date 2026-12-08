@@ -132,6 +132,32 @@ cd apps/app && npx eas build --profile production --platform all
 6. Migrasiya kilid gözləməsində 5 saniyədən sonra dayanır (`lock_timeout`); belə olsa uzun tranzaksiya bitəndən sonra təkrar işə salın: fayl təkrar tətbiq oluna bilir (DB testi bunu yoxlayır). DB testi 18 `dblink` genişlənməsini işlədir (yalnız test tranzaksiyasında yaradılır, istehsala aid deyil).
 7. Yoxlama: mövcud istifadəçi girəndə `/welcome`-ə düşmür (`select count(*) from profiles where onboarded_at is not null and onboarding_done_at is null` → 0); `public/diagnostic` hər fəndən 1 sual qaytarır və cavab açarı yoxdur; 11-ci sorğu bir dəqiqədə `429`.
 
+## Dalğa 3, S1: profil və ayarlar (migrasiya `20261209000001`)
+
+1. **Sıra:** əvvəl backend (migrasiya + `api` funksiyası), sonra klient. Köhnə serverdə `settings/*` `404 not_found` qaytarır; klient profil oxumasında yeni sütunlar yoxdursa köhnə sütunlarla oxuyur (`social_schema = false`).
+2. **Migrasiya:** yalnız əlavə; `lock_timeout = 5s` (aşılsa uzun tranzaksiya bitəndən sonra təkrar işə salın, fayl təkrar tətbiq oluna bilir). Mövcud istifadəçilər dərhal açıq profillə qalır (Q4): məxfilik siyasəti mətni bunu deməlidir (R-02).
+3. **Storage:** migrasiya ictimai `avatars` bucket-ini yaradır (256 KB, `image/jpeg`). Yoxlama (SQL Editor): `select id, public, file_size_limit, allowed_mime_types from storage.buckets where id = 'avatars';`. `storage.objects` üçün `avatars`-a aid siyasət **yazmayın** (siyahı və yazı yalnız server).
+4. **Auth ayarları (ixtiyari parol, H4, ADR 0012).** Lokal `supabase/config.toml` dəyişib (`minimum_password_length = 8`, `password_requirements = "letters_digits"`, `[auth.email] secure_password_change = true`). İstehsal üçün `.github/scripts/auth-config.mjs`-ə (orkestratorun faylı, bu dilimdə dəyişdirilməyib) bu açarlar əlavə olunmalıdır — adları Management API sənədində (`v1-update-auth-service-config`, 2026-12-08) yoxlanıb:
+   - `password_min_length: 8`
+   - `password_required_characters: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ:0123456789"` (hərf + rəqəm; sənəddəki enum dəyəri hərfi-hərfinə)
+   - `security_update_password_require_reauthentication: true`
+   Deploydan sonra panel → Authentication → Providers/Passwords-da dəyərlərin göründüyünü yoxlayın. **Yoxlanmayıb (deploydan əvvəl yoxlanmalı):** (a) `secure_password_change` / `security_update_password_require_reauthentication` telefonla (SMS) qeydiyyatlı istifadəçiyə də tətbiq olunurmu və `reauthenticate()` ona SMS göndərirmi; (b) rəsmi sənədə görə nonce yalnız **sessiyası 24 saatdan köhnə** istifadəçidən tələb olunur (R-20): təzə sessiyada `updateUser({ password })` nonce-suz keçir; (c) Auth xəta kodlarının adları (`weak_password`, `same_password`, `reauthentication_not_valid`, `invalid_credentials`) real GoTrue ilə inteqrasiya testində təsdiqlənməyib. HIBP (sızmış parol yoxlaması) Pro plandadır: söndürülü qalır.
+5. **Moderasiya siyahısı (`moderation_terms`):** repoya yazılmır. Sahib 30–100 sözlük siyahı verəndə SQL Editor ilə: `insert into public.moderation_terms (term) values ('<söz>') on conflict do nothing;` (kiçik hərflə, 2..40 simvol). O vaxta qədər yalnız keçid süzgəci və qadağan istifadəçi adları işləyir.
+6. **Deploydan sonra yoxlama:** (a) bir hesabla `settings/get` → `200`, `is_private: false`, `show_in_feed: true`; (b) telefondan avatar yükləyin → cavabdakı `avatar_url` brauzerdə açılır, faylı endirib metadata yoxlayın (məs. `exiftool`: EXIF/GPS yoxdur); (c) `curl "$URL/storage/v1/object/list/avatars" -H "apikey: $ANON" -H "authorization: Bearer $ANON" -d '{"prefix":"a/"}'` boş siyahı və ya xəta qaytarmalıdır (siyahı bağlıdır); (d) eyni istifadəçi adını iki hesabla təyin edin → ikinci `409 username_taken`.
+
+## Dalğa 3, S2: statistika və nailiyyətlər (migrasiya `20261209000002`)
+
+1. **Sıra:** S1 migrasiyasından sonra (`_premium` ondadır), eyni `deploy-backend` qaçışında ola bilər. Migrasiya `submit_answer`, `finish_session`, `library_open`-u əvəz edir; köhnə klient üçün cavab forması eynidir (yalnız `session/finish`-ə `milestones` əlavə olunur).
+2. **Geriyə doldurma** migrasiyanın içindədir (bir tranzaksiya). Lokal ölçüm: 300 tələbə / 150 000 cavab ≈ 0.3 s; pilot bazası daha kiçikdir. Mövcud cədvəllər yalnız oxunur; yeni cədvəllərə FK yaradılarkən `profiles` və `library_items` qısa SHARE ROW EXCLUSIVE alır (`lock_timeout 5s`). Deploy anında köhnə funksiya ilə yazılan bir neçə cavab sayğaca düşməyə bilər (qəbul olunmuş qalıq).
+3. **Yoxlama (SQL Editor):** `select count(*) from public.profiles p left join public.user_stats s on s.user_id = p.id where s.user_id is null;` → 0; `select kind, count(*) from public.feed_events group by kind;` (hamısı `backfill = true` olmalıdır: `select count(*) from public.feed_events where not backfill;` deploydan dərhal sonra 0). Bir test bitirin → `session/finish` cavabında `milestones` massivi; `profile/get` → `stats.answered_total` artıb.
+4. **Rəqəmlər dəyişə bilər:** köhnə telefon hesablaması (test bitən günlər) ilə yeni server seriyası (cavab verilən günlər) fərqlidir; mənbə serverdir, uzlaşdırma yoxdur (kontrakt 4).
+
+## Dalğa 3, S3: dostluq, blok, bildiriş (migrasiya `20261209000003`)
+
+1. **Sıra:** S2-dən sonra (`feed_events`, `_card_full`, `_stats_json` ondadır). Üç yeni boş cədvəl; mövcud cədvəllərə yalnız FK yaradılarkən qısa SHARE ROW EXCLUSIVE (`profiles`, `feed_events`), `lock_timeout 5s`. `profile_view` yeni versiyası köhnə klientin özü üçün çağırışını dəyişmir.
+2. **Funksiyalar:** `api` funksiyası yenidən yerləşdirilir (yeni marşrutlar `_shared/router.ts`-dədir); yeni sirr yoxdur.
+3. **Yoxlama:** iki test hesabı ilə: A `profile/search {q:"#<B nömrəsi>"}` → kart; `friend/request {no}` → `outgoing`; B `social/summary` → `incoming: 1`; B `friend/respond {no, accept:true}` → `friend`; A `profile/get {no}` → `relation: friend`. SQL Editor: `select count(*) from public.friendships;` və `select count(*) from public.notifications;` artır. Klientin birbaşa oxuması bağlıdır: anon/authenticated açarla `/rest/v1/friendships` boş və ya 401/403.
+
 ## 6. Geri qaytarma
 
 - Funksiyalar: əvvəlki commit-dən yenidən deploy.

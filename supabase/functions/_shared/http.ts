@@ -1,8 +1,17 @@
 /** HTTP köməkçiləri: CORS və gövdə oxuma (Deno-dan asılı deyil, vitest ilə test olunur). */
 
 export const MAX_BODY = 64 * 1024
-/** Mətn konspekti (200 000 simvola qədər) üçün yeganə istisna. */
+/** Mətn konspekti (200 000 simvola qədər) üçün istisna. */
 export const MAX_BODY_LIBRARY = 900 * 1024
+/** Avatar: 256 KB JPEG base64-də ≈ 350 KB + JSON; 400 KB (CONTRACTS-WAVE-3 5.1). Yalnız `settings/avatar`. */
+export const MAX_BODY_AVATAR = 400 * 1024
+
+/** Marşrut üzrə gövdə limiti: yalnız adı çəkilən iki marşrut böyükdür, qalan hamısı (naməlum marşrut da) 64 KB. */
+export function bodyLimitFor(route: string): number {
+  if (route === 'staff/library/add') return MAX_BODY_LIBRARY
+  if (route === 'settings/avatar') return MAX_BODY_AVATAR
+  return MAX_BODY
+}
 
 /**
  * CORS: APP_ORIGINS verilməyibsə ACAO başlığı ÜMUMİYYƏTLƏ göndərilmir (native tətbiqə CORS lazım deyil,

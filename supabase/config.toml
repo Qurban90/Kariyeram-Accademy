@@ -180,10 +180,12 @@ enable_anonymous_sign_ins = false
 # Allow/disallow testing manual linking of accounts
 enable_manual_linking = false
 # Passwords shorter than this value will be rejected as weak. Minimum 6, recommended 8 or more.
-minimum_password_length = 6
+# Dalğa 3 (H4, ADR 0012): ixtiyari parol — ən az 8 simvol, hərf və rəqəm. İstehsal: .github/scripts/auth-config.mjs
+# (Management API açarları docs/DEPLOYMENT.md-də yoxlanıb). Qeydiyyat yenə yalnız OTP ilədir.
+minimum_password_length = 8
 # Passwords that do not meet the following requirements will be rejected as weak. Supported values
 # are: `letters_digits`, `lower_upper_letters_digits`, `lower_upper_letters_digits_symbols`
-password_requirements = ""
+password_requirements = "letters_digits"
 
 # Configure passkey sign-ins.
 # [auth.passkey]
@@ -227,7 +229,9 @@ double_confirm_changes = true
 # If enabled, users need to confirm their email address before signing in.
 enable_confirmations = true
 # If enabled, users will need to reauthenticate or have logged in recently to change their password.
-secure_password_change = false
+# Dalğa 3: sessiyası 24 saatdan köhnə istifadəçi parolu yalnız reauthenticate() nonce-u ilə dəyişə bilər (rəsmi sənəd).
+# Klient axını hər dəfə nonce tələb edir; server isə təzə (< 24 saat) sessiyada nonce-suz dəyişikliyə icazə verir (ADR 0012).
+secure_password_change = true
 # Controls the minimum amount of time that must pass before sending another signup confirmation or password reset email.
 max_frequency = "1s"
 # Number of characters used in the email OTP.

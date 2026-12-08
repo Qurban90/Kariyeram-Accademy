@@ -8,7 +8,7 @@ export interface SupaConfig {
   timeoutMs?: number
 }
 
-async function call(cfg: SupaConfig, path: string, init: { method: string; headers?: Record<string, string>; body?: string }) {
+async function call(cfg: SupaConfig, path: string, init: { method: string; headers?: Record<string, string>; body?: string | Uint8Array<ArrayBuffer> }) {
   const ctl = new AbortController()
   const t = setTimeout(() => ctl.abort(), cfg.timeoutMs ?? 8000)
   try {
@@ -117,5 +117,32 @@ export function restStorage(cfg: SupaConfig, bucket: string): StorageDeps {
       const r = await call(cfg, `/storage/v1/object/${bucket}`, { method: 'DELETE', body: JSON.stringify({ prefixes: [path] }) })
       if (!r.ok) throw new Error(`storage remove: ${r.status}`)
     },
+  }
+}
+
+/**
+ * İctimai "avatars" bucket-i (CONTRACTS-WAVE-3 1.3): yazı və silmə yalnız server (service_role); oxu ictimai URL ilə.
+ * Fayl adı həmişə serverin yaratdığı `a/<uuid>.jpg`-dir; `x-upsert: false` mövcud faylın üzərinə yazmır.
+ */
+export interface AvatarStore {
+  put(path: string, bytes: Uint8Array): Promise<void>
+  remove(path: string): Promise<void>
+  publicUrl(path: string): string
+}
+
+export function restAvatars(cfg: SupaConfig, bucket = 'avatars'): AvatarStore {
+  const p = (path: string) => path.split('/').map(encodeURIComponent).join('/')
+  return {
+    async put(path, bytes) {
+      const r = await call(cfg, `/storage/v1/object/${bucket}/${p(path)}`, {
+        method: 'POST', headers: { 'content-type': 'image/jpeg', 'x-upsert': 'false' }, body: new Uint8Array(bytes),
+      })
+      if (!r.ok) throw new Error(`avatar upload: ${r.status}`)
+    },
+    async remove(path) {
+      const r = await call(cfg, `/storage/v1/object/${bucket}`, { method: 'DELETE', body: JSON.stringify({ prefixes: [path] }) })
+      if (!r.ok) throw new Error(`avatar remove: ${r.status}`)
+    },
+    publicUrl: (path) => `${cfg.url}/storage/v1/object/public/${bucket}/${p(path)}`,
   }
 }

@@ -16,7 +16,7 @@ import { secureStorage } from './storage'
 import {
   DIAG_KEY, HOOKS_KEY, WELCOME_KEY,
   clearGuest, finishOnboarding, guestAction, isWelcomeSeen, markWelcomeSeen, parseDiag, parseHooks,
-  readGuest, reconcileGuest, saveDiagAnswer, saveHooks, syncGuest, toOnboardingInput, withAnswer,
+  readGuest, reconcileGuest, resetDiag, saveDiagAnswer, saveHooks, syncGuest, toOnboardingInput, withAnswer,
 } from './guest'
 
 const Q1 = '11111111-1111-4111-8111-111111111111'
@@ -177,6 +177,20 @@ describe('lokal qonaq vəziyyəti və sinxronizasiya', () => {
     expect(await isWelcomeSeen()).toBe(true)
     await clearGuest()
     expect(await readGuest()).toEqual({ hooks: null, diag: null, welcomeSeen: true })
+  })
+
+  it('resetDiag: yalnız test cavabları silinir; hook cavabları və qarşılama bayrağı qalır', async () => {
+    await saveHooks({ goal: 'magistr', dailyMinutes: 10, level: 'some' })
+    await saveDiagAnswer({ question: Q1, chosen: 3, ms: 40 })
+    await markWelcomeSeen()
+    await resetDiag()
+    const g = await readGuest()
+    expect(g.diag).toBeNull()
+    expect(g.hooks).toMatchObject({ goal: 'magistr', dailyMinutes: 10, level: 'some' })
+    expect(g.welcomeSeen).toBe(true)
+    expect(await secureStorage.getItem(DIAG_KEY)).toBeNull()
+    await resetDiag() // boş vəziyyətdə də atmır
+    expect((await readGuest()).hooks).not.toBeNull()
   })
 
   it('syncGuest: uğurda hooks/diag silinir, qarşılama bayrağı qalır', async () => {

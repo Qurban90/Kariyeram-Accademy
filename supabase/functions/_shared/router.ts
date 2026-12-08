@@ -9,8 +9,10 @@ import { itemAnalysis } from './staff.ts'
 import { board } from './board.ts'
 import { parseDiagnostic, parseHooks } from './onboarding.ts'
 import * as library from './library.ts'
+import * as settings from './settings.ts'
+import * as social from './social.ts'
 import { stampPdf, stampText } from './stamp.ts'
-import type { StorageDeps } from './supabase.ts'
+import type { AvatarStore, StorageDeps } from './supabase.ts'
 import type { LiveDeps } from './live.ts'
 import { bool, device, int, obj, oneOf, str, uuid, uuids } from './validate.ts'
 
@@ -20,6 +22,8 @@ export interface Ctx {
   live: LiveDeps
   admin: AdminDeps
   storage?: StorageDeps
+  /** İctimai avatars bucket-i (Dalğa 3). */
+  avatars?: AvatarStore
   log?: (msg: string, data: Record<string, unknown>) => void
 }
 
@@ -27,6 +31,9 @@ type Handler = (ctx: Ctx, body: Record<string, unknown>) => Promise<unknown>
 
 const MODES = ['topic', 'mixed', 'mistakes', 'exam'] as const
 const REPORT_REASONS = ['wrong_answer', 'typo', 'unclear', 'outdated', 'other'] as const
+const FRIEND_KINDS = ['friends', 'incoming', 'outgoing'] as const
+/** Başqa istifadəçi: yalnız tələbə nömrəsi (1..9 999 999 999), UUID qəbul olunmur. */
+const no = (b: Record<string, unknown>) => int(b, 'no', 1, 9_999_999_999)!
 
 export const routes: Record<string, Handler> = {
   // Hesab
@@ -43,6 +50,39 @@ export const routes: Record<string, Handler> = {
     p_user: c.userId, p_hooks: parseHooks(b.hooks), p_diagnostic: parseDiagnostic(b.diagnostic),
   })),
   'account/tour': async (c, b) => unwrap(await c.db.rpc<Record<string, unknown>>('set_tour_done', { p_user: c.userId, p_done: bool(b, 'done')! })),
+  // Dalğa 3 · ayarlar (T9). Qaydalar DB-də (settings_* RPC-ləri); avatar_path cavabda avatar_url-a çevrilir.
+  'account/security': (c) => settings.security(c.db, c.userId),
+  'settings/get': (c) => settings.get(c.db, c.avatars, c.userId),
+  // Dalğa 3 · profil (T8). S2: yalnız özü; `no` = student_no (UUID qəbul olunmur və qaytarılmır).
+  'profile/get': (c, b) => social.profile(c.db, c.avatars, c.userId, int(b, 'no', 1, 9_999_999_999, true)),
+  // Dalğa 3 · dostluq, axtarış, blok, bildiriş (T8, S3). Hədəf yalnız `no` (student_no); aktor tokendən.
+  'profile/search': (c, b) => social.search(c.db, c.avatars, c.userId, str(b, 'q', 1, 32)!),
+  'friend/request': (c, b) => social.friend(c.db, c.userId, 'request', no(b)),
+  'friend/cancel': (c, b) => social.friend(c.db, c.userId, 'cancel', no(b)),
+  'friend/remove': (c, b) => social.friend(c.db, c.userId, 'remove', no(b)),
+  'friend/respond': (c, b) => social.respond(c.db, c.userId, no(b), bool(b, 'accept')!),
+  'friends/list': (c, b) => social.friends(c.db, c.avatars, c.userId, oneOf(b, 'kind', FRIEND_KINDS)!, str(b, 'cursor', 1, 40, true)),
+  'block': (c, b) => social.block(c.db, c.userId, no(b), bool(b, 'blocked')!),
+  'blocks/list': (c) => social.blocks(c.db, c.avatars, c.userId),
+  'notifications/list': (c, b) => social.notifications(c.db, c.avatars, c.userId, int(b, 'before', 1, Number.MAX_SAFE_INTEGER, true)),
+  'notifications/read': (c, b) => social.readNotifications(c.db, c.userId, int(b, 'upTo', 1, Number.MAX_SAFE_INTEGER, true)),
+  'social/summary': (c) => social.summary(c.db, c.userId),
+  'settings/profile': (c, b) => settings.profile(c.db, c.avatars, c.userId, {
+    displayName: str(b, 'displayName', 2, 80, true),
+    // Açar yoxdursa toxunulmur; null = sil; sətir 3..20 (format serverdə: bad_username / username_reserved).
+    username: !('username' in b) || b.username === undefined ? undefined : b.username === null ? null : str(b, 'username', 3, 20)!,
+  }),
+  'settings/privacy': (c, b) => settings.privacy(c.db, c.avatars, c.userId, { isPrivate: bool(b, 'isPrivate', true), showInFeed: bool(b, 'showInFeed', true) }),
+  'settings/notify': (c, b) => settings.notify(c.db, c.avatars, c.userId, {
+    likes: bool(b, 'likes', true), comments: bool(b, 'comments', true), friendRequests: bool(b, 'friendRequests', true),
+    streakReminder: bool(b, 'streakReminder', true), reminderHour: int(b, 'reminderHour', 0, 23, true),
+  }),
+  'settings/avatar': (c, b) => {
+    // Sətir deyil, boşdur və ya 256 KB-ın base64-ündən xeyli uzundur: bad_image (ölçü həddi settings.avatar-da: too_large).
+    if (typeof b.image !== 'string' || b.image.length === 0 || b.image.length > 400_000) throw new ApiError('bad_image')
+    return settings.avatar(c.db, c.avatars, c.userId, b.image, c.log)
+  },
+  'settings/avatar/remove': (c) => settings.removeAvatar(c.db, c.avatars, c.userId, c.log),
 
   // Klient təhlükəsizlik siqnalı (iOS ekran şəkli və s.) — yalnız audit, sübut deyil
   'client/event': async (c, b) => unwrap(await c.db.rpc<Record<string, unknown>>('report_client_event', {

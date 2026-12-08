@@ -23,11 +23,11 @@ Onlayn hazırlıq kursları quru siyahılardan ibarətdir (video, fayl, test), t
 
 ## 3. Fərziyyələr (cavab gələnə qədər təhlükəsiz seçim)
 
-- A-1: Giriş parolsuzdur: e-poçt OTP və telefon SMS OTP. Bir hesaba hər ikisi bağlana bilər. (Müdir: "həm telefon, həm e-poçt".)
+- A-1: Qeydiyyat parolsuzdur: e-poçt OTP və telefon SMS OTP. Dalğa 3-dən (H4, ADR 0012) Ayarlarda ixtiyari parol qoymaq və girişdə "kod və ya parol" seçmək olur; OTP qalır. Bir hesaba hər ikisi bağlana bilər. (Müdir: "həm telefon, həm e-poçt".)
 - A-2: SMS provayderi Supabase Auth-un dəstəklədiyi provayderlərdən biri olacaq (Twilio/Vonage/MessageBird). Lokalda sabit test kodu.
 - A-3: Canlı video LiveKit (Cloud və ya öz server). Zoom/Meet SDK lisenziyası tələb olunmur.
 - A-4: İlk hədəf auditoriya 18+ (dövlət qulluğu, magistratura). Yetkinlik yaşına çatmayanlar üçün qeydiyyat bloklanır, valideyn rejimi sonra.
-- A-5: Ödəniş V1-də kodla aktivləşdirmədir (müəllim kodu verir). Onlayn ödəniş M5-dədir və mağaza qaydaları yoxlanacaq.
+- A-5: Ödəniş mağaza alışı ilədir (sahibin 2026-12-07 qərarı Q2, ADR 0010); mağaza hesabları açılana qədər alış düyməsi yoxdur (`app_config.store_enabled = false`). Kodla aktivləşdirmənin tələbə ekranı Dalğa 2-də çıxarılıb (hökm H2); server marşrutu `code/redeem` və müəllimin kod alətləri qalır.
 - A-6: Məlumat Supabase regionunda saxlanılır. Azərbaycan qanunvericiliyi baxımından hüquqi rəy gözlənilir.
 
 ## 4. Funksional tələblər
@@ -64,7 +64,7 @@ Prioritet: M (Must), S (Should), C (Could).
 | FR-027 | Gündəlik: test nəticələri, müəllim qiymətləri, qeydlər | M | Test bitəndə avtomatik | Hazır (test avtomatik, qiymət/qeyd müəllimdən) |
 | FR-028 | "Səhvlərim harada çoxdur" | S | Mövzu üzrə səhv payı | Hazır (core + UI) |
 | FR-029 | Pulsuz sınaq mövzusu | M | Abunəsiz yalnız `free` mövzular | Hazır (DB + UI, E2E) |
-| FR-030 | Kodla abunə aktivləşdirmə | M | Kod bir dəfəlik, hash | Hazır (DB + UI) |
+| FR-030 | Kodla abunə aktivləşdirmə | M | Kod bir dəfəlik, hash | Server hazırdır (`code/redeem`, DB + API); tələbə üçün kod yazma ekranı **yoxdur** (Dalğa 2-də çıxarılıb: sahibin qərarı Q2, hökm H2). Tələbə tərəfində mağaza alışı ilə əvəz olunur (ADR 0010, alış hələ yazılmayıb) |
 | FR-031 | Konspekt kitabxanası (şkaf) | S | İcazəli PDF/mətn | Hazır (mətn: su nişanı ilə tətbiqdə; PDF: serverdə hər səhifəyə tələbə nömrəsi vurulur, tətbiq daxilində açılır; DB + API + UI, E2E; native PDF açılışı cihazda yoxlanmayıb) |
 | FR-032 | İmtahan zalı: vaxtlı DİM formatlı sınaq | S | Server vaxtı, sonda nəticə | Hazır (API + UI, taymer) |
 
@@ -99,13 +99,41 @@ Prioritet: M (Must), S (Should), C (Could).
 | ID | Tələb | P | Qəbul meyarı | Status |
 | --- | --- | --- | --- | --- |
 | FR-070 | Şərəf lövhəsi (həftəlik, fənn üzrə) | S | Wilson aşağı sərhədi, min 30 cavab; yalnız razılıq verənlər, qısa ad, ID yoxdur | Hazır (DB + API + UI, E2E) |
-| FR-071 | Medallar və ardıcıl günlər | C | Alqoritm | Hazır (core + gündəlik UI; son 100 test əsasında) |
+| FR-071 | Medallar və ardıcıl günlər | C | Alqoritm | Hazır (core + gündəlik UI; son 100 test əsasında). Dalğa 3-də FR-090/FR-091 ilə əvəz olunur (server statistikası); UI keçidi B-dədir |
+
+### Statistika və nailiyyətlər (Dalğa 3, T7/T8; CONTRACTS-WAVE-3 3, 4)
+
+| ID | Tələb | P | Qəbul meyarı | Status |
+| --- | --- | --- | --- | --- |
+| FR-090 | Server statistikası: həll olunmuş sual, düz cavab, oxuma vaxtı (server vaxtı, sual başına ≤ 5 dəq), açılmış konspekt, bitmiş test, aktiv gün, cari və ən uzun seriya (Bakı günü, yalnız cavab) | M | Telefon hesablaması əvəz olunur; imtahanda düz sayı yalnız bitəndə; köhnə istifadəçilər geriyə doldurulur | Server hazır (S2: DB testi 20, `profile/get`); UI keçidi B-dədir (progress.ts silinəcək) |
+| FR-091 | Nailiyyətlər yalnız real məlumatdan: 50/200/500/1000/2500/5000 sual, 7/30/100 gün seriya, sınaq 80/90/100 % (≥ 20 sual), mövzunun tam bitməsi (≥ 10 sual) | S | Təkrarsız (DB unikal açarı); geriyə doldurulanlar bülletendə görünmür; `session/finish` qazanılanları qaytarır | Server hazır (S2); bülleten S4-də |
+| FR-092 | Öz profili: kart, statistika, nailiyyətlər (`profile/get`) | M | `correct_total` yalnız özünə; köhnə seriya göstərilmir | Server hazır (S2, yalnız özü); başqasının profili S3 |
+
+### Dostluq, axtarış, blok, bildiriş (Dalğa 3, T8; CONTRACTS-WAVE-3 5.3, 5.4)
+
+| ID | Tələb | P | Qəbul meyarı | Status |
+| --- | --- | --- | --- | --- |
+| FR-100 | Başqasının profili görünmə matrisi ilə (özü, dost, açıq, qapalı, bloklanan, görünməyən) | M | 5.4-ün hər sətri; qapalıda qısa ad və `null` statistika; görünməyən hər üç halda eyni `404` | Server hazır (S3: DB testi 21); UI B-dədir |
+| FR-101 | Dəqiq axtarış: `#nömrə` və ya `@ad` | M | Prefiks yoxdur, 0 və ya 1 kart; `bad_q`; dəqiqədə 10, gündə 200 | Server hazır (S3) |
+| FR-102 | İki tərəfli dostluq: sorğu, ləğv, qəbul, rədd, silmə; dostlar, gələn və göndərilən siyahıları | M | Qarşılıqlı sorğu = dostluq; rədddən 30 gün cooldown; ≤ 1000 dost, ≤ 100 cavabsız, gündə 50 sorğu; 50-lik kursorlu siyahı | Server hazır (S3: DB testləri 21, 22) |
+| FR-103 | Bloklama və blok siyahısı | M | Blok dostluğu, sorğuları, bildirişləri silir; qarşılıqlı görünmə bağlanır; blokdan çıxmaq dostluğu bərpa etmir | Server hazır (S3); like/şərh təmizliyi S4-də |
+| FR-104 | Tətbiqdaxili bildirişlər və tab nişanı (`social/summary`) | S | Dostluq sorğusu və qəbulu; alanın ayarı tətbiq olunur; oxunma (hamısı / `upTo`) | Server hazır (S3); like/şərh bildirişi S4-də; uzaq push Q6 (sonra) |
+
+### Ayarlar və profil (Dalğa 3, T9; CONTRACTS-WAVE-3)
+
+| ID | Tələb | P | Qəbul meyarı | Status |
+| --- | --- | --- | --- | --- |
+| FR-095 | Ad (`display_name`) və unikal istifadəçi adı (`@ad`) | M | Ad 2..80, tələbədə rəsmi söz (`karyeram/admin/moderator`) və termin süzgəci; istifadəçi adı 3..20 kiçik latın, rəqəm, `.`/`_`, ən az bir hərf; qadağan siyahı; 14 gündə bir dəyişmə; köhnə ad 30 gün saxlanır; ad dəqiqədə 3, gündə 5 | Server hazır (S1: DB testi 19 + API vahid testləri); UI B-dədir; inteqrasiya işə salınmayıb |
+| FR-096 | Avatar: şəkil seçimi, serverdə yoxlama və metadata silinməsi | S | JPEG ≤ 256 KB, 128..1024 px, kvadrata yaxın; EXIF/GPS/XMP/COM serverdə atılır; təsadüfi ad; ictimai ünvan; köhnə fayl silinir; dəqiqədə 2, gündə 10 | Server hazır (vahid testlər; real Storage-də yükləmə işə salınmayıb); UI və native modul (`expo-image-picker`) B/orkestrator |
+| FR-097 | Məxfilik: qapalı profil, nailiyyətlərin bülletendə görünməsi | M | Defolt açıq (Q4), mövcud hesablar da; dəyişiklik dərhal | Ayar serverdə hazır (S1); tətbiqi (görünmə matrisi) S3/S4-də |
+| FR-098 | Bildiriş ayarları serverdə (like, şərh, dostluq sorğusu, seriya xatırlatması, saat 0..23) | S | Naməlum açar atılır, tip yoxlanır, birləşdirmə | Server hazır (S1); lokal xatırlatma klientdədir (telefonda yoxlanmayıb) |
+| FR-099 | Hesab təhlükəsizliyi və ixtiyari parol (H4) | S | `account/security`: parol var/yox, maskalı e-poçt/telefon; parol min 8, hərf + rəqəm, dəyişmə təzə kodla (24 saatdan köhnə sessiyada server tələbi, R-20); qeydiyyat yalnız OTP | Server hazır (S1, lokal `config.toml`); istehsal Auth ayarı deploydan əvvəl (DEPLOYMENT.md); real Auth ilə inteqrasiya işə salınmayıb |
 
 ### Müəllim və admin
 
 | ID | Tələb | P | Qəbul meyarı | Status |
 | --- | --- | --- | --- | --- |
-| FR-060 | Kod yaratma (toplu), ləğv | M | Yalnız müəllim/admin | Hazır (yaratma, siyahı, ləğv: DB + API + UI, E2E) |
+| FR-060 | Kod yaratma (toplu), ləğv | M | Yalnız müəllim/admin | Hazır (yaratma, siyahı, ləğv: DB + API + UI, E2E). Qeyd: Q2/H2-dən sonra tələbənin kod yazma ekranı yoxdur; kod yalnız server marşrutu `code/redeem` ilə aktivləşir |
 | FR-061 | Sual analizi: tələli, şübhəli açar, asan/çətin | S | Min 30 cavab | Hazır (core + API + müəllim otağı UI, E2E) |
 | FR-062 | Sual statusu: qaralama, yoxlama, dərc, köhnəlmiş | M | Tələbə yalnız dərc olunanı görür | Hazır (DB + müəllim otağı UI, E2E) |
 | FR-063 | Qiymət və qeyd gündəliyə | S | Dərhal tələbədə görünür | Hazır (tələbə № ilə; DB + API + UI, E2E) |
@@ -132,6 +160,10 @@ Prioritet: M (Must), S (Should), C (Could).
 | SEC-009 | Müəllim/admin üçün iki mərhələli qoruma (TOTP) | Supabase Auth MFA, aal2 | Hazır (admin/* məcburi; müəllim üçün qoşubsa və ya admin məcburi edibsə; API + RLS + UI; inteqrasiya + E2E) |
 | SEC-010 | Girişsiz marşrutlar yalnız diaqnostika hovuzunu verir; bankın qalanı bağlı qalır | DB testi (RLS + RPC) | Hazır (DB testi 17) |
 | SEC-011 | Girişsiz marşrutlarda IP limiti (dəqiqədə 10, gündə 100), sui-istifadədə fail-closed | DB + vahid test | Hazır kodda; istehsalda IP başlığı yoxlanmayıb (R-16) |
+| SEC-012 | Avatar faylında metadata (EXIF/GPS/XMP) qalmır; fayl adı istifadəçini göstərmir; bucket siyahısı bağlıdır | Vitest (`jpeg.test.ts`), DB testi 19 | Hazır kodda (şəkil deşifrə olunmur; real Storage-də yoxlanmayıb) |
+| SEC-014 | İmtahan ortasında heç bir sayğac cavabın düzlüyünü göstərmir | DB testi 20 | Hazır (S2) |
+| SEC-013 | Yeni sosial cədvəllər klientə bağlıdır (RLS, siyasət yox), bütün yeni RPC-lər yalnız service_role | DB testi 19 | Hazır (S1 cədvəlləri) |
+| SEC-015 | Sosial cavablarda daxili UUID yoxdur; blok iki istiqamətdə görünməni, axtarışı, sorğunu və bildirişi bağlayır; dostluq yazıları yarışsızdır | DB testləri 21, 22 | Hazır (S3) |
 | SEC-008 | Android ekran şəkli qadağası, iOS aşkarlama | expo-screen-capture | Qismən (kod var; native cihazda yoxlanmayıb) |
 | PRIV-001 | Minimal məlumat: ad, e-poçt və/və ya telefon | Sxem | Hazır |
 | PRIV-002 | Silinmə və ixrac | DB testi | Hazır |
