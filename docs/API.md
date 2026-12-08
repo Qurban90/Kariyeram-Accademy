@@ -75,7 +75,7 @@ Qeydiyyatdan əvvəlki mini səviyyə testi üçün. Yalnız `questions.diagnost
 | `public/diagnostic/answer` | `question: uuid, chosen: 0..5 \| null` | `{correct, correct_index, explanation: string \| null}` | Hovuzda olmayan, dərc olunmamış və ya mövcud olmayan sual eyni `404 not_found`. Variant sayından kənar `chosen`: `400 bad_chosen`. Heç nə yazılmır |
 
 - **Variant sırası:** saxlanmış (kanonik) sıra, `correct_index = answer_index`. Sessiyalardakı gizli permutasiya burada yoxdur: hovuz bilərəkdən açıqdır və iki marşrut, eləcə də `onboarding/complete`, eyni indeksləri işlədir.
-- **IP limiti:** hər iki marşrut birlikdə IP üzrə dəqiqədə 10, gündə 100 (sabit pəncərələr; rədd olunan sorğu da sayılır) → `429 rate_limited`. Xam IP saxlanmır: açar `HMAC-SHA256(RATE_LIMIT_SALT və ya service_role açarı, "YYYY-MM-DD|ip")`, gündə dəyişir. IP başlığı: `CLIENT_IP_HEADER` verilibsə yalnız o, əks halda `cf-connecting-ip` → `x-forwarded-for` (birinci element) → `x-real-ip`; IP tapılmasa hamı üçün ümumi açar (fail-closed). Limit funksiyası xəta verərsə sorğu keçir və `rate_limiter_error` jurnala yazılır (fail-open).
+- **IP limiti:** hər iki marşrut birlikdə mənbə üzrə dəqiqədə 10, gündə 100 (UTC sabit pəncərələri; rədd olunan sorğu da sayılır) → `429 rate_limited`. Mənbə: IPv4 ünvanı və ya IPv6-nın **/64** şəbəkəsi. Gündə 20 000-dən çox yeni mənbə görünsə yeniləri də `429` alır (cədvəlin sərt həddi). Xam IP saxlanmır: açar `HMAC-SHA256(RATE_LIMIT_SALT, "YYYY-MM-DD|mənbə")` (sirr sabit, tarix dəyişir). `RATE_LIMIT_SALT` məcburidir: yoxdursa və ya 32 simvoldan qısadırsa `503 diagnostic_not_configured`. IP yalnız platformanın qoyduğu başlıqdan: `CLIENT_IP_HEADER` verilibsə yalnız o; əks halda `cf-connecting-ip`, o yoxdursa `x-forwarded-for`-un **sonuncu** elementi (birinci elementi klient yazır, heç vaxt oxunmur); `ip:port`, `[IPv6]:port` və IPv4-mapped IPv6 tanınır. IP tapılmasa ortaq açar yoxdur: `503 ip_unavailable`. Limit funksiyası xəta verərsə sorğu keçir və `rate_limiter_error` jurnala yazılır (fail-open).
 - **Ümumi yoxlamalar:** texniki iş (`503`) və minimum versiya (`426`) bu marşrutlara da tətbiq olunur; JWT və MFA yoxlamaları yoxdur. CORS eyni `APP_ORIGINS` siyahısıdır.
 
 ### Profil JSON sahələri (Dalğa 2)
@@ -109,7 +109,7 @@ Qeydiyyatdan əvvəlki mini səviyyə testi üçün. Yalnız `questions.diagnost
 | 429 | `daily_limit`, `rate_limited`, `too_many_attempts` |
 | 500 | `internal` (detal yalnız server logunda) |
 | 502 | `live_partial_failure` |
-| 503 | `live_not_configured`, `maintenance` |
+| 503 | `live_not_configured`, `maintenance`, `diagnostic_not_configured`, `ip_unavailable` (yalnız `public/*`; klient bunları təkrar etmir) |
 
 ## Webhook
 
