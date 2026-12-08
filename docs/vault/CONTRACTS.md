@@ -1,5 +1,5 @@
 ---
-status: draft
+status: frozen-w2
 phase: 1
 owner: orchestrator
 updated: 2026-12-07
@@ -27,7 +27,7 @@ Yeni marşrut və sxem dəyişikliyi yoxdur.
 - **T3:** mövcud kontrakt dəyişmir. `library_items(subject_id, title, kind text|pdf, free, topic_id)`, oxuma `useLibrary(subject)`, yazı `staff/library/add` (`subject, title, kind, free, body?, path?, bytes?`). Əlavə olunan yalnız toplu yükləmə skriptidir (`scripts/import-library.mts`, sual idxalı ilə eyni üslub: `--dry-run`, `--sql <fayl>`); repoya məzmun yazılmır.
 - **UI ↔ data razılaşması (T3):** "Öyrən" boşdursa `Empty testID="learn-empty"`; "Özünü yoxla"da mövzu yoxdursa `Empty testID="check-empty"`. Mövcud `testID`-lər dəyişmir.
 
-## Dalğa 2 `draft` (Gate 1-dən sonra dondurulur; alış hissəsi mağaza hesablarını gözləyir)
+## Dalğa 2 `frozen` (2026-12-08; alış hissəsi mağaza hesablarını gözləyir)
 
 Sahibin qərarlarına əsaslanır: [[DECISIONS#Q2]], [[DECISIONS#Q3]], [[DECISIONS#S1]].
 
@@ -65,7 +65,11 @@ Qaydalar:
 - Şəbəkə xətası: lokal açarlar silinmir, növbəti açılışda təkrar göndərilir (itki yoxdur).
 - Girişsiz marşrutlar `questions` RLS-ini dəyişmir: oxu `service_role` ilə Edge funksiyada, yalnız `diagnostic` sualları ([[DECISIONS#A3]], ADR 0011).
 
-### T4 · Paket ekranı (mağaza ödənişi) `#blocked` ([[DECISIONS#A1]])
+### T4 · Paket tabı və profil nişanı ([[DECISIONS]] H2, S1)
+
+Dalğa 2-də: `(tabs)/pack` cari vəziyyəti göstərir (pulsuz mərhələ və ya aktiv paket: `enrollments` + `app_config.free_access`) və pulsuz/paket müqayisəsini; kod sahəsi və alış düyməsi yoxdur. Yuxarı sol küncdəki profil şəkli `testID="avatar-button"` ilə `/profile`-ə aparır; aktiv paketi olan istifadəçidə nişan (`testID="premium-badge"`) görünür. `premium` klientdə mövcud `useEnrollments()` nəticəsindən hesablanır (aktiv `access_until` > indi), `free_access` nişan vermir.
+
+### T4 · Mağaza ödənişi `#blocked` ([[DECISIONS#A1]])
 
 Kontur: mağaza alışı klientdə (`react-native-purchases` və ya `expo-iap`, Worker A rəsmi sənədlə seçir), alışın təsdiqi serverdə (mağaza bildirişi → Edge funksiya → `enrollments`, `source = 'store'`). Klient heç vaxt özü abunə yazmır. Mağaza hesabları açılana qədər alış düyməsi yazılmır və `store_enabled = false` ikən ekran axında göstərilmir. `code/redeem` marşrutu serverdə qalır, tətbiqdəki kod ekranı çıxarılır. Paket nişanı üçün profil cavablarında `premium: boolean` (aktiv `enrollments` sətrindən serverdə hesablanır).
 

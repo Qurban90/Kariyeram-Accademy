@@ -98,3 +98,19 @@ Lint əmri repoda yoxdur (`package.json`): qapılarda "lint" əvəzinə tip yoxl
 - 2026-12-07 · T10 kəşfi (səsli dərslər): [[DECISIONS#A2]]. Sahibin seçimi gözlənir (A: saytda qalır, B: tətbiqin içinə köçür).
 - 2026-12-07 · Gate 1 bağlandı. Üç budaq `19b5391`-dədir (`karyeram/roadmap-9`, `-backend`, `-ui`); `main`-dən 33 commit irəlidə, push olunmayıb. Yekun düzəliş dalğası: SECURITY R-09 Orta → Kritik (vebdə test ekranı qorumasız), `%PDF-` yoxlaması, `16_library_import.test.sql` (17 yoxlama), `roomState.ts` + 7 test, `Sheet` konteksti. Növbəti: Dalğa 2-nin dizayn təklifi (hook sualları, tur, tablar, profil şəkli) və kontraktın dondurulması.
 - 2026-12-08 · Sahibin icazəsi ilə `karyeram/roadmap-9` GitHub-a göndərildi (`18bf837`); sahib PR #2-ni açdı (`main` ← `karyeram/roadmap-9`). CI: 6/6 yoxlama keçdi (`test`, `secrets`, `e2e-smoke`, push və pull_request üçün). Qeyd: `e2e-smoke` yalnız E2E skriptinin sintaksisini və Chromium-un açılmasını yoxlayır; tam veb E2E (su nişanı yoxlaması daxil) hələ heç yerdə işə salınmayıb (Docker lazımdır). Göndərməzdən əvvəl lokal tarixçə yenidən yazıldı (açıq repoda üçüncü şəxsin adı qalmasın), ona görə bu jurnalda əvvəl yazılmış commit nömrələri (`989ec95`, `c5463fc`, `19b5391` və s.) artıq mövcud deyil: məzmun eynidir, cari uc `18bf837`-dir. Birləşdirməni sahib edir; sonra `deploy-web` və `android-apk` (`main`-dən, sahibin icazəsi ilə). Server deploy-u lazım deyil (migrasiya və funksiya dəyişikliyi yoxdur).
+- 2026-12-08 · PR #2 `main`-ə birləşdirildi (`50cc87f`); budaqlar onunla sinxronlaşdırıldı. Sahib: "gözləmə, Dalğa 2 və 3-ü tamamla". Hökmlər [[DECISIONS]] H1–H7. Dalğa 2 kontraktı donduruldu ([[CONTRACTS#Dalğa 2]]).
+
+## Dalğa 2 icra ardıcıllığı (ledger)
+
+Hər addım bitəndə commit nömrəsi ilə işarələnir; sessiya yaddaşı itərsə buradan və `git log`-dan davam et.
+
+- [ ] W2-0 Klient kontraktı (A): `api.ts` funksiyaları, `src/lib/guest.ts`, `src/lib/tour.ts`
+- [ ] W2-D Dizayn sənədi: `docs/vault/DESIGN-WAVE-2.md`
+- [ ] W2-A Server (A): migrasiya, girişsiz diaqnostika marşrutları, `onboarding/complete`, `account/tour`, testlər, sənədlər, ADR 0010–0011
+- [ ] W2-B1 T6 mətnlər (B)
+- [ ] W2-B2 T4 qarşılama və hook sualları (B)
+- [ ] W2-B3 T4 girişsiz mini test və nəticə, qeydiyyatdan sonra sinxronizasiya (B)
+- [ ] W2-B4 Profil şəkli (yuxarı sol), Paket tabı, Əsas ekranın sadələşdirilməsi (B)
+- [ ] W2-B5 T5 üç addımlı tur + "təkrar izlə" (B)
+- [ ] W2-R Tapşırıq rəyləri və düzəliş raundları
+- [ ] Gate 2: dizayn tənqidi, əlçatanlıq, yekun kod rəyi, tam yoxlama, birləşdirmə

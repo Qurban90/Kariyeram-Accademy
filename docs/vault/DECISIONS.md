@@ -79,6 +79,18 @@ Format: Kontekst → Qərar → Səbəb. `sahib` = sahibin 2026-12-07 cavabı. `
 - **Texniki həll (orkestratorun seçimi):** kiçik, bilərəkdən açıq "diaqnostika hovuzu". Girişsiz iki marşrut: biri hər fəndən 1 sual verir (cavab açarı olmadan), ikincisi cavabı yoxlayıb izahı qaytarır. Cavablar telefonda saxlanır; qeydiyyatdan sonra bir çağırışla hesaba yazılır və server onları özü yenidən yoxlayır (klientin dediyi nəticəyə etibar edilmir).
 - **Səbəb və nəticə:** ADR 0003-ün dar istisnasıdır (yeni ADR 0011): yalnız `diagnostic` işarəli suallar girişsiz verilir; qalan bank bağlı qalır. Hovuzdakı suallar faktiki olaraq açıqdır, ona görə kiçik saxlanır (fənn başına 10–20 sual) və IP üzrə limitlənir. Hovuza hansı sualların düşəcəyini sahib və ya müəllim seçir.
 
+## Orkestratorun hökmləri (2026-12-08)
+
+Sahib 2026-12-08-də "gözləmə, Dalğa 2 və 3-ü tamamla" dedi. Cavabı gəlməmiş suallar üçün aşağıdakı hökmlərlə işlənir; hər biri sonradan dəyişdirilə bilər. Format: hökm, səbəb, səhv çıxsa nəyə başa gəlir.
+
+- **H1 · Su nişanı test ekranından hər yerdə çıxır** (vebdə də). Səbəb: sahibin ilkin tələbi; risk `docs/SECURITY.md` R-09-da Kritik kimi yazılıb. Səhv çıxsa: test ekranına bir sətir geri qayıdır.
+- **H2 · Dalğa 2 giriş qaydalarını dəyişmir.** `app_config.free_access` olduğu kimi qalır; pulsuz/pullu sərhəd mağaza alışı ilə birlikdə açılacaq. `store_enabled = false` ikən qeydiyyatdan sonrakı Paket ekranı göstərilmir. Paket tabı: cari vəziyyət və pulsuz/paket müqayisəsi, alış düyməsi yoxdur. Tələbə üçün kod yazma sahəsi çıxarılır (sahibin qərarı Q2); server marşrutu və müəllim otağındakı kod alətləri qalır. Səhv çıxsa: kod sahəsi bir komponentdir, geri qaytarılır.
+- **H3 · Dalğa 2-də dörd tab qalır** (Əsas, Fənlər, Təkrar, Paket) və yuxarı sol küncə profil şəkli gəlir; beşinci tab (Bülleten) Dalğa 3-də əlavə olunur. Səbəb: boş tab göstərilmir.
+- **H4 · Giriş üsulu (Q5): ixtiyari parol.** Dalğa 3-də Ayarlarda "Parol təyin et / dəyiş" və girişdə "kod və ya parol" seçimi; kodla giriş qalır. Biometrik giriş sonraya (yeni native modul, telefonda yoxlama tələb edir). ADR 0005-i tamamlayan yeni ADR yazılır. Səhv çıxsa: parol seçimi Auth ayarı ilə söndürülür.
+- **H5 · T10 (səsli dərslər) Dalğa 2–3-ə daxil deyil**; sahibin A/B seçimini gözləyir.
+- **H6 · Dalğa 3-ün native modulları** (kamera, mübadilə buferi, şəkil seçici, lokal bildiriş) çağırış anında və qorunaraq yüklənir (`src/lib/haptics.ts` nümunəsi); yeni APK və telefon yoxlaması olmadan "işləyir" deyilmir.
+- **H7 · Commit-lər lokal qalır**; push, PR, istehsal migrasiyası, deploy və APK hər qapıda sahibdən soruşulur. Diaqnostika hovuzuna sualların işarələnməsi (istehsal məlumatı) sahibin icazəsi ilə.
+
 ## Orkestratorun təklifləri (sahib rədd etməyib)
 
 ### D-01 · T1: yeni native kitabxana olmadan `təklif`
