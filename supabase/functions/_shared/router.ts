@@ -7,6 +7,7 @@ import { answer, claimDevice, finish, nextQuestion, redeemCode, reviewSession, s
 import * as live from './live.ts'
 import { itemAnalysis } from './staff.ts'
 import { board } from './board.ts'
+import { parseDiagnostic, parseHooks } from './onboarding.ts'
 import * as library from './library.ts'
 import { stampPdf, stampText } from './stamp.ts'
 import type { StorageDeps } from './supabase.ts'
@@ -37,6 +38,11 @@ export const routes: Record<string, Handler> = {
   'account/revoke': (c, b) => account.revoke(c.db, c.userId, oneOf(b, 'doc', ['marketing', 'recording'])!),
   'account/export': (c) => account.exportData(c.db, c.userId),
   'account/delete': (c, b) => account.deleteAccount(c.db, c.admin, c.userId, str(b, 'confirm', 1, 10)!),
+  // Dalğa 2: qonaq məlumatının hesaba yazılması (razılıqdan sonra; idempotent, server cavabları özü yoxlayır) və tur statusu
+  'onboarding/complete': async (c, b) => unwrap(await c.db.rpc<Record<string, unknown>>('complete_onboarding', {
+    p_user: c.userId, p_hooks: parseHooks(b.hooks), p_diagnostic: parseDiagnostic(b.diagnostic),
+  })),
+  'account/tour': async (c, b) => unwrap(await c.db.rpc<Record<string, unknown>>('set_tour_done', { p_user: c.userId, p_done: bool(b, 'done')! })),
 
   // Klient təhlükəsizlik siqnalı (iOS ekran şəkli və s.) — yalnız audit, sübut deyil
   'client/event': async (c, b) => unwrap(await c.db.rpc<Record<string, unknown>>('report_client_event', {
@@ -77,6 +83,10 @@ export const routes: Record<string, Handler> = {
   })),
   'staff/reports/resolve': async (c, b) => unwrap(await c.db.rpc<Record<string, unknown>>('staff_resolve_reports', {
     p_staff: c.userId, p_question: uuid(b, 'question'), p_status: oneOf(b, 'status', ['fixed', 'rejected'])!,
+  })),
+  // Diaqnostika hovuzu (girişsiz səviyyə testi): yalnız dərc olunmuş sual, fənn başına ən çox 20
+  'staff/question/diagnostic': async (c, b) => unwrap(await c.db.rpc<Record<string, unknown>>('staff_set_question_diagnostic', {
+    p_staff: c.userId, p_question: uuid(b, 'question'), p_on: bool(b, 'on')!,
   })),
   'staff/question/status': async (c, b) => unwrap(await c.db.rpc<Record<string, unknown>>('staff_set_question_status', {
     p_staff: c.userId, p_question: uuid(b, 'question'), p_status: oneOf(b, 'status', ['draft', 'review', 'published', 'retired'])!,

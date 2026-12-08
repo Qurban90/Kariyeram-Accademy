@@ -8,7 +8,10 @@ import { errorText } from '../i18n/az'
 import { setAppStatus } from './appStatus'
 import { getDeviceId } from './device'
 import { getNavSegment } from './nav'
+import { attemptsFor, isRetriable } from './retry'
 import type { TopicProgress } from './learning'
+// Yalnız tip (iş vaxtı dövri asılılıq yoxdur): Dalğa 3 tipləri social.ts-dədir.
+import type { Milestone, ModerationAction, ModerationReport } from './social'
 import { supabase } from './supabase'
 
 export class ApiFailure extends Error {
@@ -17,14 +20,6 @@ export class ApiFailure extends Error {
     this.name = 'ApiFailure'
   }
 }
-
-/** Şəbəkə xətası zamanı təkrar cəhd yalnız oxuma tipli (idempotent) marşrutlar üçündür. */
-/**
- * Bir dəfə təkrar edilə bilən (təkrar zərərsizdir): answer — cavab artıq yazılıbsa server out_of_order qaytarır,
- * klient növbəti suala keçir; session/start — yeni sessiya köhnəni bağlayır.
- */
-const RETRY_ONCE = new Set(['answer', 'session/start'])
-const IDEMPOTENT = new Set(['public/diagnostic', 'public/diagnostic/answer', 'onboarding/complete', 'account/tour', 'progress', 'question/report', 'staff/reports', 'question/next', 'session/finish', 'session/review', 'live/hands', 'live/attendance', 'account/export', 'account/consent', 'device/claim', 'board', 'staff/analysis'])
 
 /** Etibarlı token: vaxtı bitməyə 30 saniyə qalıbsa əvvəlcədən yenilənir (fon vəziyyətindən qayıdışda köhnə token getmir). */
 async function freshToken(): Promise<string> {
@@ -97,16 +92,15 @@ export async function callFile(route: string, body: Record<string, unknown>): Pr
 /** `opts.anon`: girişsiz çağırış (bax `request`). Defolt davranış dəyişmir. */
 export async function call<T = Record<string, unknown>>(route: string, body: Record<string, unknown> = {}, opts: { device?: boolean; anon?: boolean } = {}): Promise<T> {
   const payload = opts.device ? { ...body, device: await getDeviceId() } : body
-  const attempts = IDEMPOTENT.has(route) ? 3 : RETRY_ONCE.has(route) ? 2 : 1
+  const attempts = attemptsFor(route)
   let last: unknown
   for (let i = 0; i < attempts; i++) {
     try {
       return await once<T>(route, payload, opts.anon === true)
     } catch (e) {
       last = e
-      // Edge Runtime yük altında işçini yeniləyəndə sorğu koda çatmadan 500 ala bilər (yük testində müşahidə olunub).
-      // Texniki iş (503 maintenance) keçici xəta deyil: təkrar etmək serverə əlavə yükdür.
-      const retriable = e instanceof ApiFailure && e.code !== 'maintenance' && (e.code === 'network' || e.code === 'timeout' || e.status >= 500)
+      // Qayda retry.ts-dədir: şəbəkə/vaxt aşımı/5xx təkrar olunur; 429, texniki iş və girişsiz konfiqurasiya xətaları yox.
+      const retriable = e instanceof ApiFailure && isRetriable(e.code, e.status)
       if (!retriable || i === attempts - 1) break
       await new Promise((r) => setTimeout(r, 400 * 2 ** i))
     }
@@ -147,6 +141,8 @@ export interface TopicTally { name: string; total: number; correct: number; wron
 export interface SessionResult {
   total: number; correct: number; wrong: number; blank: number; percent: number
   by_topic: Record<string, TopicTally>; mode: Mode
+  /** Dalğa 3: bu sessiyada qazanılan nailiyyətlər (köhnə server göndərmir). Uğurdan sonra `['profile', 'me']` köhnəlir. */
+  milestones?: Milestone[]
 }
 export interface ReviewItem {
   position: number; question_id: string; topic: string; stem: string; options: string[]
@@ -185,6 +181,8 @@ export interface AdminUser {
 export interface AuditEvent { id: number; at: string; kind: string; detail: Record<string, unknown>; student_no: number | null; display_name: string | null }
 
 // ---- Dalğa 2: qonaq axını, onboarding, tur (docs/vault/CONTRACTS.md, "Dalğa 2 frozen") ----
+// Hook dəyərləri. Eyni siyahı: guest.ts (GOALS, MINUTES, LEVELS), Edge `supabase/functions/_shared/onboarding.ts`,
+// DB `complete_onboarding` (migrasiya 20261208000001). Dəyişəndə üçünü də dəyiş.
 export type Goal = 'dq' | 'magistr' | 'both'
 export type DailyMinutes = 10 | 20 | 40
 export type StudyLevel = 'new' | 'some' | 'strong'
@@ -248,6 +246,10 @@ export const api = {
   adminConfig: (b: { minVersion?: string; maintenance?: boolean; message?: string; staffMfaRequired?: boolean }) =>
     call<{ min_version: string; maintenance: boolean; message: string | null; staff_mfa_required: boolean }>('admin/config', b),
   adminAudit: (f: { kind?: string; user?: string; before?: number }) => call<{ events: AuditEvent[] }>('admin/audit', f),
+  /** Dalğa 3 moderasiya (yalnız admin, həmişə aal2). 50-lik səhifə; `before` = son şikayətin `id`-si. */
+  adminReports: (f: { status?: 'open' | 'closed'; before?: number }) => call<{ reports: ModerationReport[] }>('admin/moderation/list', f),
+  /** Eyni hədəfin bütün açıq şikayətlərini bağlayır; `resolved` = bağlanan say. Dayandırma ayrıca: `adminSuspend`. */
+  adminModerate: (report: number, action: ModerationAction) => call<{ resolved: number }>('admin/moderation/act', { report, action }),
   clientEvent: (kind: 'screenshot' | 'screen_recording', context?: string) => call('client/event', context ? { kind, context } : { kind }),
 
   start: (b: { subject: string; mode: Mode; topicIds?: string[]; size?: number }) =>

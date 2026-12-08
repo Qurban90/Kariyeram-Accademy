@@ -2,7 +2,8 @@
 
 Ünvan: `POST {SUPABASE_URL}/functions/v1/api/<marşrut>`
 
-- Başlıqlar: `Authorization: Bearer <istifadəçi JWT>`, `apikey: <anon açar>`, `Content-Type: application/json`.
+- Başlıqlar: `Authorization: Bearer <istifadəçi JWT>`, `apikey: <anon açar>`, `Content-Type: application/json`, `x-app-version`.
+- İstisna: girişsiz `public/*` marşrutları (aşağıda). Orada `Authorization: Bearer <anon açar>` gedir (şlüz `verify_jwt = true` ilə JWT formasını yoxlayır); funksiya bu tokeni istifadəçi kimi yoxlamır və istifadəçi ID-si yoxdur.
 - Gövdə: JSON obyekt, ən çox 64 KB. İstifadəçi ID-si **heç vaxt** gövdədən götürülmür (tokendən gəlir).
 - Cavab: uğurda JSON; xətada `{ "error": "<kod>", "requestId": "<id>" }`. `x-request-id` başlığı loglarla əlaqə üçündür.
 - Klient: `apps/app/src/lib/api.ts`. Xəta kodlarının Azərbaycan mətni: `apps/app/src/i18n/az.ts`.
@@ -18,6 +19,8 @@
 | `account/revoke` | `doc: marketing\|recording` | `{ok}` | Məcburi sənədlər geri götürülmür |
 | `account/export` | — | şəxsi məlumat JSON | Cavab açarları daxil deyil |
 | `account/delete` | `confirm: "SİL"` | `{ok}` | Şəxsi məlumat silinir, audit anonim qalır |
+| `onboarding/complete` | `hooks: {goal: dq\|magistr\|both, dailyMinutes: 10\|20\|40, level: new\|some\|strong} \| null`, `diagnostic: {question, chosen: 0..5\|null, ms: 0..9 999 999}[≤10] \| null` | `{onboarding_done_at, diagnostic: DiagnosticSummary \| null}` | Razılıqdan sonra (`403 consent_required`); dayandırılmış hesab `403 suspended`. Bir tranzaksiya, idempotent: təkrar çağırış (istənilən gövdə ilə) ilk yazılanı qaytarır. Server cavabları özü yoxlayır; işarəsiz/dərc olunmamış sual, təkrar sual, 10-dan çox element, zədəli element `400 bad_diagnostic`; yanlış hook `400 bad_hooks`. Test sessiyası, cavab və SRS kartı yaratmır |
+| `account/tour` | `done: boolean` | `{tour_done_at: ISO \| null}` | `true`: ilk tarix saxlanır; `false`: sıfırlanır ("Təkrar izlə") |
 | `library/open` | `item` | mətn: `{kind, title, watermark, body}`; PDF: `{kind, title, watermark}` (fayl ünvanı yoxdur) | Pulsuz və ya abunə; audit; tələbəyə gündə 200 açılış |
 | `library/pdf` | `item` | **`application/pdf` baytları** (JSON deyil) | Server faylı oxuyur, hər səhifəyə və metadataya `Karyeram Accademy - Telebe No N - tarix` yazır; ≤ 15 MB; şifrəli/pozuq PDF `422 pdf_unreadable`; audit |
 | `staff/library/upload-url` | `subject` | `{path, token}` | Yol serverdə: `<fənn>/<uuid>.pdf`; birdəfəlik yükləmə tokeni |
@@ -31,6 +34,7 @@
 | `staff/codes/revoke` | `code: uuid` | `{ok}` | İstifadə olunmuş kod ləğv olunmur; audit |
 | `staff/diary` | `studentNo, kind: grade\|note, title, grade?, text?` | `{id, student_name}` | Tələbənin gündəliyinə yazılır |
 | `staff/question/status` | `question, status: draft\|review\|published\|retired` | `{id, status, changed}` | Yalnız müəllim/admin; audit |
+| `staff/question/diagnostic` | `question, on: boolean` | `{id, diagnostic, changed}` | Diaqnostika hovuzu. Yalnız müəllim/admin (MFA qaydası digər `staff/*` kimi); yalnız dərc olunmuş sual (`409 not_published`); fənn başına ən çox 20 (`409 diagnostic_pool_full`); işarəni götürmək həmişə olur; audit `question_diagnostic` |
 | `client/event` | `kind: screenshot\|screen_recording`, `context?` | `{ok, recorded}` | Gündə 50; siqnaldır, sübut deyil |
 | `device/claim` | `device` | `{replaced}` | Köhnə cihaz bağlanır, audit |
 | `code/redeem` | `code` | `{subject_id, access_until}` | Saatda 10 yanlış cəhd |
@@ -61,31 +65,51 @@
 | `admin/audit` | `kind?, user?, before?` | `{events[]: id, at, kind, detail, student_no, display_name}` | 50-lik səhifə, `before` = son görülən id |
 | `admin/config` | `minVersion?, maintenance?, message?, staffMfaRequired?` | `{min_version, maintenance, message, staff_mfa_required}` | Texniki iş, minimum klient versiyası, müəllimlər üçün məcburi MFA; audit |
 
+### Girişsiz marşrutlar (`public/*`, ADR 0011)
+
+Qeydiyyatdan əvvəlki mini səviyyə testi üçün. Yalnız `questions.diagnostic = true` və dərc olunmuş suallar (fənn başına ≤ 20, müəllim seçir); bankın qalanı ADR 0003 ilə bağlı qalır. Gövdə ≤ 4 KB.
+
+| Marşrut | Gövdə | Cavab | Qeyd |
+| --- | --- | --- | --- |
+| `public/diagnostic` | yoxdur | `{items[]: question, subject, subject_name, stem, options}` | Hovuzu olan hər fəndən təsadüfi 1 sual. Cavab açarı və izah **yoxdur** |
+| `public/diagnostic/answer` | `question: uuid, chosen: 0..5 \| null` | `{correct, correct_index, explanation: string \| null}` | Hovuzda olmayan, dərc olunmamış və ya mövcud olmayan sual eyni `404 not_found`. Variant sayından kənar `chosen`: `400 bad_chosen`. Heç nə yazılmır |
+
+- **Variant sırası:** saxlanmış (kanonik) sıra, `correct_index = answer_index`. Sessiyalardakı gizli permutasiya burada yoxdur: hovuz bilərəkdən açıqdır və iki marşrut, eləcə də `onboarding/complete`, eyni indeksləri işlədir.
+- **IP limiti:** hər iki marşrut birlikdə mənbə üzrə dəqiqədə 10, gündə 100 (UTC sabit pəncərələri; rədd olunan sorğu da sayılır) → `429 rate_limited`. Mənbə: qlobal IPv4 ünvanı və ya qlobal IPv6-nın **/64** şəbəkəsi. Gündə 20 000-dən çox yeni mənbə görünsə yeniləri də `429 rate_limited` alır (cədvəlin sərt həddi; klient müqaviləsi bu halı ayırmır, ona görə ayrıca kod yoxdur; server jurnalında `rate_capacity`, admin audit jurnalında `public_rate_capacity`). Xam IP saxlanmır: açar `HMAC-SHA256(RATE_LIMIT_SALT, "YYYY-MM-DD|mənbə")` (sirr sabit, tarix dəyişir). `RATE_LIMIT_SALT` məcburidir: yoxdursa və ya 32 simvoldan qısadırsa `503 diagnostic_not_configured`. **IP mənbəyi** (konfiqurasiya ilə seçilən TƏK başlıq, kaskad yoxdur): `CLIENT_IP_HEADER` verilibsə yalnız o; əks halda `TRUSTED_PROXY_HOPS` = N > 0 verilibsə yalnız `x-forwarded-for`-un sağdan N-ci elementi (`cf-connecting-ip` nəzərə alınmır); defoltda yalnız `cf-connecting-ip`. Seçilmiş başlıq yoxdursa və ya dəyəri zədəli, siyahı və ya qlobal olmayan ünvandırsa (RFC 1918, loopback, link-local, CGNAT, unique-local, sənədləşdirmə, multicast) başqa başlığa keçilmir: `503 ip_unavailable`. `ip:port`, `[IPv6]:port`, IPv4-mapped IPv6 tanınır. Limit funksiyası xəta verərsə sorğu keçir və `rate_limiter_error` jurnala yazılır (fail-open).
+- **Ümumi yoxlamalar:** texniki iş (`503`) və minimum versiya (`426`) bu marşrutlara da tətbiq olunur; JWT və MFA yoxlamaları yoxdur. CORS eyni `APP_ORIGINS` siyahısıdır.
+
+### Profil JSON sahələri (Dalğa 2)
+
+- `profiles.study_prefs` = `GuestHooks`: `{ "goal": "dq" | "magistr" | "both", "dailyMinutes": 10 | 20 | 40, "level": "new" | "some" | "strong" }` (yalnız bu üç açar).
+- `profiles.diagnostic_result` = `DiagnosticSummary`: `{ "total": number, "correct": number, "bySubject": [{ "subject": string, "correct": boolean }] }` (`bySubject` göndərilən cavabların sırası ilə, hər cavab bir element). `onboarding/complete` cavabındakı `diagnostic` ilə eynidir.
+- Hər ikisi atlanıbsa `null`; yalnız `complete_onboarding` RPC yazır.
+
 ### Hər sorğuda ümumi yoxlamalar (marşrutdan əvvəl)
 
 1. **Texniki iş rejimi** (`app_config.maintenance`): `503 maintenance` (+ `message`). İstisna: `admin/*`, `account/export`, `account/delete`.
 2. **Minimum versiya**: klient `x-app-version` başlığı göndərir (app.json `version`). `app_config.min_version`-dan köhnədirsə və ya başlıq yoxdursa `426 upgrade_required`. İstisna: `account/export`, `account/delete`.
 3. **JWT**: GoTrue `/auth/v1/user` (silinmiş, çıxış etmiş və ya **qadağan olunmuş** istifadəçi `401`).
 4. **MFA** (aal JWT claim-dən): `admin/*` həmişə `aal2`; `staff/*` və `live/create` — `app_config.staff_mfa_required` **defolt açıqdır** (fail-closed): istifadəçi TOTP qoşubsa və ya məcburiyyət açıqdırsa `aal2`. Yalnız admin açıq şəkildə söndürə bilər. Əks halda `403 mfa_required`.
-5. Konfiqurasiya izolyatda 30 saniyə keşlənir; oxuna bilməsə son məlum dəyər saxlanılır, o da yoxdursa `staffMfaRequired: true` (fail-closed), qalan sahələr açıq defoltla.
+5. `public/*` marşrutları 1–2-dən sonra ayrılır: 3–4 onlara tətbiq olunmur, əvəzinə IP limiti var (yuxarıda).
+6. Konfiqurasiya izolyatda 30 saniyə keşlənir; oxuna bilməsə son məlum dəyər saxlanılır, o da yoxdursa `staffMfaRequired: true` (fail-closed), qalan sahələr açıq defoltla.
 
 ## Xəta kodları və HTTP statusu
 
 | Status | Kodlar |
 | --- | --- |
-| 400 | `bad_*`, `invalid_code`, `not_viewed`, `not_finished`, `bad_json`, `confirm_required` və s. |
+| 400 | `bad_*` (Dalğa 2: `bad_hooks`, `bad_diagnostic`, `bad_chosen`, `bad_question`, `bad_done`, `bad_on`), `invalid_code`, `not_viewed`, `not_finished`, `bad_json`, `confirm_required` və s. |
 | 401 | `unauthorized` (token yoxdur və ya etibarsızdır) |
 | 403 | `forbidden`, `suspended`, `device_not_active`, `banned`, `consent_required`, `self` (admin özünə), `mfa_required` |
 | 404 | `not_found`, `no_profile`, `no_questions`, `no_mistakes`, `no_venue` |
 | 405 | `method` |
-| 409 | `session_closed`, `out_of_order`, `full`, `too_early`, `code_used`, `bad_transition`, `time_up` |
+| 409 | `session_closed`, `out_of_order`, `full`, `too_early`, `code_used`, `bad_transition`, `time_up`, `not_published`, `diagnostic_pool_full` |
 | 426 | `upgrade_required` |
 | 413 | `too_large` |
 | 422 | `pdf_unreadable` |
 | 429 | `daily_limit`, `rate_limited`, `too_many_attempts` |
 | 500 | `internal` (detal yalnız server logunda) |
 | 502 | `live_partial_failure` |
-| 503 | `live_not_configured`, `maintenance` |
+| 503 | `live_not_configured`, `maintenance`, `diagnostic_not_configured`, `ip_unavailable` (yalnız `public/*`; klient bunları təkrar etmir) |
 
 ## Webhook
 
@@ -93,4 +117,4 @@
 
 ## Birbaşa (RLS ilə) oxunan cədvəllər
 
-Tətbiq bunları Supabase klienti ilə oxuyur: `subjects`, `topics`, `profiles` (özü), `enrollments` (özü), `diary_entries` (özü), `consents` (özü), `legal_documents`, `venues`, `live_sessions` (icazəli olanlar), `live_participants`, `live_chat` (iştirakçılar), `live_hands` (özü və ya host), `test_sessions` (yalnız öz sətirləri və yalnız açıq sütunlar: `id, student_id, mode, subject_id, cursor, state, time_limit_s, started_at, finished_at, result, total`). `questions` tələbə üçün bağlıdır; `answers` klientə tam bağlıdır (baxış yalnız `session/review` RPC ilə); `test_sessions.seed` və `question_ids` sütun-səviyyəli GRANT ilə bağlıdır — sessiya uzunluğu üçün `total` oxunur.
+Tətbiq bunları Supabase klienti ilə oxuyur: `subjects`, `topics`, `profiles` (özü; Dalğa 2-dən `onboarding_done_at`, `tour_done_at`, `study_prefs`, `diagnostic_result` də), `app_config` (girişsiz də; `store_enabled` daxil), `enrollments` (özü), `diary_entries` (özü), `consents` (özü), `legal_documents`, `venues`, `live_sessions` (icazəli olanlar), `live_participants`, `live_chat` (iştirakçılar), `live_hands` (özü və ya host), `test_sessions` (yalnız öz sətirləri və yalnız açıq sütunlar: `id, student_id, mode, subject_id, cursor, state, time_limit_s, started_at, finished_at, result, total`). `questions` tələbə üçün bağlıdır; `answers` klientə tam bağlıdır (baxış yalnız `session/review` RPC ilə); `test_sessions.seed` və `question_ids` sütun-səviyyəli GRANT ilə bağlıdır — sessiya uzunluğu üçün `total` oxunur.
