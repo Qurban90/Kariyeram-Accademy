@@ -8,8 +8,8 @@ import { dispatch, type Ctx } from '../_shared/router.ts'
 import { suspendedGate } from '../_shared/admin.ts'
 import { cachedConfig, configGate } from '../_shared/config.ts'
 import { mfaGate } from '../_shared/mfa.ts'
-import { deleteAuthUser, getAppConfig, getUser, restDb, restStorage, setAuthBan } from '../_shared/supabase.ts'
-import { corsHeaders, MAX_BODY, MAX_BODY_LIBRARY, readBody } from '../_shared/http.ts'
+import { deleteAuthUser, getAppConfig, getUser, restAvatars, restDb, restStorage, setAuthBan } from '../_shared/supabase.ts'
+import { bodyLimitFor, corsHeaders, readBody } from '../_shared/http.ts'
 import { handlePublic, isPublicRoute, MAX_BODY_PUBLIC } from '../_shared/public.ts'
 
 const env = (k: string) => Deno.env.get(k) ?? ''
@@ -21,6 +21,7 @@ const lk: LiveKitConfig | null = env('LIVEKIT_URL') && env('LIVEKIT_API_KEY') &&
 const live = { cfg: lk, rooms: lk ? new RoomService(lk) : null }
 const admin = { deleteAuthUser: (id: string) => deleteAuthUser(supa, id), setBan: (id: string, h: number | null) => setAuthBan(supa, id, h) }
 const storage = restStorage(supa, 'library')
+const avatars = restAvatars(supa)
 // İstehsalda 30 s; lokal testlərdə qısa (APP_CONFIG_TTL_MS), ki dəyişiklik dərhal yoxlanılsın.
 const appConfig = cachedConfig(() => getAppConfig(supa), Number(env('APP_CONFIG_TTL_MS')) || 30_000)
 
@@ -91,10 +92,11 @@ Deno.serve(async (req) => {
   const started = Date.now()
   try {
     // Gövdə limiti tam buferləmədən ƏVVƏL yoxlanılır (content-length), sonra axında sayılır.
-    const raw = await readBody(req, route === 'staff/library/add' ? MAX_BODY_LIBRARY : MAX_BODY)
+    // 64 KB; istisnalar yalnız staff/library/add (900 KB) və settings/avatar (400 KB): http.ts bodyLimitFor.
+    const raw = await readBody(req, bodyLimitFor(route))
     if (raw === null) return reply({ error: 'too_large' }, 413)
     const body = raw ? JSON.parse(raw) : {}
-    const ctx: Ctx = { db, userId, live, admin, storage, log: (msg, data) => log('error', msg, { rid, ...data }) }
+    const ctx: Ctx = { db, userId, live, admin, storage, avatars, log: (msg, data) => log('error', msg, { rid, ...data }) }
     const out = await dispatch(route, ctx, body)
     log('info', 'api', { rid, route, ms: Date.now() - started })
     // Fayl cavabı (su nişanlı PDF): JSON deyil, baytlar; keşlənmir, çünki hər tələbənin nüsxəsi fərqlidir.

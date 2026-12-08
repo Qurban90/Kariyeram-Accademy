@@ -1,8 +1,22 @@
 import { describe, expect, it } from 'vitest'
-import { corsHeaders, MAX_BODY, readBody } from './http.ts'
+import { bodyLimitFor, corsHeaders, MAX_BODY, MAX_BODY_AVATAR, MAX_BODY_LIBRARY, readBody } from './http.ts'
 
 const req = (body: string | null, headers: Record<string, string> = {}) =>
   new Request('https://x.example/api/answer', { method: 'POST', body, headers })
+
+describe('gövdə limiti (bodyLimitFor)', () => {
+  it('avatar 400 KB, konspekt 900 KB, qalan hamısı 64 KB (oxşar adlar və naməlum marşrut da)', () => {
+    expect(MAX_BODY_AVATAR).toBe(400 * 1024)
+    expect(bodyLimitFor('settings/avatar')).toBe(MAX_BODY_AVATAR)
+    expect(bodyLimitFor('staff/library/add')).toBe(MAX_BODY_LIBRARY)
+    for (const r of ['settings/avatar/remove', 'settings/profile', 'settings/avatarx', 'answer', '', 'settings/avatar/']) expect(bodyLimitFor(r), r).toBe(MAX_BODY)
+  })
+  it('avatar limiti 256 KB JPEG-in base64-ünü JSON ilə buraxır, 64 KB-lıq marşrut onu rədd edir', async () => {
+    const body = JSON.stringify({ image: 'A'.repeat(Math.ceil(262144 / 3) * 4) })
+    expect(await readBody(req(body), bodyLimitFor('settings/avatar'))).not.toBeNull()
+    expect(await readBody(req(body), bodyLimitFor('settings/profile'))).toBeNull()
+  })
+})
 
 describe('CORS', () => {
   it('APP_ORIGINS boşdursa ACAO ümumiyyətlə göndərilmir (native app)', () => {
