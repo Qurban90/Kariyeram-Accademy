@@ -10,7 +10,7 @@ import { cachedConfig, configGate } from '../_shared/config.ts'
 import { mfaGate } from '../_shared/mfa.ts'
 import { deleteAuthUser, getAppConfig, getUser, restDb, restStorage, setAuthBan } from '../_shared/supabase.ts'
 import { corsHeaders, MAX_BODY, MAX_BODY_LIBRARY, readBody } from '../_shared/http.ts'
-import { clientIp, dispatchPublic, ipKey, isPublicRoute, MAX_BODY_PUBLIC } from '../_shared/public.ts'
+import { handlePublic, isPublicRoute, MAX_BODY_PUBLIC } from '../_shared/public.ts'
 
 const env = (k: string) => Deno.env.get(k) ?? ''
 const supa = { url: env('SUPABASE_URL'), serviceKey: env('SUPABASE_SERVICE_ROLE_KEY') }
@@ -24,8 +24,8 @@ const storage = restStorage(supa, 'library')
 // İstehsalda 30 s; lokal testlərdə qısa (APP_CONFIG_TTL_MS), ki dəyişiklik dərhal yoxlanılsın.
 const appConfig = cachedConfig(() => getAppConfig(supa), Number(env('APP_CONFIG_TTL_MS')) || 30_000)
 
-// IP açarının sirri: ayrıca RATE_LIMIT_SALT verilməyibsə service_role açarı (artıq sirr kimi saxlanır, klientə getmir).
-const rateSecret = env('RATE_LIMIT_SALT') || supa.serviceKey
+// Girişsiz marşrutların IP açarı üçün sirr. Məcburidir: yoxdursa public/* 503 verir (service_role açarı təkrar işlədilmir).
+const rateSecret = env('RATE_LIMIT_SALT') || undefined
 // İstehsalda müştəri IP-sinin gəldiyi başlıq yoxlanandan sonra təyin olunur (docs/DEPLOYMENT.md); boşdursa standart sıra.
 const ipHeader = env('CLIENT_IP_HEADER') || undefined
 
@@ -66,10 +66,8 @@ Deno.serve(async (req) => {
       const raw = await readBody(req, MAX_BODY_PUBLIC)
       if (raw === null) return reply({ error: 'too_large' }, 413)
       const body = raw ? JSON.parse(raw) : {}
-      const ip = clientIp(req.headers, ipHeader)
-      if (!ip) log('warn', 'client_ip_missing', { rid, route })
-      const key = await ipKey(ip, rateSecret, new Date())
-      const out = await dispatchPublic(route, { db, key, log: (msg, data) => log('error', msg, { rid, route, ...data }) }, body)
+      const out = await handlePublic(route, { headers: req.headers, body },
+        { db, secret: rateSecret, ipHeader, log: (msg, data) => log('error', msg, { rid, route, ...data }) })
       log('info', 'api', { rid, route, ms: Date.now() - started })
       return reply(out)
     } catch (e) {
