@@ -124,8 +124,8 @@ Dalğa 3 hazırlığı (2026-12-08): kontrakt [[CONTRACTS-WAVE-3]] donduruldu (`
 
 Kontrakt [[CONTRACTS-WAVE-3]] (bölmə 12: server dilimləri S0–S5), dizayn [[DESIGN-WAVE-3]] (iş paketləri P0–P7). UI paketləri uyğun server dilimindən asılı deyil: klient kontraktına (S0) qarşı yazılır.
 
-- [ ] W3-S0 Klient kontraktı (A): `social.ts`, `settings.ts`, `qr.ts`, `username.ts`; təhvil qeydi scratchpad `w3-contract-api.md`
-- [ ] W3-S1 Profil və ayarlar (A)
+- [x] W3-S0 Klient kontraktı (A): backend budağı `3b038e9..c09536b`; 368 vahid test; təhvil qeydi scratchpad `w3-contract-api.md`
+- [ ] W3-S1 Profil və ayarlar (A) — S1+S2 bir sessiyada işləyir (hesabat: scratchpad `w3-server-s1s2-report.md`)
 - [ ] W3-S2 Statistika və nailiyyət (A)
 - [ ] W3-S3 Dostluq və bildiriş (A)
 - [ ] W3-S4 Bülleten (A)
@@ -142,3 +142,4 @@ Kontrakt [[CONTRACTS-WAVE-3]] (bölmə 12: server dilimləri S0–S5), dizayn [[
 - [ ] Gate 3: təhlükəsizlik auditi, əlçatanlıq, yekun rəy, tam yoxlama
 
 Dalğa 2 açıq qalan (2026-12-08): W2-A düzəliş raundu 2 gözləyir (təkrar rəy: gündəlik hədd sayğacında yarış, `capacity` jurnalsız, XFF son elementi və qeyri-qlobal ünvanlar, inteqrasiya testində duz) — W3-S0 bitən kimi A-ya verilir. UI dəst 1 rəyi: 3 vacib + 5 xırda → dəst 2 sürücüsünə W2-B7 kimi göndərilib.
+- 2026-12-08 · W2-A düzəliş raundu 2: backend `3c586f9..476fd31` (373 vahid, DB 18 fayl / 502 yoxlama); təkrar rəy gedir (paket: scratchpad `review-w2-backend-fix2.diff`).
