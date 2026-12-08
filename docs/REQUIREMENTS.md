@@ -23,7 +23,7 @@ Onlayn hazırlıq kursları quru siyahılardan ibarətdir (video, fayl, test), t
 
 ## 3. Fərziyyələr (cavab gələnə qədər təhlükəsiz seçim)
 
-- A-1: Giriş parolsuzdur: e-poçt OTP və telefon SMS OTP. Bir hesaba hər ikisi bağlana bilər. (Müdir: "həm telefon, həm e-poçt".)
+- A-1: Qeydiyyat parolsuzdur: e-poçt OTP və telefon SMS OTP. Dalğa 3-dən (H4, ADR 0012) Ayarlarda ixtiyari parol qoymaq və girişdə "kod və ya parol" seçmək olur; OTP qalır. Bir hesaba hər ikisi bağlana bilər. (Müdir: "həm telefon, həm e-poçt".)
 - A-2: SMS provayderi Supabase Auth-un dəstəklədiyi provayderlərdən biri olacaq (Twilio/Vonage/MessageBird). Lokalda sabit test kodu.
 - A-3: Canlı video LiveKit (Cloud və ya öz server). Zoom/Meet SDK lisenziyası tələb olunmur.
 - A-4: İlk hədəf auditoriya 18+ (dövlət qulluğu, magistratura). Yetkinlik yaşına çatmayanlar üçün qeydiyyat bloklanır, valideyn rejimi sonra.
@@ -101,6 +101,16 @@ Prioritet: M (Must), S (Should), C (Could).
 | FR-070 | Şərəf lövhəsi (həftəlik, fənn üzrə) | S | Wilson aşağı sərhədi, min 30 cavab; yalnız razılıq verənlər, qısa ad, ID yoxdur | Hazır (DB + API + UI, E2E) |
 | FR-071 | Medallar və ardıcıl günlər | C | Alqoritm | Hazır (core + gündəlik UI; son 100 test əsasında) |
 
+### Ayarlar və profil (Dalğa 3, T9; CONTRACTS-WAVE-3)
+
+| ID | Tələb | P | Qəbul meyarı | Status |
+| --- | --- | --- | --- | --- |
+| FR-095 | Ad (`display_name`) və unikal istifadəçi adı (`@ad`) | M | Ad 2..80, tələbədə rəsmi söz (`karyeram/admin/moderator`) və termin süzgəci; istifadəçi adı 3..20 kiçik latın, rəqəm, `.`/`_`, ən az bir hərf; qadağan siyahı; 14 gündə bir dəyişmə; köhnə ad 30 gün saxlanır; ad dəqiqədə 3, gündə 5 | Server hazır (S1: DB testi 19 + API vahid testləri); UI B-dədir; inteqrasiya işə salınmayıb |
+| FR-096 | Avatar: şəkil seçimi, serverdə yoxlama və metadata silinməsi | S | JPEG ≤ 256 KB, 128..1024 px, kvadrata yaxın; EXIF/GPS/XMP/COM serverdə atılır; təsadüfi ad; ictimai ünvan; köhnə fayl silinir; dəqiqədə 2, gündə 10 | Server hazır (vahid testlər; real Storage-də yükləmə işə salınmayıb); UI və native modul (`expo-image-picker`) B/orkestrator |
+| FR-097 | Məxfilik: qapalı profil, nailiyyətlərin bülletendə görünməsi | M | Defolt açıq (Q4), mövcud hesablar da; dəyişiklik dərhal | Ayar serverdə hazır (S1); tətbiqi (görünmə matrisi) S3/S4-də |
+| FR-098 | Bildiriş ayarları serverdə (like, şərh, dostluq sorğusu, seriya xatırlatması, saat 0..23) | S | Naməlum açar atılır, tip yoxlanır, birləşdirmə | Server hazır (S1); lokal xatırlatma klientdədir (telefonda yoxlanmayıb) |
+| FR-099 | Hesab təhlükəsizliyi və ixtiyari parol (H4) | S | `account/security`: parol var/yox, maskalı e-poçt/telefon; parol min 8, hərf + rəqəm, dəyişmə təzə kodla (24 saatdan köhnə sessiyada server tələbi, R-20); qeydiyyat yalnız OTP | Server hazır (S1, lokal `config.toml`); istehsal Auth ayarı deploydan əvvəl (DEPLOYMENT.md); real Auth ilə inteqrasiya işə salınmayıb |
+
 ### Müəllim və admin
 
 | ID | Tələb | P | Qəbul meyarı | Status |
@@ -132,6 +142,8 @@ Prioritet: M (Must), S (Should), C (Could).
 | SEC-009 | Müəllim/admin üçün iki mərhələli qoruma (TOTP) | Supabase Auth MFA, aal2 | Hazır (admin/* məcburi; müəllim üçün qoşubsa və ya admin məcburi edibsə; API + RLS + UI; inteqrasiya + E2E) |
 | SEC-010 | Girişsiz marşrutlar yalnız diaqnostika hovuzunu verir; bankın qalanı bağlı qalır | DB testi (RLS + RPC) | Hazır (DB testi 17) |
 | SEC-011 | Girişsiz marşrutlarda IP limiti (dəqiqədə 10, gündə 100), sui-istifadədə fail-closed | DB + vahid test | Hazır kodda; istehsalda IP başlığı yoxlanmayıb (R-16) |
+| SEC-012 | Avatar faylında metadata (EXIF/GPS/XMP) qalmır; fayl adı istifadəçini göstərmir; bucket siyahısı bağlıdır | Vitest (`jpeg.test.ts`), DB testi 19 | Hazır kodda (şəkil deşifrə olunmur; real Storage-də yoxlanmayıb) |
+| SEC-013 | Yeni sosial cədvəllər klientə bağlıdır (RLS, siyasət yox), bütün yeni RPC-lər yalnız service_role | DB testi 19 | Hazır (S1 cədvəlləri) |
 | SEC-008 | Android ekran şəkli qadağası, iOS aşkarlama | expo-screen-capture | Qismən (kod var; native cihazda yoxlanmayıb) |
 | PRIV-001 | Minimal məlumat: ad, e-poçt və/və ya telefon | Sxem | Hazır |
 | PRIV-002 | Silinmə və ixrac | DB testi | Hazır |

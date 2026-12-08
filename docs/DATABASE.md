@@ -40,6 +40,7 @@ Migrasiyalar (`supabase/migrations`), ardıcıllıqla:
 | Hesab | `accept_consents`, `revoke_consent`, `export_my_data`, `prepare_account_deletion`, `report_client_event` |
 | Admin | `is_admin`, `admin_find_users`, `admin_suspend`, `admin_unsuspend`, `admin_set_role`, `admin_audit`, `admin_set_config` |
 | Dalğa 2 | `public_rate_take`, `diagnostic_items`, `diagnostic_check`, `complete_onboarding`, `set_tour_done`, `staff_set_question_diagnostic` |
+| Dalğa 3 (S1) | `_fold`, `_actor_ok`, `_user_rate`, `_premium`, `_text_ok`, `_username_check`, `_settings_json`, `settings_get`, `settings_profile`, `settings_privacy`, `settings_notify`, `set_avatar`, `clear_avatar`, `account_security` |
 | Xidmət | `maintenance_cleanup` (pg_cron: `karyeram-cleanup`, hər gün 00:17 UTC) |
 | Canlı | `live_create_session`, `live_join`, `live_leave`, `live_set_state`, `live_settings`, `live_raise_hand`, `live_lower_hand`, `live_hands_queue`, `live_set_role`, `live_ban`, `live_chat_post`, `live_webhook_event`, `live_attendance` |
 
@@ -57,6 +58,17 @@ Migrasiyalar (`supabase/migrations`), ardıcıllıqla:
 - `public_rate_take(p_key, p_per_minute, p_per_day, p_max_keys, p_now)`: açar 64 hex olmalıdır (xam IP rədd olunur: `bad_key`). Mənbənin gün sətri əvvəl `on conflict do nothing` ilə yaradılır; gündəlik yeni mənbə sayğacını (`public_rate_days`) yalnız sətri həqiqətən yaradan sorğu artırır, ona görə bir mənbənin N paralel ilk sorğusu sayğacı dəqiq 1 artırır. Sonra gün və dəqiqə sayğacı sətir kilidi altında artırılır (paralel sorğulardan dəqiq 10-u keçir). Gündə ən çox `p_max_keys` (20 000) yeni mənbə: aşılanda sətir silinir, `{ok:false, reason:'capacity'}`, ilk aşmada `audit_events`-ə bir `public_rate_capacity` qeydi (`student_id` boş). Hədd dolandan sonra bu gün görünməmiş mənbə heç nə yazmadan rədd olunur (sətir yaradılıb silinmir, sayğac artmır). `public_rate_days.keys`: `≤ p_max_keys` → qəbul olunmuş yeni mənbələrin sayı; `> p_max_keys` → hədd dolub (dəqiq say deyil). DB testi 18 dblink ilə real paralel sessiyalarda yoxlayır: hər paralel dəstədən əvvəl ayrıca sessiya gün sətrini kilidləyir və bütün sorğular kilid gözləməsində görünəndən sonra buraxır (yarış hər qaçışda yoxlanır); test öz commit olunmuş sətirlərini əvvəl və sonda silir. Cədvəl ≈ 3 gün × 20 000 sətirlə məhdudlanır.
 - `staff_set_question_diagnostic`: fənn sətri kilidlənir ki, paralel işarələmə 20 limitini aşmasın; audit `question_diagnostic`.
 - `questions` RLS dəyişməyib: tələbə və anon `diagnostic` sütununu da oxumur.
+
+### Dalğa 3, S1: profil və ayarlar (migrasiya `20261209000001_social_profile.sql`)
+
+- `profiles` yeni sütunlar: `username text` (kiçik hərf; `profiles_username_format` check; qismən unikal indeks `profiles_username`), `username_changed_at`, `avatar_path` (`^a/<uuid>\.jpg$`, `profiles_avatar_path_format`), `is_private boolean not null default false`, `show_in_feed boolean not null default true`, `notify jsonb not null default {likes, comments, friend_requests, streak_reminder: true, reminder_hour: 20}` (`profiles_notify_object`). Mövcud profillər dərhal açıq və bülletendə görünəndir (Q4); `show_on_board` toxunulmur. `citext` işlədilmir.
+- Kilid xərci: sütunlar yalnız metadata (sabit defolt, cədvəl yenidən yazılmır); check-lər `not valid` + `validate` (SHARE UPDATE EXCLUSIVE, oxu/yazı bloklanmır); `profiles_username` indeksi SHARE kilidi ilə bir dəfə (boş qismən indeks); `lock_timeout = 5s`. Fayl təkrar tətbiq oluna bilir (test 19).
+- `username_holds (username pk, user_id → profiles cascade, until)`: köhnə ad 30 gün başqasına verilmir. `moderation_terms (term pk, added_by → profiles set null, created_at)`: məzmunu repoya yazılmır, sahib SQL ilə doldurur. Hər ikisində RLS açıq, siyasət yoxdur, `anon`/`authenticated` üçün `revoke all`.
+- Storage: ictimai `avatars` bucket-i (256 KB, yalnız `image/jpeg`); `storage.objects` üçün klient siyasəti yoxdur (siyahı və yazı yalnız service_role).
+- `_fold(text)`: lokaldan asılı olmayan kiçik hərf (Azərbaycan və kiril böyük hərfləri əl ilə, `I`/`ı` → `i`); C lokalında `lower()` yalnız ASCII-ni dəyişir. Süzgəclər (`_text_ok`, ad üçün `name_reserved`, `_username_check`-də terminlər) onu işlədir.
+- `_user_rate(user, bucket, per_min, per_day)` = `public_rate_take(sha256("<user>:<bucket>"), …, p_max_keys = 100 000 000)`: Dalğa 2 sayğacı, yeni limit cədvəli yoxdur; böyük `p_max_keys` girişsiz IP selinin istifadəçi yazılarını `capacity` ilə bağlamasının qarşısını alır. Limitlər: ad dəyişməsi 3/dəq, 5/gün; avatar 2/dəq, 10/gün.
+- `settings_profile`: əvvəl hər iki sahə yoxlanır, sonra bir blokda yazılır; unikal pozuntu bloku geri qaytarır (`username_taken`). `set_avatar` köhnə yolu qaytarır (Edge faylı silir); `clear_avatar` idempotent, limitsiz. `account_security` `auth.users.encrypted_password`-un boş olub-olmadığını qaytarır, heşi yox.
+- S3-ə qalan köməkçilər: `_blocked`, `_friends`, `_relation`, `_card` (friendships və user_blocks cədvəlləri S3 migrasiyasında yaranır).
 
 ## Saxlama siyasəti
 

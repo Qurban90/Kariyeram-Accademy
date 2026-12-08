@@ -132,6 +132,19 @@ cd apps/app && npx eas build --profile production --platform all
 6. Migrasiya kilid gözləməsində 5 saniyədən sonra dayanır (`lock_timeout`); belə olsa uzun tranzaksiya bitəndən sonra təkrar işə salın: fayl təkrar tətbiq oluna bilir (DB testi bunu yoxlayır). DB testi 18 `dblink` genişlənməsini işlədir (yalnız test tranzaksiyasında yaradılır, istehsala aid deyil).
 7. Yoxlama: mövcud istifadəçi girəndə `/welcome`-ə düşmür (`select count(*) from profiles where onboarded_at is not null and onboarding_done_at is null` → 0); `public/diagnostic` hər fəndən 1 sual qaytarır və cavab açarı yoxdur; 11-ci sorğu bir dəqiqədə `429`.
 
+## Dalğa 3, S1: profil və ayarlar (migrasiya `20261209000001`)
+
+1. **Sıra:** əvvəl backend (migrasiya + `api` funksiyası), sonra klient. Köhnə serverdə `settings/*` `404 not_found` qaytarır; klient profil oxumasında yeni sütunlar yoxdursa köhnə sütunlarla oxuyur (`social_schema = false`).
+2. **Migrasiya:** yalnız əlavə; `lock_timeout = 5s` (aşılsa uzun tranzaksiya bitəndən sonra təkrar işə salın, fayl təkrar tətbiq oluna bilir). Mövcud istifadəçilər dərhal açıq profillə qalır (Q4): məxfilik siyasəti mətni bunu deməlidir (R-02).
+3. **Storage:** migrasiya ictimai `avatars` bucket-ini yaradır (256 KB, `image/jpeg`). Yoxlama (SQL Editor): `select id, public, file_size_limit, allowed_mime_types from storage.buckets where id = 'avatars';`. `storage.objects` üçün `avatars`-a aid siyasət **yazmayın** (siyahı və yazı yalnız server).
+4. **Auth ayarları (ixtiyari parol, H4, ADR 0012).** Lokal `supabase/config.toml` dəyişib (`minimum_password_length = 8`, `password_requirements = "letters_digits"`, `[auth.email] secure_password_change = true`). İstehsal üçün `.github/scripts/auth-config.mjs`-ə (orkestratorun faylı, bu dilimdə dəyişdirilməyib) bu açarlar əlavə olunmalıdır — adları Management API sənədində (`v1-update-auth-service-config`, 2026-12-08) yoxlanıb:
+   - `password_min_length: 8`
+   - `password_required_characters: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ:0123456789"` (hərf + rəqəm; sənəddəki enum dəyəri hərfi-hərfinə)
+   - `security_update_password_require_reauthentication: true`
+   Deploydan sonra panel → Authentication → Providers/Passwords-da dəyərlərin göründüyünü yoxlayın. **Yoxlanmayıb (deploydan əvvəl yoxlanmalı):** (a) `secure_password_change` / `security_update_password_require_reauthentication` telefonla (SMS) qeydiyyatlı istifadəçiyə də tətbiq olunurmu və `reauthenticate()` ona SMS göndərirmi; (b) rəsmi sənədə görə nonce yalnız **sessiyası 24 saatdan köhnə** istifadəçidən tələb olunur (R-20): təzə sessiyada `updateUser({ password })` nonce-suz keçir; (c) Auth xəta kodlarının adları (`weak_password`, `same_password`, `reauthentication_not_valid`, `invalid_credentials`) real GoTrue ilə inteqrasiya testində təsdiqlənməyib. HIBP (sızmış parol yoxlaması) Pro plandadır: söndürülü qalır.
+5. **Moderasiya siyahısı (`moderation_terms`):** repoya yazılmır. Sahib 30–100 sözlük siyahı verəndə SQL Editor ilə: `insert into public.moderation_terms (term) values ('<söz>') on conflict do nothing;` (kiçik hərflə, 2..40 simvol). O vaxta qədər yalnız keçid süzgəci və qadağan istifadəçi adları işləyir.
+6. **Deploydan sonra yoxlama:** (a) bir hesabla `settings/get` → `200`, `is_private: false`, `show_in_feed: true`; (b) telefondan avatar yükləyin → cavabdakı `avatar_url` brauzerdə açılır, faylı endirib metadata yoxlayın (məs. `exiftool`: EXIF/GPS yoxdur); (c) `curl "$URL/storage/v1/object/list/avatars" -H "apikey: $ANON" -H "authorization: Bearer $ANON" -d '{"prefix":"a/"}'` boş siyahı və ya xəta qaytarmalıdır (siyahı bağlıdır); (d) eyni istifadəçi adını iki hesabla təyin edin → ikinci `409 username_taken`.
+
 ## 6. Geri qaytarma
 
 - Funksiyalar: əvvəlki commit-dən yenidən deploy.

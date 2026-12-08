@@ -4,7 +4,7 @@
 
 - Başlıqlar: `Authorization: Bearer <istifadəçi JWT>`, `apikey: <anon açar>`, `Content-Type: application/json`, `x-app-version`.
 - İstisna: girişsiz `public/*` marşrutları (aşağıda). Orada `Authorization: Bearer <anon açar>` gedir (şlüz `verify_jwt = true` ilə JWT formasını yoxlayır); funksiya bu tokeni istifadəçi kimi yoxlamır və istifadəçi ID-si yoxdur.
-- Gövdə: JSON obyekt, ən çox 64 KB. İstifadəçi ID-si **heç vaxt** gövdədən götürülmür (tokendən gəlir).
+- Gövdə: JSON obyekt, ən çox 64 KB (istisnalar: `staff/library/add` 900 KB, `settings/avatar` 400 KB; `http.ts` `bodyLimitFor`). İstifadəçi ID-si **heç vaxt** gövdədən götürülmür (tokendən gəlir).
 - Cavab: uğurda JSON; xətada `{ "error": "<kod>", "requestId": "<id>" }`. `x-request-id` başlığı loglarla əlaqə üçündür.
 - Klient: `apps/app/src/lib/api.ts`. Xəta kodlarının Azərbaycan mətni: `apps/app/src/i18n/az.ts`.
 - Mənbə: `supabase/functions/_shared/router.ts` (validasiya), `handlers.ts`, `live.ts`, `account.ts`.
@@ -78,6 +78,25 @@ Qeydiyyatdan əvvəlki mini səviyyə testi üçün. Yalnız `questions.diagnost
 - **IP limiti:** hər iki marşrut birlikdə mənbə üzrə dəqiqədə 10, gündə 100 (UTC sabit pəncərələri; rədd olunan sorğu da sayılır) → `429 rate_limited`. Mənbə: qlobal IPv4 ünvanı və ya qlobal IPv6-nın **/64** şəbəkəsi. Gündə 20 000-dən çox yeni mənbə görünsə yeniləri də `429 rate_limited` alır (cədvəlin sərt həddi; klient müqaviləsi bu halı ayırmır, ona görə ayrıca kod yoxdur; server jurnalında `rate_capacity`, admin audit jurnalında `public_rate_capacity`). Xam IP saxlanmır: açar `HMAC-SHA256(RATE_LIMIT_SALT, "YYYY-MM-DD|mənbə")` (sirr sabit, tarix dəyişir). `RATE_LIMIT_SALT` məcburidir: yoxdursa və ya 32 simvoldan qısadırsa `503 diagnostic_not_configured`. **IP mənbəyi** (konfiqurasiya ilə seçilən TƏK başlıq, kaskad yoxdur): `CLIENT_IP_HEADER` verilibsə yalnız o; əks halda `TRUSTED_PROXY_HOPS` = N > 0 verilibsə yalnız `x-forwarded-for`-un sağdan N-ci elementi (`cf-connecting-ip` nəzərə alınmır); defoltda yalnız `cf-connecting-ip`. Seçilmiş başlıq yoxdursa və ya dəyəri zədəli, siyahı və ya qlobal olmayan ünvandırsa (RFC 1918, loopback, link-local, CGNAT, unique-local, sənədləşdirmə, multicast) başqa başlığa keçilmir: `503 ip_unavailable`. `ip:port`, `[IPv6]:port`, IPv4-mapped IPv6 tanınır. Limit funksiyası xəta verərsə sorğu keçir və `rate_limiter_error` jurnala yazılır (fail-open).
 - **Ümumi yoxlamalar:** texniki iş (`503`) və minimum versiya (`426`) bu marşrutlara da tətbiq olunur; JWT və MFA yoxlamaları yoxdur. CORS eyni `APP_ORIGINS` siyahısıdır.
 
+### Ayarlar (Dalğa 3, T9; CONTRACTS-WAVE-3 5.3)
+
+Mənbə: `_shared/settings.ts`, RPC-lər `20261209000001_social_profile.sql`. Qaydalar DB-dədir; yazılarda `_actor_ok` (`no_profile` 404, `suspended` 403, `consent_required` 403). Cavabdakı `avatar_path` Edge-də `avatar_url`-a çevrilir (`_shared/social.ts` `withAvatarUrls`): klient yolu görmür.
+
+`Settings` = `{ no, display_name, username, username_next_change_at, avatar_url, is_private, show_in_feed, show_on_board, notify: { likes, comments, friend_requests, streak_reminder, reminder_hour }, premium, role }`.
+
+| Marşrut | Gövdə | Cavab | Xəta / qeyd |
+| --- | --- | --- | --- |
+| `settings/get` | — | `Settings` | Oxuma (dayandırılmış da oxuyur) |
+| `settings/profile` | `displayName?: str 2..80`, `username?: str 3..20 \| null` | `Settings` | `username` açarı yoxdursa toxunulmur, `null` = sil. Server kiçik hərfə çevirir (`Ali` → `ali`). `400 bad_displayName`, `400 name_reserved` (tələbə adında karyeram/admin/moderator), `400 content_blocked` (termin və ya keçid), `400 bad_username`, `400 username_reserved` (qadağan siyahı, alt sətir, termin, başqasının 30 günlük saxlaması), `409 username_taken`, `429 username_cooldown` (14 gün), `429 rate_limited` (ad: dəqiqədə 3, gündə 5). Eyni dəyər dəyişiklik deyil. Bir çağırışda ad və istifadəçi adı atomikdir. Təkrar edilmir |
+| `settings/privacy` | `isPrivate?`, `showInFeed?: boolean` | `Settings` | Yoxdursa dəyişmir; idempotent |
+| `settings/notify` | `likes?`, `comments?`, `friendRequests?`, `streakReminder?: boolean`, `reminderHour?: int 0..23` | `Settings` | Birləşdirmə (yalnız verilənlər dəyişir); `400 bad_<sahə>`; idempotent |
+| `settings/avatar` | `image: str` (ciddi base64 JPEG, deşifrədən sonra ≤ 256 KB) | `{ avatar_url }` | `400 bad_image` (JPEG deyil, pozuq, ölçü 128..1024 deyil, nisbət > 1.1), `413 too_large`, `429 rate_limited` (dəqiqədə 2, gündə 10). Server APPn (EXIF, GPS, XMP, ICC, miniatür) və COM seqmentlərini atır, `a/<təsadüfi uuid>.jpg` adı ilə ictimai `avatars` bucket-inə yazır (`x-upsert: false`), köhnə faylı silir. Təkrar edilmir |
+| `settings/avatar/remove` | — | `{ avatar_url: null }` | Idempotent; köhnə fayl silinir (uğursuzluq yalnız jurnal) |
+| `account/security` | — | `{ has_password, email, phone }` | E-poçt və telefon maskalı (`ay***@x.az`, `+99450*****67`); parol heşi heç vaxt qaytarılmır |
+
+- **İstifadəçi adı qaydası:** `^[a-z0-9][a-z0-9._]{1,18}[a-z0-9]$`, ən azı bir hərf, ardıcıl iki `.`/`_` yox. İlk təyin limitsizdir; sonra hər təyin 14 gündə bir. Silmə həmişə mümkündür, amma tarixi yeniləyir ("sil + yenisini qoy" limitdən yan keçmir). Köhnə ad 30 gün başqasına verilmir (sahibi geri ala bilər). `username_next_change_at` = son dəyişmə + 14 gün (keçibsə `null`).
+- **Parol (H4, ADR 0012):** Edge marşrutu yoxdur; Supabase Auth çağırışları (`reauthenticate` → `updateUser({ password, nonce })`, `signInWithPassword`). Auth xəta kodları (`weak_password`, `same_password`, `reauthentication_not_valid`, `invalid_credentials`) GoTrue-dandır.
+
 ### Profil JSON sahələri (Dalğa 2)
 
 - `profiles.study_prefs` = `GuestHooks`: `{ "goal": "dq" | "magistr" | "both", "dailyMinutes": 10 | 20 | 40, "level": "new" | "some" | "strong" }` (yalnız bu üç açar).
@@ -97,16 +116,16 @@ Qeydiyyatdan əvvəlki mini səviyyə testi üçün. Yalnız `questions.diagnost
 
 | Status | Kodlar |
 | --- | --- |
-| 400 | `bad_*` (Dalğa 2: `bad_hooks`, `bad_diagnostic`, `bad_chosen`, `bad_question`, `bad_done`, `bad_on`), `invalid_code`, `not_viewed`, `not_finished`, `bad_json`, `confirm_required` və s. |
+| 400 | `bad_*` (Dalğa 2: `bad_hooks`, `bad_diagnostic`, `bad_chosen`, `bad_question`, `bad_done`, `bad_on`; Dalğa 3: `bad_username`, `bad_displayName`, `bad_image`, `bad_notify`), Dalğa 3: `username_reserved`, `name_reserved`, `content_blocked`, `link_not_allowed`, `self_target`, `invalid_code`, `not_viewed`, `not_finished`, `bad_json`, `confirm_required` və s. |
 | 401 | `unauthorized` (token yoxdur və ya etibarsızdır) |
 | 403 | `forbidden`, `suspended`, `device_not_active`, `banned`, `consent_required`, `self` (admin özünə), `mfa_required` |
 | 404 | `not_found`, `no_profile`, `no_questions`, `no_mistakes`, `no_venue` |
 | 405 | `method` |
-| 409 | `session_closed`, `out_of_order`, `full`, `too_early`, `code_used`, `bad_transition`, `time_up`, `not_published`, `diagnostic_pool_full` |
+| 409 | `session_closed`, `out_of_order`, `full`, `too_early`, `code_used`, `bad_transition`, `time_up`, `not_published`, `diagnostic_pool_full`, Dalğa 3: `username_taken`, `unblock_first`, `friend_limit` |
 | 426 | `upgrade_required` |
 | 413 | `too_large` |
 | 422 | `pdf_unreadable` |
-| 429 | `daily_limit`, `rate_limited`, `too_many_attempts` |
+| 429 | `daily_limit`, `rate_limited`, `too_many_attempts`, Dalğa 3: `username_cooldown`, `pending_limit`, `request_cooldown` |
 | 500 | `internal` (detal yalnız server logunda) |
 | 502 | `live_partial_failure` |
 | 503 | `live_not_configured`, `maintenance`, `diagnostic_not_configured`, `ip_unavailable` (yalnız `public/*`; klient bunları təkrar etmir) |
