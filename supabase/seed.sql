@@ -77,6 +77,14 @@ select pg_temp.q('informatika', 'Kompüter qurğuları (DEMO)', 'Hansı qurğu d
 select pg_temp.q('informatika', 'Kompüter qurğuları (DEMO)', 'Enerji kəsiləndə hansı yaddaşdakı məlumat itir?', array['ROM', 'RAM', 'SSD', 'Flash'], 1,
   'RAM enerjidən asılıdır (operativ yaddaş).', array['Daimi yaddaşdır.', 'Düzdür.', 'Daimi saxlayır.', 'Daimi saxlayır.'], 2);
 
+-- Diaqnostika hovuzu (girişsiz səviyyə testi, ADR 0011): hər demo fəndən iki dərc olunmuş [DEMO] sual.
+-- İstehsalda hovuzu müəllim staff/question/diagnostic marşrutu ilə seçir (docs/DEPLOYMENT.md).
+update public.questions set diagnostic = true
+ where status = 'published' and stem in (
+   '[DEMO] Azərbaycan dilində neçə sait səs var?', '[DEMO] Hansı söz isimdir?',
+   '[DEMO] Azərbaycan Respublikasında dövlət hakimiyyətinin yeganə mənbəyi kimdir?', '[DEMO] Azərbaycan Respublikasının dövlət dili hansıdır?',
+   '[DEMO] Onaltılıq say sistemində F rəqəmi onluqda neçədir?', '[DEMO] Hansı qurğu daxiletmə qurğusudur?');
+
 -- Məkanlar: hər fənnin sinfi və ümumi oxu zalı
 insert into public.venues (kind, name, subject_id, capacity, door_label, sort)
 select v.kind::public.venue_kind, v.name, v.subject_id, v.capacity, v.door, v.sort
