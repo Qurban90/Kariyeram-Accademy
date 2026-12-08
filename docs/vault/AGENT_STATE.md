@@ -104,13 +104,43 @@ Lint əmri repoda yoxdur (`package.json`): qapılarda "lint" əvəzinə tip yoxl
 
 Hər addım bitəndə commit nömrəsi ilə işarələnir; sessiya yaddaşı itərsə buradan və `git log`-dan davam et.
 
-- [ ] W2-0 Klient kontraktı (A): `api.ts` funksiyaları, `src/lib/guest.ts`, `src/lib/tour.ts`
-- [ ] W2-D Dizayn sənədi: `docs/vault/DESIGN-WAVE-2.md`
-- [ ] W2-A Server (A): migrasiya, girişsiz diaqnostika marşrutları, `onboarding/complete`, `account/tour`, testlər, sənədlər, ADR 0010–0011
-- [ ] W2-B1 T6 mətnlər (B)
-- [ ] W2-B2 T4 qarşılama və hook sualları (B)
-- [ ] W2-B3 T4 girişsiz mini test və nəticə, qeydiyyatdan sonra sinxronizasiya (B)
-- [ ] W2-B4 Profil şəkli (yuxarı sol), Paket tabı, Əsas ekranın sadələşdirilməsi (B)
-- [ ] W2-B5 T5 üç addımlı tur + "təkrar izlə" (B)
+- [x] W2-0 Klient kontraktı (A): `380a277`..`da65cc3` (backend budağı; UI budağına birləşdirilib). 235/235 vahid test. Təhvil qeydi: scratchpad `w2-contract-api.md`
+- [x] W2-D Dizayn sənədi: [[DESIGN-WAVE-2]] (`8df4212`)
+- [x] W2-A Server (A): backend budağı `dbc867d..e26d91c`; 260/260 vahid, DB 17 fayl / 484 yoxlama. Rəy: "düzəlişlərlə hazır" (S1 IP başlığı, S2 IPv6 /64 + saxlama, S3 duz, S4 təkrar cəhd, M1 lock_timeout, Q1) → düzəliş raundu 1 A-dadır
+- [x] W2-B1 T6 mətnlər (B): `95f37ed`
+- [x] W2-B2 T4 qarşılama və hook sualları (B): `37d220c`
+- [x] W2-B3 T4 girişsiz mini test və nəticə, sinxronizasiya (B): `c4db639`, `cbb324a`; 246/246. Rəy gedir (paket: scratchpad `review-w2-ui-batch1.diff`)
+- [x] W2-B4 Profil şəkli, Paket tabı, Əsas ekran (B): `8ec46a6`, `658b915`, `868cc48`
+- [x] W2-B5 Tur (B): `6e8872b`
+- [x] W2-B6 Sinxronizasiyanın təkrar cəhdi (B): `4ae3329`; W2-B7 dəst 1 rəy düzəlişləri: `6e37702`, `c568744`; 273/273. Dəst 2 rəyi gedir (paket: scratchpad `review-w2-ui-batch2.diff`)
 - [ ] W2-R Tapşırıq rəyləri və düzəliş raundları
 - [ ] Gate 2: dizayn tənqidi, əlçatanlıq, yekun kod rəyi, tam yoxlama, birləşdirmə
+
+İcrada (2026-12-08): W2-A server (Opus, backend worktree; hesabat scratchpad `w2-server-report.md`), W2-B1..B3 (UI sürücüsü + Gemini, ui worktree; hesabat scratchpad `w2-ui-batch1-report.md`), Dalğa 3 kontraktı (`docs/vault/CONTRACTS-WAVE-3.md`, Opus memar). Sürücü təlimatı: scratchpad `b-driver.md`. Scratchpad qovluğu: `AppData/Local/Temp/claude/s/906379914939/scratchpad/`. Qeyd: əsas qovluqda commit yalnız yol göstərilməklə edilir və `git status` çıxışı həmişə süzülür.
+
+Dalğa 3 hazırlığı (2026-12-08): kontrakt [[CONTRACTS-WAVE-3]] donduruldu (`9388a26`); dizayn sənədi `DESIGN-WAVE-3.md` yazılır.
+
+## Dalğa 3 icra ardıcıllığı (ledger)
+
+Kontrakt [[CONTRACTS-WAVE-3]] (bölmə 12: server dilimləri S0–S5), dizayn [[DESIGN-WAVE-3]] (iş paketləri P0–P7). UI paketləri uyğun server dilimindən asılı deyil: klient kontraktına (S0) qarşı yazılır.
+
+- [x] W3-S0 Klient kontraktı (A): backend budağı `3b038e9..c09536b`; 368 vahid test; təhvil qeydi scratchpad `w3-contract-api.md`
+- [ ] W3-S1 Profil və ayarlar (A) — S1+S2 bir sessiyada işləyir (hesabat: scratchpad `w3-server-s1s2-report.md`)
+- [ ] W3-S2 Statistika və nailiyyət (A)
+- [ ] W3-S3 Dostluq və bildiriş (A)
+- [ ] W3-S4 Bülleten (A)
+- [ ] W3-S5 Moderasiya və həyat dövrü, hesab silmə (A)
+- [ ] W3-P0 Təməl komponentlər, `native.ts` (B)
+- [ ] W3-P1 Ayarlar qabığı, profilin bölünməsi (B)
+- [ ] W3-P2 Ad, istifadəçi adı, şəkil, parol (B)
+- [ ] W3-P3 Öz profil və statistika (B)
+- [ ] W3-P4 Başqasının profili, axtarış, sorğular, dostlar, bloklama (B)
+- [ ] W3-P5 QR: mənim QR, skaner (B)
+- [ ] W3-P6 Bülleten tabı, like, şərhlər, bildirişlər (B)
+- [ ] W3-P7 Şikayət, `/account-delete` veb səhifəsi (B)
+- [ ] W3-R Tapşırıq rəyləri və düzəliş raundları
+- [ ] Gate 3: təhlükəsizlik auditi, əlçatanlıq, yekun rəy, tam yoxlama
+
+Dalğa 2 açıq qalan (2026-12-08): W2-A düzəliş raundu 2 gözləyir (təkrar rəy: gündəlik hədd sayğacında yarış, `capacity` jurnalsız, XFF son elementi və qeyri-qlobal ünvanlar, inteqrasiya testində duz) — W3-S0 bitən kimi A-ya verilir. UI dəst 1 rəyi: 3 vacib + 5 xırda → dəst 2 sürücüsünə W2-B7 kimi göndərilib.
+- 2026-12-08 · W2-A düzəliş raundu 2: backend `3c586f9..476fd31` (373 vahid, DB 18 fayl / 502 yoxlama); təkrar rəy gedir (paket: scratchpad `review-w2-backend-fix2.diff`).
+- 2026-12-08 · UI budağına backend birləşdirildi (`3753cf9`: typecheck 0, 412 vahid test). W2-A limit: təkrar rəy 2 bir bloklayan tapdı (IP mənbəyi kaskadı) → düzəliş raundu 3 W3-S1 sessiyasına əlavə olundu. Açıq: `guest.ts`-ə `resetDiag` ixracı lazımdır (UI indi müvəqqəti həll işlədir). İcrada: W3 server S1+S2 (A), W3 UI dəst A = P0–P2 (sürücü + Gemini; hesabat scratchpad `w3-ui-batchA-report.md`), W2 UI dəst 2 rəyi.
