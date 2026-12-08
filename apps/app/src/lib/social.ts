@@ -1,0 +1,386 @@
+/**
+ * Sosial məlumat qatı: profil, axtarış, dostluq, bloklama, bülleten, like, şərh, şikayət, bildiriş
+ * (CONTRACTS-WAVE-3, bölmə 5 və 6). Hamısı Edge API-dən (`call`, api.ts) keçir; başqa istifadəçiyə istinad yalnız
+ * tələbə nömrəsi (`no`) ilədir, daxili UUID klientə gəlmir. İcazə, görünmə və saylar serverdədir: klient yalnız göstərir.
+ *
+ * UI üçün: funksiyalar `social.*`, sorğu hook-ları `use*`, keş açarları `socialKeys`, mutasiyadan sonra
+ * `invalidateAfter`, optimist like `useLike` (geri qaytarma daxildir), bildirişləri oxundu etmək `useReadNotifications`.
+ */
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData, type QueryClient, type QueryKey, type UseMutationOptions } from '@tanstack/react-query'
+import * as Crypto from 'expo-crypto'
+import { useEffect, useRef, useState } from 'react'
+import { AppState, Platform } from 'react-native'
+import { ApiFailure, call } from './api'
+import { classifySearch } from './username'
+
+// ---- Tiplər (bölmə 5.2; server cavabları) ----
+
+/** Başqa istifadəçinin ictimai kartı. `name`: dost/açıq profil/özü üçün tam, qapalı profildə qısa ("Aysel M."). */
+export type UserCard = { no: number; name: string; username: string | null; avatar_url: string | null; premium: boolean; role: 'teacher' | 'admin' | null; private: boolean }
+/** Baxanın hədəfə münasibəti. "Hədəf məni bloklayıb / yoxdur" ayrıca vəziyyət deyil: server `404 not_found` qaytarır. */
+export type Relation = 'self' | 'friend' | 'incoming' | 'outgoing' | 'none' | 'blocked_by_me'
+/** `correct_total` yalnız `relation = 'self'` olanda rəqəmdir. `study_minutes = floor(study_ms / 60000)`. */
+export type Stats = { answered_total: number; correct_total: number | null; study_minutes: number; konspekt_opened: number; tests_finished: number; active_days: number; streak_current: number; streak_longest: number; last_active_day: string | null }
+export type MilestoneKind = 'solved' | 'streak' | 'exam' | 'topic_done'
+export type Milestone = { id: number; kind: MilestoneKind; scope: string; level: number; payload: Record<string, unknown>; at: string }
+/** `full: false` (qapalı profil, bloklanan): `stats`, `milestones`, `friends_count` null. */
+export type ProfileView = { relation: Relation; card: UserCard; full: boolean; stats: Stats | null; milestones: Milestone[] | null; friends_count: number | null; friends_since: string | null }
+export type FeedItem = { id: number; kind: MilestoneKind; level: number; payload: Record<string, unknown>; created_at: string; actor: UserCard & { me: boolean }; like_count: number; liked_by_me: boolean; comment_count: number }
+/** Kontraktda `Comment` (DOM tipi ilə toqquşmasın deyə bu adla). */
+export type FeedComment = { id: number; author: UserCard; body: string; created_at: string; mine: boolean }
+export type NotificationKind = 'friend_request' | 'friend_accept' | 'like' | 'comment'
+/** Kontraktda `Notification` (DOM tipi ilə toqquşmasın deyə bu adla). `preview`: şərhin ilk 80 simvolu (yalnız `comment`). */
+export type SocialNotification = { id: number; kind: NotificationKind; actor: UserCard; count: number; event: { id: number; kind: string; level: number } | null; preview: string | null; created_at: string; read: boolean }
+export type NotifyPrefs = { likes: boolean; comments: boolean; friend_requests: boolean; streak_reminder: boolean; reminder_hour: number }
+export type Settings = { no: number; display_name: string; username: string | null; username_next_change_at: string | null; avatar_url: string | null; is_private: boolean; show_in_feed: boolean; show_on_board: boolean; notify: NotifyPrefs; premium: boolean; role: 'student' | 'teacher' | 'admin' }
+export type ContentReportReason = 'spam' | 'harassment' | 'hate' | 'sexual' | 'impersonation' | 'other'
+export type ReportKind = 'comment' | 'event' | 'profile'
+export type FriendKind = 'friends' | 'incoming' | 'outgoing'
+export type FriendPage = { items: { card: UserCard; since: string }[]; next: string | null; total: number }
+export type FeedPage = { items: FeedItem[]; next: number | null }
+export type CommentPage = { items: FeedComment[]; next: number | null }
+export type NotificationPage = { items: SocialNotification[]; next: number | null; unread: number }
+export type SearchResult = { result: (UserCard & { relation: Relation }) | null }
+export type LikeResult = { event: number; liked: boolean; like_count: number }
+export type SocialSummary = { unread: number; incoming: number }
+
+/** Admin moderasiyası (`admin/moderation/list`, bölmə 5.3). UI bu dalğada yoxdur. */
+export type ModerationReport = {
+  id: number; created_at: string; kind: ReportKind; reason: ContentReportReason; note: string | null; snapshot: string | null
+  status: 'open' | 'actioned' | 'dismissed'; action: string | null
+  target: { user_id: string; no: number; name: string; username: string | null; avatar_url: string | null }
+  comment_id: number | null; event_id: number | null; reporter_no: number | null; open_count: number
+}
+export type ModerationAction = 'hide' | 'unhide' | 'dismiss' | 'clear_avatar' | 'reset_username' | 'reset_name'
+
+/** `undefined` sahələri gövdəyə yazılmır (server "yoxdur" ilə "null"-u fərqləndirir). */
+function body(b: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(b).filter(([, v]) => v !== undefined))
+}
+
+// ---- API funksiyaları (bölmə 6) ----
+
+export const social = {
+  /** `no` yoxdursa öz profilim. Görünməyən (blok, razılıqsız, yoxdur) → `404 not_found`. */
+  profile: (no?: number) => call<ProfileView>('profile/get', body({ no })),
+  /** Yalnız dəqiq `#nömrə` və ya `@ad`. Yanlış sorğu serverə getmir: `ApiFailure('bad_q', 400)` (limit yeyilmir). */
+  search: (q: string): Promise<SearchResult> => {
+    const s = classifySearch(q)
+    if (s.kind === 'bad') return Promise.reject(new ApiFailure('bad_q', 400))
+    return call<SearchResult>('profile/search', { q: s.kind === 'no' ? String(s.no) : s.username })
+  },
+  /** İdempotent. Qarşı tərəfin gözləyən sorğusu varsa dərhal qəbul olur: `{ relation: 'friend' }`. */
+  request: (no: number) => call<{ relation: Relation }>('friend/request', { no }),
+  cancel: (no: number) => call<{ relation: 'none' }>('friend/cancel', { no }),
+  remove: (no: number) => call<{ relation: 'none' }>('friend/remove', { no }),
+  /** Gələn sorğuya cavab. Sorğu yoxdursa `404 not_found`. */
+  respond: (no: number, accept: boolean) => call<{ relation: Relation }>('friend/respond', { no, accept }),
+  /** Yalnız öz siyahım, 50-lik səhifə. Kursor köhnəlibsə `400 bad_cursor`. */
+  friends: (kind: FriendKind, cursor?: string) => call<FriendPage>('friends/list', body({ kind, cursor })),
+  block: (no: number, blocked: boolean) => call<{ blocked: boolean }>('block', { no, blocked }),
+  blocks: () => call<{ items: UserCard[] }>('blocks/list', {}),
+  /** Dostlar + özüm, 20-lik səhifə, ən yenidən. */
+  feed: (before?: number) => call<FeedPage>('feed/list', body({ before })),
+  /** İdempotent: `liked` istənilən vəziyyətdir (toggle deyil); cavabdakı say həqiqidir. UI `useLike` işlətsin. */
+  like: (event: number, liked: boolean) => call<LikeResult>('feed/like', { event, liked }),
+  comments: (event: number, before?: number) => call<CommentPage>('feed/comments', body({ event, before })),
+  /** `clientId` = `newClientId()`; eyni şərhin təkrar göndərişində EYNİ dəyər (server eyni şərhi qaytarır). */
+  comment: (event: number, text: string, clientId: string) => call<FeedComment>('feed/comment', { event, body: text, clientId }),
+  /** Yalnız öz şərhim (başqasınınkı `403 forbidden`); olmayan şərh də `{ deleted: true }`. */
+  deleteComment: (comment: number) => call<{ deleted: true }>('feed/comment/delete', { comment }),
+  /** `target`: şərh/hadisə ID-si və ya profil üçün `no`. Eyni açıq şikayət təkrar yaranmır. */
+  report: (r: { kind: ReportKind; target: number; reason: ContentReportReason; note?: string }) =>
+    call<{ ok: true }>('report', body({ kind: r.kind, target: r.target, reason: r.reason, note: r.note })),
+  notifications: (before?: number) => call<NotificationPage>('notifications/list', body({ before })),
+  /** `upTo` yoxdursa hamısı oxunmuş olur. UI `useReadNotifications` işlətsin. */
+  readNotifications: (upTo?: number) => call<{ unread: 0 }>('notifications/read', body({ upTo })),
+  /** Tab nişanı: oxunmamış bildiriş və gələn sorğu sayı. */
+  summary: () => call<SocialSummary>('social/summary', {}),
+}
+
+/** Şərhin təkrar açarı (UUID v4). Göndərişdən əvvəl bir dəfə yarat və təkrar cəhddə eynisini işlət. */
+export function newClientId(): string {
+  return Crypto.randomUUID()
+}
+
+// ---- Saf köməkçilər ----
+
+/** `useInfiniteQuery` üçün: `p => p.next ?? undefined`. */
+export function nextPageParam<T>(p: { next: T | null }): T | undefined {
+  return p.next ?? undefined
+}
+
+export type RelationAction = 'request' | 'cancel' | 'accept' | 'decline' | 'remove' | 'block' | 'unblock' | 'report'
+
+/**
+ * Profil ekranında hansı əməllər göstərilir (birinci = əsas əməl). Server hər əməli yenidən yoxlayır.
+ * accept/decline → `respond(no, true|false)`, unblock → `block(no, false)`, report → `report({ kind: 'profile', target: no })`.
+ */
+export function relationActions(r: Relation): RelationAction[] {
+  switch (r) {
+    case 'self': return []
+    case 'none': return ['request', 'block', 'report']
+    case 'outgoing': return ['cancel', 'block', 'report']
+    case 'incoming': return ['accept', 'decline', 'block', 'report']
+    case 'friend': return ['remove', 'block', 'report']
+    case 'blocked_by_me': return ['unblock', 'report']
+  }
+}
+
+/** Serverin keçid süzgəci (`_text_ok`) ilə eyni; `\y` (Postgres söz sərhədi) Unicode hərfləri də söz sayır. */
+const LINK_RE = /(https?:\/\/|www\.|t\.me\/|\.(com|az|ru|net|org)(?![\p{L}\p{N}_]))/iu
+
+/** Şərh mətninin ilkin yoxlanması: kənar boşluqlar atılır, 1..300 simvol, keçid yoxdur. `content_blocked` yalnız serverdə. */
+export function checkCommentBody(raw: string): { ok: true; body: string } | { ok: false; code: 'bad_body' | 'link_not_allowed' } {
+  const text = raw.trim()
+  const n = [...text].length
+  if (n < 1 || n > 300) return { ok: false, code: 'bad_body' }
+  if (LINK_RE.test(text)) return { ok: false, code: 'link_not_allowed' }
+  return { ok: true, body: text }
+}
+
+export type LikeState = { liked_by_me: boolean; like_count: number }
+type FeedData = InfiniteData<FeedPage, number | undefined>
+type NotificationData = InfiniteData<NotificationPage, number | undefined>
+
+/** Bülleten keşində hadisənin like vəziyyəti; yoxdursa null. */
+export function feedLikeState(data: FeedData | undefined, event: number): LikeState | null {
+  for (const p of data?.pages ?? []) {
+    const it = p.items.find((x) => x.id === event)
+    if (it) return { liked_by_me: it.liked_by_me, like_count: it.like_count }
+  }
+  return null
+}
+
+/** Optimist dəyər: say yalnız vəziyyət dəyişəndə ±1 (heç vaxt mənfi deyil). */
+export function optimisticLike(prev: LikeState, liked: boolean): LikeState {
+  if (prev.liked_by_me === liked) return prev
+  return { liked_by_me: liked, like_count: Math.max(0, prev.like_count + (liked ? 1 : -1)) }
+}
+
+/** Bir hadisənin like vəziyyətini dəyişir (dəyişməz yeniləmə; toxunulmayan səhifələr eyni obyekt qalır). */
+export function setFeedLike(data: FeedData | undefined, event: number, s: LikeState): FeedData | undefined {
+  if (!data) return data
+  let changed = false
+  const pages = data.pages.map((p) => {
+    if (!p.items.some((x) => x.id === event)) return p
+    changed = true
+    return { ...p, items: p.items.map((x) => (x.id === event ? { ...x, liked_by_me: s.liked_by_me, like_count: s.like_count } : x)) }
+  })
+  return changed ? { ...data, pages } : data
+}
+
+/** Bildirişləri oxunmuş edir: `upTo` yoxdursa hamısı (unread = 0), varsa `id ≤ upTo` (unread dəyişən qədər azalır). */
+export function markNotificationsRead(data: NotificationData | undefined, upTo?: number): NotificationData | undefined {
+  if (!data) return data
+  let flipped = 0
+  const pages = data.pages.map((p) => ({
+    ...p,
+    items: p.items.map((x) => {
+      if (x.read || (upTo !== undefined && x.id > upTo)) return x
+      flipped++
+      return { ...x, read: true }
+    }),
+  }))
+  return { ...data, pages: pages.map((p) => ({ ...p, unread: upTo === undefined ? 0 : Math.max(0, p.unread - flipped) })) }
+}
+
+// ---- Keş açarları və invalidasiya (bölmə 6 cədvəli) ----
+
+export const socialKeys = {
+  profile: (no?: number) => ['profile', no ?? 'me'] as const,
+  feed: () => ['feed'] as const,
+  comments: (event: number) => ['comments', event] as const,
+  /** `kind` yoxdursa üç siyahının hamısı (invalidasiya üçün). */
+  friends: (kind?: FriendKind): readonly unknown[] => (kind ? ['friends', kind] : ['friends']),
+  blocks: () => ['blocks'] as const,
+  notifications: () => ['notifications'] as const,
+  summary: () => ['social-summary'] as const,
+}
+/** `settings.ts` → `useSettings` ilə eyni açar. */
+const SETTINGS_KEY = ['settings'] as const
+
+/** Hansı mutasiya baş verdi. Dostluq mutasiyalarında `relation` serverin cavabıdır. */
+export type SocialMutation =
+  | { kind: 'comment' | 'deleteComment'; event: number }
+  | { kind: 'request' | 'cancel' | 'respond' | 'remove'; no: number; relation: Relation }
+  | { kind: 'block'; no: number }
+  | { kind: 'readNotifications' }
+  | { kind: 'settings' }
+  | { kind: 'sessionFinish' }
+
+/** Uğurlu mutasiyadan sonra köhnələn açarlar. */
+export function invalidationKeys(m: SocialMutation): QueryKey[] {
+  const me = socialKeys.profile()
+  switch (m.kind) {
+    case 'comment':
+    case 'deleteComment':
+      return [socialKeys.comments(m.event), socialKeys.feed()]
+    case 'request':
+    case 'cancel':
+    case 'respond':
+    case 'remove': {
+      const keys: QueryKey[] = [socialKeys.profile(m.no), socialKeys.friends(), socialKeys.summary()]
+      // Dostluq yarandı və ya bitdi: bülleten və öz dost sayım dəyişir.
+      if (m.relation === 'friend' || m.kind === 'remove') keys.push(socialKeys.feed(), me)
+      return keys
+    }
+    case 'block':
+      // Blok dostluğu, sorğuları, bildirişləri və qarşılıqlı like/şərhləri silir.
+      return [socialKeys.profile(m.no), socialKeys.friends(), socialKeys.blocks(), socialKeys.feed(), socialKeys.notifications(), socialKeys.summary(), me]
+    case 'readNotifications':
+      return [socialKeys.summary()]
+    case 'settings':
+      return [SETTINGS_KEY, me]
+    case 'sessionFinish':
+      return [me]
+  }
+}
+
+/** Mutasiyadan sonra çağır. Ayarlardan sonra əlavə olaraq `useAuth().refreshProfile()` çağırılmalıdır. */
+export async function invalidateAfter(qc: QueryClient, m: SocialMutation): Promise<void> {
+  await Promise.all(invalidationKeys(m).map((queryKey) => qc.invalidateQueries({ queryKey })))
+}
+
+// ---- Optimist mutasiyalar ----
+
+type LikeVars = { event: number; liked: boolean }
+type LikeCtx = { prev: LikeState | null; seq: number }
+/** Hər hadisə üçün son like mutasiyasının nömrəsi: köhnə cavab və köhnə xəta yenisinin üstünə yazılmır. */
+const likeSeq = new Map<number, number>()
+
+/**
+ * Like: bülleten keşində dərhal dəyişir; xətada əvvəlki vəziyyət qayıdır; uğurda serverin həqiqi sayı yazılır.
+ * Invalidasiya yoxdur (bölmə 6). Xəta mətni UI-dadır (`errorText(e.code)`).
+ */
+export function likeMutationOptions(qc: QueryClient): UseMutationOptions<LikeResult, Error, LikeVars, LikeCtx> {
+  const key = socialKeys.feed()
+  const latest = (event: number, seq: number) => likeSeq.get(event) === seq
+  return {
+    mutationFn: ({ event, liked }) => social.like(event, liked),
+    onMutate: async ({ event, liked }) => {
+      const seq = (likeSeq.get(event) ?? 0) + 1
+      likeSeq.set(event, seq)
+      await qc.cancelQueries({ queryKey: key })
+      const prev = feedLikeState(qc.getQueryData<FeedData>(key), event)
+      if (prev) qc.setQueryData<FeedData>(key, (d) => setFeedLike(d, event, optimisticLike(prev, liked)))
+      return { prev, seq }
+    },
+    onError: (_e, { event }, ctx) => {
+      if (!ctx?.prev || !latest(event, ctx.seq)) return
+      qc.setQueryData<FeedData>(key, (d) => setFeedLike(d, event, ctx.prev!))
+    },
+    onSuccess: (res, { event }, ctx) => {
+      if (ctx && !latest(event, ctx.seq)) return
+      qc.setQueryData<FeedData>(key, (d) => setFeedLike(d, res.event, { liked_by_me: res.liked, like_count: res.like_count }))
+    },
+  }
+}
+
+/** `const like = useLike(); like.mutate({ event, liked: !item.liked_by_me })` */
+export function useLike() {
+  const qc = useQueryClient()
+  return useMutation(likeMutationOptions(qc))
+}
+
+type ReadCtx = { list: NotificationData | undefined; summary: SocialSummary | undefined }
+
+/** Bildirişləri oxundu et: siyahı və tab nişanı dərhal `unread = 0`; xətada geri qayıdır; sonra `['social-summary']` yenilənir. */
+export function readNotificationsMutationOptions(qc: QueryClient): UseMutationOptions<{ unread: 0 }, Error, number | undefined, ReadCtx> {
+  const listKey = socialKeys.notifications()
+  const sumKey = socialKeys.summary()
+  return {
+    mutationFn: (upTo) => social.readNotifications(upTo),
+    onMutate: async (upTo) => {
+      await Promise.all([qc.cancelQueries({ queryKey: listKey }), qc.cancelQueries({ queryKey: sumKey })])
+      const ctx: ReadCtx = { list: qc.getQueryData<NotificationData>(listKey), summary: qc.getQueryData<SocialSummary>(sumKey) }
+      if (ctx.list) qc.setQueryData<NotificationData>(listKey, markNotificationsRead(ctx.list, upTo))
+      if (ctx.summary && upTo === undefined) qc.setQueryData<SocialSummary>(sumKey, { ...ctx.summary, unread: 0 })
+      return ctx
+    },
+    onError: (_e, _v, ctx) => {
+      if (ctx?.list) qc.setQueryData(listKey, ctx.list)
+      if (ctx?.summary) qc.setQueryData(sumKey, ctx.summary)
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: sumKey }),
+  }
+}
+
+/** `const read = useReadNotifications(); read.mutate(undefined)` (hamısı) və ya `read.mutate(upTo)`. */
+export function useReadNotifications() {
+  const qc = useQueryClient()
+  return useMutation(readNotificationsMutationOptions(qc))
+}
+
+// ---- Sorğu hook-ları ----
+
+export const useProfile = (no?: number) => useQuery({
+  queryKey: socialKeys.profile(no),
+  queryFn: () => social.profile(no),
+})
+
+/** Öz profilim: statistika, seriya, nailiyyətlər (`progress.ts`-in əvəzi; seriyanı klientdə hesablama). */
+export const useMyProfile = () => useProfile()
+
+export const useFeed = () => useInfiniteQuery({
+  queryKey: socialKeys.feed(),
+  queryFn: ({ pageParam }) => social.feed(pageParam),
+  initialPageParam: undefined as number | undefined,
+  getNextPageParam: nextPageParam<number>,
+})
+
+export const useComments = (event: number) => useInfiniteQuery({
+  queryKey: socialKeys.comments(event),
+  queryFn: ({ pageParam }) => social.comments(event, pageParam),
+  initialPageParam: undefined as number | undefined,
+  getNextPageParam: nextPageParam<number>,
+})
+
+export const useFriends = (kind: FriendKind) => useInfiniteQuery({
+  queryKey: socialKeys.friends(kind),
+  queryFn: ({ pageParam }) => social.friends(kind, pageParam),
+  initialPageParam: undefined as string | undefined,
+  getNextPageParam: nextPageParam<string>,
+})
+
+export const useBlocks = () => useQuery({
+  queryKey: socialKeys.blocks(),
+  queryFn: () => social.blocks(),
+})
+
+export const useNotifications = () => useInfiniteQuery({
+  queryKey: socialKeys.notifications(),
+  queryFn: ({ pageParam }) => social.notifications(pageParam),
+  initialPageParam: undefined as number | undefined,
+  getNextPageParam: nextPageParam<number>,
+})
+
+/** Tətbiq ön plandadırmı (vebdə həmişə true; orada react-query səhifə görünüşünü özü izləyir). */
+function useAppActive(): boolean {
+  const [active, setActive] = useState(Platform.OS === 'web' || AppState.currentState === 'active')
+  useEffect(() => {
+    if (Platform.OS === 'web') return
+    const sub = AppState.addEventListener('change', (s) => setActive(s === 'active'))
+    return () => sub.remove()
+  }, [])
+  return active
+}
+
+/** Tab nişanı: 60 s-dən bir yalnız ön planda; telefonda ön plana qayıdanda dərhal yenilənir. */
+export function useSocialSummary() {
+  const active = useAppActive()
+  const q = useQuery({
+    queryKey: socialKeys.summary(),
+    queryFn: () => social.summary(),
+    refetchOnWindowFocus: true,
+    refetchInterval: active ? 60_000 : false,
+    refetchIntervalInBackground: false,
+  })
+  const wasActive = useRef(active)
+  const { refetch } = q
+  useEffect(() => {
+    if (active && !wasActive.current) void refetch()
+    wasActive.current = active
+  }, [active, refetch])
+  return q
+}
