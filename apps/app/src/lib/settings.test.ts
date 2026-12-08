@@ -30,7 +30,7 @@ vi.mock('react-native', () => ({ Platform: { OS: 'android' } }))
 vi.mock('expo-crypto', () => ({ randomUUID: () => 'x' }))
 
 import {
-  AVATAR_MAX_BYTES, authFailure, avatarPayload, avatarUrl, canPickAvatar, cancelReminders, checkPassword, passwordSignIn, pickAvatar,
+  AVATAR_MAX_BYTES, authFailure, avatarPayload, avatarUrl, canPickAvatar, cancelReminders, checkPassword, passwordRules, passwordSignIn, pickAvatar,
   reminderTimes, requestReauth, scheduleStreakReminders, setNativeLoader, setPassword, settingsApi, settingsKey, signOutEverywhere, squareCrop,
 } from './settings'
 import type { NotifyPrefs, Stats } from './social'
@@ -149,6 +149,19 @@ describe('parol (H4, Supabase Auth)', () => {
     expect(checkPassword('abc1234')).toBe('weak_password')
     expect(checkPassword('abcdefgh')).toBe('weak_password')
     expect(checkPassword('12345678')).toBe('weak_password')
+  })
+  it('qaydalar ayrı-ayrı (passwordRules): UI-nın siyahısı checkPassword ilə eyni mənbədən', () => {
+    expect(passwordRules('')).toEqual({ length: false, letter: false, digit: false })
+    expect(passwordRules('abc1234')).toEqual({ length: false, letter: true, digit: true })
+    expect(passwordRules('abcdefgh')).toEqual({ length: true, letter: true, digit: false })
+    expect(passwordRules('12345678')).toEqual({ length: true, letter: false, digit: true })
+    expect(passwordRules('Şifrə2026')).toEqual({ length: true, letter: true, digit: true })
+    // Uzunluq kod nöqtəsi ilə sayılır (emoji 2 UTF-16 vahidi olsa da 1 simvoldur).
+    expect(passwordRules('a1😀😀😀😀😀').length).toBe(false)
+    for (const p of ['', 'abc1234', 'abcdefgh', '12345678', 'Şifrə2026', 'a1😀😀😀😀😀😀']) {
+      const r = passwordRules(p)
+      expect(checkPassword(p) === null, p).toBe(r.length && r.letter && r.digit)
+    }
   })
   it('Auth xətası ApiFailure-a çevrilir (kod saxlanır)', () => {
     expect(authFailure({ code: 'weak_password', status: 422, name: 'AuthApiError' })).toMatchObject({ code: 'weak_password', status: 422 })

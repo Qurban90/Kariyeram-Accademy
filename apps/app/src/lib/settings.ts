@@ -258,9 +258,21 @@ export function authFailure(e: AuthErrorLike): ApiFailure {
   return new ApiFailure(typeof e.code === 'string' && e.code ? e.code : 'auth_error', status)
 }
 
+/** Parol qaydasının yeganə mənbəyi (Auth ayarı ilə eyni). Uzunluq kod nöqtəsi ilə sayılır. */
+export const PASSWORD_MIN_LENGTH = 8
+
+/**
+ * Qaydaların hər biri ayrıca (UI siyahısı üçün: "8 simvol", "hərf", "rəqəm"). `checkPassword` də bundan qurulur,
+ * ona görə UI regex-ləri təkrar yazmamalıdır.
+ */
+export function passwordRules(pw: string): { length: boolean; letter: boolean; digit: boolean } {
+  return { length: [...pw].length >= PASSWORD_MIN_LENGTH, letter: /\p{L}/u.test(pw), digit: /\p{N}/u.test(pw) }
+}
+
 /** Klientdə ilkin yoxlama (Auth ayarı ilə eyni): ən azı 8 simvol, hərf və rəqəm. Uyğundursa null. */
 export function checkPassword(p: string): 'weak_password' | null {
-  return [...p].length >= 8 && /\p{L}/u.test(p) && /\p{N}/u.test(p) ? null : 'weak_password'
+  const r = passwordRules(p)
+  return r.length && r.letter && r.digit ? null : 'weak_password'
 }
 
 /** Addım 1: e-poçta (və ya SMS) təsdiq kodu göndərilir. */
