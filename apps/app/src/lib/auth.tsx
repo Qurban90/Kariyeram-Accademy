@@ -8,22 +8,25 @@ import { AppState, Platform } from 'react-native'
 import { supabase } from './supabase'
 import { queryClient } from './queryClient'
 import { crumb } from './diag'
-import { LEGACY_PROFILE_COLUMNS, PROFILE_COLUMNS, isMissingColumn, normalizeProfile, type Profile } from './profileRead'
+import { PROFILE_SELECTS, isMissingColumn, normalizeProfile, type Profile } from './profileRead'
 
 export type { Profile } from './profileRead'
 
 /**
- * Profil sətri. Əvvəl Dalğa 2 sütunları ilə oxunur; baza köhnədirsə (sütun yoxdur, 42703) bir dəfə köhnə siyahı ilə
- * təkrar oxunur və `legacy_schema = true` olur. Beləcə migrasiyadan əvvəl yayılan yığımda giriş pozulmur.
+ * Profil sətri. Əvvəl ən yeni (Dalğa 3) sütunlarla oxunur; baza köhnədirsə (sütun yoxdur, 42703) bir pillə köhnə
+ * siyahı ilə təkrar oxunur: w3 → w2 → legacy (`social_schema`, `legacy_schema` bayraqları). Beləcə migrasiyadan
+ * əvvəl yayılan yığımda giriş pozulmur. Şəbəkə, icazə və digər xətalarda pillə dəyişmir.
  */
 async function fetchProfile(userId: string): Promise<{ data: Profile | null; error: { message: string } | null }> {
-  const first = await supabase.from('profiles').select(PROFILE_COLUMNS).eq('id', userId).maybeSingle()
-  if (!first.error) return { data: normalizeProfile(first.data as Record<string, unknown> | null, false), error: null }
-  if (!isMissingColumn(first.error)) return { data: null, error: first.error }
-  crumb('profile_legacy_schema')
-  const old = await supabase.from('profiles').select(LEGACY_PROFILE_COLUMNS).eq('id', userId).maybeSingle()
-  if (old.error) return { data: null, error: old.error }
-  return { data: normalizeProfile(old.data as Record<string, unknown> | null, true), error: null }
+  let lastError: { message: string } | null = null
+  for (const [i, sel] of PROFILE_SELECTS.entries()) {
+    if (i > 0) crumb(`profile_${sel.schema}_schema`) // profile_w2_schema, profile_legacy_schema (köhnə iz adı)
+    const r = await supabase.from('profiles').select(sel.columns).eq('id', userId).maybeSingle()
+    if (!r.error) return { data: normalizeProfile(r.data as Record<string, unknown> | null, sel.schema), error: null }
+    lastError = r.error
+    if (!isMissingColumn(r.error)) break
+  }
+  return { data: null, error: lastError }
 }
 
 interface AuthState {
