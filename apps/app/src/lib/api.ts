@@ -10,6 +10,8 @@ import { getDeviceId } from './device'
 import { getNavSegment } from './nav'
 import { attemptsFor, isRetriable } from './retry'
 import type { TopicProgress } from './learning'
+// Yalnız tip (iş vaxtı dövri asılılıq yoxdur): Dalğa 3 tipləri social.ts-dədir.
+import type { Milestone, ModerationAction, ModerationReport } from './social'
 import { supabase } from './supabase'
 
 export class ApiFailure extends Error {
@@ -139,6 +141,8 @@ export interface TopicTally { name: string; total: number; correct: number; wron
 export interface SessionResult {
   total: number; correct: number; wrong: number; blank: number; percent: number
   by_topic: Record<string, TopicTally>; mode: Mode
+  /** Dalğa 3: bu sessiyada qazanılan nailiyyətlər (köhnə server göndərmir). Uğurdan sonra `['profile', 'me']` köhnəlir. */
+  milestones?: Milestone[]
 }
 export interface ReviewItem {
   position: number; question_id: string; topic: string; stem: string; options: string[]
@@ -242,6 +246,10 @@ export const api = {
   adminConfig: (b: { minVersion?: string; maintenance?: boolean; message?: string; staffMfaRequired?: boolean }) =>
     call<{ min_version: string; maintenance: boolean; message: string | null; staff_mfa_required: boolean }>('admin/config', b),
   adminAudit: (f: { kind?: string; user?: string; before?: number }) => call<{ events: AuditEvent[] }>('admin/audit', f),
+  /** Dalğa 3 moderasiya (yalnız admin, həmişə aal2). 50-lik səhifə; `before` = son şikayətin `id`-si. */
+  adminReports: (f: { status?: 'open' | 'closed'; before?: number }) => call<{ reports: ModerationReport[] }>('admin/moderation/list', f),
+  /** Eyni hədəfin bütün açıq şikayətlərini bağlayır; `resolved` = bağlanan say. Dayandırma ayrıca: `adminSuspend`. */
+  adminModerate: (report: number, action: ModerationAction) => call<{ resolved: number }>('admin/moderation/act', { report, action }),
   clientEvent: (kind: 'screenshot' | 'screen_recording', context?: string) => call('client/event', context ? { kind, context } : { kind }),
 
   start: (b: { subject: string; mode: Mode; topicIds?: string[]; size?: number }) =>
