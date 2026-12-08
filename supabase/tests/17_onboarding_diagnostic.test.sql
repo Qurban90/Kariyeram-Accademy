@@ -133,36 +133,54 @@ do $$ begin
 end $$;
 reset role;
 do $$ begin
-  perform tests.ok(not has_table_privilege('anon', 'public.public_rate_hits', 'insert') and not has_table_privilege('authenticated', 'public.public_rate_hits', 'select'),
+  perform tests.ok(not has_table_privilege('anon', 'public.public_rate_hits', 'insert') and not has_table_privilege('authenticated', 'public.public_rate_hits', 'select')
+                   and not has_table_privilege('authenticated', 'public.public_rate_days', 'select'),
                    'məxfilik: limit cədvəlinə klient icazəsi yoxdur');
 end $$;
 
--- ============ 5. IP limiti (dəqiqədə 10, gündə 100) ============
+-- ============ 5. IP limiti (dəqiqədə 10, gündə 100; mənbə başına gündə bir sətir; gündəlik yeni mənbə həddi) ============
 do $$
 declare k text := repeat('ab', 32); k2 text := repeat('cd', 32); t0 timestamptz := '2026-12-08 10:00:30+00'; i int; r jsonb;
+        t1 timestamptz := '2026-12-20 08:00:00+00';
 begin
   perform tests.ok(public.public_rate_take('203.0.113.7')->>'error' = 'bad_key', 'limit: xam IP qəbul olunmur (yalnız heş)');
   perform tests.ok(public.public_rate_take(upper(k))->>'error' = 'bad_key', 'limit: açar kiçik hərfli hex olmalıdır');
   for i in 1..10 loop
-    perform tests.ok((public.public_rate_take(k, 10, 100, t0)->>'ok')::boolean, 'limit: dəqiqədə ' || i || '-ci sorğu');
+    perform tests.ok((public.public_rate_take(k, 10, 100, 20000, t0)->>'ok')::boolean, 'limit: dəqiqədə ' || i || '-ci sorğu');
   end loop;
-  r := public.public_rate_take(k, 10, 100, t0 + interval '20 second');
+  r := public.public_rate_take(k, 10, 100, 20000, t0 + interval '20 second');
   perform tests.ok(not (r->>'ok')::boolean, 'limit: 11-ci sorğu eyni dəqiqədə rədd edilir');
-  perform tests.ok((public.public_rate_take(k2, 10, 100, t0)->>'ok')::boolean, 'limit: başqa IP-yə təsir etmir');
-  perform tests.ok((public.public_rate_take(k, 10, 100, t0 + interval '1 minute')->>'ok')::boolean, 'limit: növbəti dəqiqədə yenə açılır');
+  perform tests.ok((public.public_rate_take(k2, 10, 100, 20000, t0)->>'ok')::boolean, 'limit: başqa mənbəyə təsir etmir');
+  perform tests.ok((public.public_rate_take(k, 10, 100, 20000, t0 + interval '1 minute')->>'ok')::boolean, 'limit: növbəti dəqiqədə yenə açılır');
   -- Günə qədər doldur: artıq 12 sorğu sayılıb (rədd olunan da sayılır); daha 88 sorğu müxtəlif dəqiqələrdə.
   for i in 1..88 loop
-    perform public.public_rate_take(k, 10, 100, t0 + make_interval(mins => 2 + i / 8));
+    perform public.public_rate_take(k, 10, 100, 20000, t0 + make_interval(mins => 2 + i / 8));
   end loop;
-  perform tests.ok(not (public.public_rate_take(k, 10, 100, t0 + interval '3 hour')->>'ok')::boolean, 'limit: gündə 100-dən sonra rədd');
-  perform tests.ok((public.public_rate_take(k, 10, 100, t0 + interval '1 day')->>'ok')::boolean, 'limit: növbəti gün yenə açılır');
+  perform tests.ok(not (public.public_rate_take(k, 10, 100, 20000, t0 + interval '3 hour')->>'ok')::boolean, 'limit: gündə 100-dən sonra rədd');
+  perform tests.ok((public.public_rate_take(k, 10, 100, 20000, t0 + interval '1 day')->>'ok')::boolean, 'limit: növbəti gün yenə açılır');
+  perform tests.ok((select count(*) from public.public_rate_hits where key = k) = 2, 'limit: mənbə başına gündə bir sətir (102 sorğu → 2 sətir)');
   perform tests.ok(not exists (select 1 from public.public_rate_hits where key !~ '^[0-9a-f]{64}$'), 'limit: cədvəldə yalnız heş saxlanır');
-  -- Təmizləmə: 2 gündən köhnə pəncərələr silinir.
-  insert into public.public_rate_hits (key, span, win_start, hits) values (k2, 'd', now() - interval '3 day', 5);
+
+  -- Gündəlik yeni mənbə həddi: cədvəl bir mənbədən (çoxlu IP-dən) sonsuz böyüyə bilməz.
+  perform tests.ok((public.public_rate_take(repeat('01', 32), 10, 100, 3, t1)->>'ok')::boolean
+               and (public.public_rate_take(repeat('02', 32), 10, 100, 3, t1)->>'ok')::boolean
+               and (public.public_rate_take(repeat('03', 32), 10, 100, 3, t1)->>'ok')::boolean, 'limit: həddə qədər yeni mənbələr');
+  r := public.public_rate_take(repeat('04', 32), 10, 100, 3, t1);
+  perform tests.ok(not (r->>'ok')::boolean and r->>'reason' = 'capacity', 'limit: gündəlik yeni mənbə həddi aşılanda rədd (capacity)');
+  perform tests.ok((public.public_rate_take(repeat('01', 32), 10, 100, 3, t1 + interval '1 minute')->>'ok')::boolean, 'limit: hədd dolanda köhnə mənbə davam edir');
+  perform tests.ok((select count(*) from public.public_rate_hits where day = '2026-12-20') = 3, 'limit: hədd aşılanda sətir yaranmır');
+
+  -- Təmizləmə: 2 gündən köhnə sətirlər (və gündəlik sayğaclar) silinir, bugünkü qalır.
+  insert into public.public_rate_hits (key, day, day_hits, min_start, min_hits)
+  values (k2, (now() at time zone 'utc')::date - 3, 5, now() - interval '3 day', 1),
+         (repeat('ef', 32), (now() at time zone 'utc')::date, 1, now(), 1);
+  insert into public.public_rate_days (day, keys) values ((now() at time zone 'utc')::date - 3, 1) on conflict do nothing;
   r := public.maintenance_cleanup();
-  perform tests.ok((r->>'rate_hits')::int >= 1 and not exists (select 1 from public.public_rate_hits where win_start < now() - interval '2 day'),
-                   'limit: maintenance_cleanup köhnə sətirləri silir');
-  perform tests.ok(not has_function_privilege('anon', 'public.public_rate_take(text, integer, integer, timestamp with time zone)', 'execute'), 'limit funksiyası klientə açıq deyil');
+  perform tests.ok((r->>'rate_hits')::int >= 1
+               and not exists (select 1 from public.public_rate_hits where day < (now() at time zone 'utc')::date - 2)
+               and not exists (select 1 from public.public_rate_days where day < (now() at time zone 'utc')::date - 2), 'limit: maintenance_cleanup köhnə sətirləri silir');
+  perform tests.ok(exists (select 1 from public.public_rate_hits where key = repeat('ef', 32)), 'limit: bugünkü sətir qalır');
+  perform tests.ok(not has_function_privilege('anon', 'public.public_rate_take(text, integer, integer, integer, timestamp with time zone)', 'execute'), 'limit funksiyası klientə açıq deyil');
 end $$;
 
 -- ============ 6. onboarding/complete ============
@@ -188,6 +206,7 @@ begin
   perform tests.ok(public.complete_onboarding(s, h, (select jsonb_agg(jsonb_build_object('question', md5('f17q' || i)::uuid, 'chosen', 0, 'ms', 1)) from generate_series(7, 17) i))->>'error' = 'bad_diagnostic', 'onboarding: 10-dan çox cavab');
   perform tests.ok(public.complete_onboarding(s, h, jsonb_build_array(jsonb_build_object('question', md5('f17q1')::uuid, 'chosen', 6, 'ms', 1)))->>'error' = 'bad_diagnostic', 'onboarding: variant 0..5 olmalıdır');
   perform tests.ok(public.complete_onboarding(s, h, jsonb_build_array(jsonb_build_object('question', 'x', 'chosen', 0, 'ms', 1)))->>'error' = 'bad_diagnostic', 'onboarding: zədəli element');
+  perform tests.ok(public.complete_onboarding(s, h, jsonb_build_array(jsonb_build_object('question', md5('f17q1')::uuid, 'chosen', 4, 'ms', 1)))->>'error' = 'bad_diagnostic', 'onboarding: 4 variantlı sualda variant 4 (public/diagnostic/answer kimi rədd)');
   perform tests.ok(public.complete_onboarding(s, h, jsonb_build_array(jsonb_build_object('question', md5('f17q1')::uuid, 'chosen', 0, 'ms', -1)))->>'error' = 'bad_diagnostic', 'onboarding: mənfi vaxt');
   perform tests.ok((select onboarding_done_at is null from public.profiles where id = s), 'onboarding: rədd olunan çağırış heç nə yazmır');
 

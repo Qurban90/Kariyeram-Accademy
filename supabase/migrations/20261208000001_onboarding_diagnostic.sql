@@ -7,6 +7,11 @@
 
 -- ============ 1. Sxem ============
 
+-- Kilid gözləmə həddi: uzun tranzaksiya questions/profiles-i tutubsa, ALTER növbədə gözləyib arxasındakı bütün oxuları
+-- dayandırmasın, 5 saniyədən sonra xəta ilə dayansın (fayl təkrar tətbiq oluna bilir: sonra yenidən işə salınır).
+-- `set local` tranzaksiyadan kənarda təsirsizdir, ona görə adi `set` + sonda `reset` (bölmə 1-in sonu).
+set lock_timeout = '5s';
+
 -- ACCESS EXCLUSIVE kilidi qısa an üçün; sabit defoltlu NOT NULL sütun PG11-dən bəri yalnız metadata dəyişikliyidir
 -- (cədvəl yenidən yazılmır, sətir sayından asılı deyil).
 alter table public.questions add column if not exists diagnostic boolean not null default false;
@@ -30,33 +35,55 @@ alter table public.app_config add column if not exists store_enabled boolean not
 update public.profiles set onboarding_done_at = onboarded_at
  where onboarded_at is not null and onboarding_done_at is null;
 
--- IP limiti üçün sayğaclar. Xam IP heç vaxt saxlanmır: açar Edge funksiyada gündəlik dəyişən duzla HMAC-SHA256-dır
--- (64 hex simvol; bax supabase/functions/_shared/public.ts). Sətirlər 2 gündən sonra maintenance_cleanup ilə silinir.
+-- IP limiti üçün sayğaclar. Xam IP heç vaxt saxlanmır: açar Edge funksiyada HMAC-SHA256(RATE_LIMIT_SALT, "YYYY-MM-DD|mənbə")-dır
+-- (64 hex; mənbə = IPv4 və ya IPv6 /64; bax supabase/functions/_shared/public.ts). Sirr sabitdir, mesajdakı tarix
+-- dəyişir: açar hər UTC günü yenidir. Mənbə başına gündə BİR sətir: dəqiqə sayğacı eyni sətirdə yerində yenilənir
+-- (ayrıca dəqiqə sətirləri yoxdur, ona görə onları tez silməyə də ehtiyac yoxdur).
 create table if not exists public.public_rate_hits (
   key text not null check (key ~ '^[0-9a-f]{64}$'),
-  span char(1) not null check (span in ('m', 'd')),
-  win_start timestamptz not null,
-  hits int not null default 0,
-  primary key (key, span, win_start)
+  day date not null,
+  day_hits int not null default 0,
+  min_start timestamptz not null,
+  min_hits int not null default 0,
+  primary key (key, day)
 );
-create index if not exists public_rate_hits_win on public.public_rate_hits (win_start);
+create index if not exists public_rate_hits_day on public.public_rate_hits (day);
+-- Gündə neçə YENİ mənbə görülüb: cədvəlin böyüməsi üçün sərt hədd (public_rate_take, p_max_keys).
+create table if not exists public.public_rate_days (
+  day date primary key,
+  keys int not null default 0
+);
 alter table public.public_rate_hits enable row level security;
+alter table public.public_rate_days enable row level security;
 -- Siyasət yoxdur: klient (anon, authenticated) nə oxuya, nə yaza bilər; yalnız service_role (RPC).
 revoke all on public.public_rate_hits from anon, authenticated;
+revoke all on public.public_rate_days from anon, authenticated;
+
+reset lock_timeout;
 
 -- ============ 2. IP limiti ============
--- Sabit pəncərə: dəqiqə və gün. Rədd olunan sorğu da sayılır (sui-istifadədə fail-closed).
+-- Sabit pəncərələr: UTC dəqiqəsi və UTC günü. Rədd olunan sorğu da sayılır (sui-istifadədə fail-closed).
+-- Sərt hədd: gündə ən çox p_max_keys yeni mənbə (defolt 20 000). Aşılanda yeni mənbə sətir yaratmadan rədd olunur
+-- (`reason: capacity`), artıq görülmüş mənbələr davam edir. Beləcə cədvəl ≈ 3 gün × p_max_keys sətirlə məhdudlanır.
 -- p_now yalnız testlər üçündür; funksiya yalnız service_role-a açıqdır.
 create or replace function public.public_rate_take(p_key text, p_per_minute int default 10, p_per_day int default 100,
-                                                   p_now timestamptz default now()) returns jsonb
+                                                   p_max_keys int default 20000, p_now timestamptz default now()) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare v_m int; v_d int;
+declare v_day date := (p_now at time zone 'utc')::date; v_min timestamptz := date_trunc('minute', p_now); v_keys int; v_d int; v_m int;
 begin
   if p_key is null or p_key !~ '^[0-9a-f]{64}$' then return jsonb_build_object('error', 'bad_key'); end if;
-  insert into public.public_rate_hits as h (key, span, win_start, hits) values (p_key, 'm', date_trunc('minute', p_now), 1)
-  on conflict (key, span, win_start) do update set hits = h.hits + 1 returning hits into v_m;
-  insert into public.public_rate_hits as h (key, span, win_start, hits) values (p_key, 'd', date_trunc('day', p_now), 1)
-  on conflict (key, span, win_start) do update set hits = h.hits + 1 returning hits into v_d;
+  if not exists (select 1 from public.public_rate_hits where key = p_key and day = v_day) then
+    insert into public.public_rate_days as d (day, keys) values (v_day, 1)
+    on conflict (day) do update set keys = d.keys + 1 returning keys into v_keys;
+    if v_keys > p_max_keys then return jsonb_build_object('ok', false, 'reason', 'capacity'); end if;
+  end if;
+  -- Sətir kilidi paralel sorğuları sıraya qoyur: dəqiqədə dəqiq p_per_minute sorğu keçir.
+  insert into public.public_rate_hits as h (key, day, day_hits, min_start, min_hits) values (p_key, v_day, 1, v_min, 1)
+  on conflict (key, day) do update set
+    day_hits = h.day_hits + 1,
+    min_hits = case when excluded.min_start > h.min_start then 1 else h.min_hits + 1 end,
+    min_start = greatest(h.min_start, excluded.min_start)
+  returning day_hits, min_hits into v_d, v_m;
   return jsonb_build_object('ok', v_m <= p_per_minute and v_d <= p_per_day, 'minute', v_m, 'day', v_d);
 end $$;
 
@@ -95,6 +122,11 @@ end $$;
 create or replace function public.complete_onboarding(p_user uuid, p_hooks jsonb, p_diagnostic jsonb) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare pr public.profiles; v_n int; v_ok int; v_prefs jsonb; v_result jsonb; v_at timestamptz := now();
+        -- Hook dəyərlərinin siyahısı. Digər iki qat eyni siyahını saxlayır: Edge `supabase/functions/_shared/onboarding.ts`,
+        -- klient `apps/app/src/lib/api.ts` (tiplər) və `guest.ts` (GOALS, MINUTES, LEVELS). Dəyişəndə üçünü də dəyiş.
+        c_goals constant text[] := array['dq', 'magistr', 'both'];
+        c_minutes constant text[] := array['10', '20', '40'];
+        c_levels constant text[] := array['new', 'some', 'strong'];
 begin
   select * into pr from public.profiles where id = p_user for update;
   if not found then return jsonb_build_object('error', 'no_profile'); end if;
@@ -107,9 +139,9 @@ begin
   -- Hook cavabları: null (atlanıb) və ya { goal, dailyMinutes, level }; artıq sahələr saxlanmır.
   if p_hooks is not null and jsonb_typeof(p_hooks) <> 'null' then
     if jsonb_typeof(p_hooks) <> 'object'
-       or (p_hooks->>'goal') is distinct from 'dq' and (p_hooks->>'goal') is distinct from 'magistr' and (p_hooks->>'goal') is distinct from 'both'
-       or jsonb_typeof(p_hooks->'dailyMinutes') is distinct from 'number' or (p_hooks->>'dailyMinutes') not in ('10', '20', '40')
-       or (p_hooks->>'level') is distinct from 'new' and (p_hooks->>'level') is distinct from 'some' and (p_hooks->>'level') is distinct from 'strong' then
+       or not coalesce((p_hooks->>'goal') = any (c_goals), false)
+       or jsonb_typeof(p_hooks->'dailyMinutes') is distinct from 'number' or not coalesce((p_hooks->>'dailyMinutes') = any (c_minutes), false)
+       or not coalesce((p_hooks->>'level') = any (c_levels), false) then
       return jsonb_build_object('error', 'bad_hooks');
     end if;
     v_prefs := jsonb_build_object('goal', p_hooks->>'goal', 'dailyMinutes', (p_hooks->>'dailyMinutes')::int, 'level', p_hooks->>'level');
@@ -135,8 +167,10 @@ begin
     if (select count(distinct lower(e->>'question')) from jsonb_array_elements(p_diagnostic) e) <> v_n then
       return jsonb_build_object('error', 'bad_diagnostic');
     end if;
+    -- Variant sualın variant sayından kiçik olmalıdır (public/diagnostic/answer-dəki bad_chosen ilə eyni qayda).
     select count(*) into v_ok from jsonb_array_elements(p_diagnostic) e
-      join public.questions q on q.id = (e->>'question')::uuid and q.diagnostic and q.status = 'published';
+      join public.questions q on q.id = (e->>'question')::uuid and q.diagnostic and q.status = 'published'
+     where jsonb_typeof(e->'chosen') = 'null' or (e->>'chosen')::int < jsonb_array_length(q.options);
     if v_ok <> v_n then return jsonb_build_object('error', 'bad_diagnostic'); end if;
     if v_n > 0 then
       select jsonb_build_object(
@@ -195,7 +229,7 @@ begin
   return jsonb_build_object('id', q.id, 'diagnostic', v_on, 'changed', true);
 end $$;
 
--- ============ 7. Saxlama: limit sayğacları 2 gün ============
+-- ============ 7. Saxlama: limit sayğacları 2 gün (UTC) ============
 -- 20261104000013_scale.sql-dəki funksiya olduğu kimi + public_rate_hits dövrü.
 create or replace function public.maintenance_cleanup(p_batch int default 20000) returns jsonb
 language plpgsql security definer set search_path = public as $$
@@ -232,29 +266,31 @@ begin
     get diagnostics n = row_count; v_audit := v_audit + n; exit when n < p_batch;
   end loop;
 
+  -- Limit sayğacları: bu gün və dünən lazımdır, 2 gündən köhnəsi silinir (UTC günü).
   loop
     delete from public.public_rate_hits where ctid = any (array(
-      select ctid from public.public_rate_hits where win_start < now() - interval '2 days' limit p_batch));
+      select ctid from public.public_rate_hits where day < (now() at time zone 'utc')::date - 2 limit p_batch));
     get diagnostics n = row_count; v_rate := v_rate + n; exit when n < p_batch;
   end loop;
+  delete from public.public_rate_days where day < (now() at time zone 'utc')::date - 2;
 
   return jsonb_build_object('abandoned', v_abandoned, 'question_views', v_views, 'live_events', v_events, 'live_chat', v_chat,
                             'audit_events', v_audit, 'rate_hits', v_rate);
 end $$;
 
 -- ============ 8. İcazələr: hamısı yalnız service_role (Edge funksiya) ============
-revoke execute on function public.public_rate_take(text, int, int, timestamptz) from public, anon, authenticated;
+revoke execute on function public.public_rate_take(text, int, int, int, timestamptz) from public, anon, authenticated;
 revoke execute on function public.diagnostic_items() from public, anon, authenticated;
 revoke execute on function public.diagnostic_check(uuid, int) from public, anon, authenticated;
 revoke execute on function public.complete_onboarding(uuid, jsonb, jsonb) from public, anon, authenticated;
 revoke execute on function public.set_tour_done(uuid, boolean) from public, anon, authenticated;
 revoke execute on function public.staff_set_question_diagnostic(uuid, uuid, boolean) from public, anon, authenticated;
 revoke execute on function public.maintenance_cleanup(int) from public, anon, authenticated;
-grant execute on function public.public_rate_take(text, int, int, timestamptz) to service_role;
+grant execute on function public.public_rate_take(text, int, int, int, timestamptz) to service_role;
 grant execute on function public.diagnostic_items() to service_role;
 grant execute on function public.diagnostic_check(uuid, int) to service_role;
 grant execute on function public.complete_onboarding(uuid, jsonb, jsonb) to service_role;
 grant execute on function public.set_tour_done(uuid, boolean) to service_role;
 grant execute on function public.staff_set_question_diagnostic(uuid, uuid, boolean) to service_role;
 grant execute on function public.maintenance_cleanup(int) to service_role;
-grant select, insert, update, delete on public.public_rate_hits to service_role;
+grant select, insert, update, delete on public.public_rate_hits, public.public_rate_days to service_role;
