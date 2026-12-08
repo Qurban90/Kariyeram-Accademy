@@ -230,7 +230,6 @@ export const t = {
     subjects: 'Fənlər',
     subjectSub: (topics: number, seen: number) => (seen > 0 ? `${topics} mövzu · ${seen} sual işləmisən` : `${topics} mövzu · hələ başlamamısan`),
     subjectSoon: 'Suallar hazırlanır',
-    codeStrip: 'Kursdan kodun var?', codeStripSub: 'Kodu yaz, bütün mövzular açılsın.',
     liveNow: 'Canlı dərs gedir',
   },
   subjects: {

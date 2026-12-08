@@ -10,6 +10,7 @@ import {
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { t } from '../i18n/az'
+import { useTourTarget, type TourTarget } from '../lib/tour'
 import { StatusBar } from 'expo-status-bar'
 import { font, fx, fxOf, radius, roomColors, space, touch, type, type Palette } from '../theme'
 import { ProfileAvatar } from './Avatar'
@@ -457,15 +458,20 @@ export function Bar({ value, color }: { value: number; color?: string }) {
  * Ekranın tək əsas əməli: məzmunun altında, tab panelinin üstündə sabit durur. Qızılı düymə yalnız buradadır.
  * Telefonu bir əllə tutan tələbənin baş barmağı bura çatır; yuxarıdakı məzmun yalnız oxunur.
  */
-export function StepDock({ label, title, sub, action, onPress, loading, testID }: {
-  label: string; title: string; sub?: string; action: string; onPress: () => void; loading?: boolean; testID?: string
+export function StepDock({ label, title, sub, action, onPress, loading, testID, tourId }: {
+  /** Başlığın üstündəki qısa qızılı etiket; verilmədikdə göstərilmir. */
+  label?: string
+  title: string; sub?: string; action: string; onPress: () => void; loading?: boolean; testID?: string
+  /** Bələdçi turu üçün hədəf identifikatoru; xarici konteyneri qeydiyyata alır. */
+  tourId?: TourTarget
 }) {
+  const tourRef = useTourTarget(tourId ?? null)
   const s = useSheet(makeS)
   return (
-    <View style={s.dock}>
+    <View ref={tourRef} style={s.dock}>
       <View style={s.dockIn}>
         <View style={{ gap: 2 }}>
-          <Text style={s.dockLabel}>{label}</Text>
+          {label ? <Text style={s.dockLabel}>{label}</Text> : null}
           <Text style={s.dockTitle} numberOfLines={2} accessibilityRole="header">{title}</Text>
           {sub ? <Text style={s.rowSub} numberOfLines={2}>{sub}</Text> : null}
         </View>

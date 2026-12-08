@@ -46,7 +46,7 @@ export default function Review() {
 
   const top = due[0]
   const dock = top ? (
-    <StepDock testID="review-start" label={t.review.queue} title={t.home.review(top.due)} sub={name(top.subjectId)}
+    <StepDock testID="review-start" title={t.home.review(top.due)} sub={name(top.subjectId)}
       action={t.home.reviewBtn} loading={busy === `due-${top.subjectId}`} onPress={() => review(top.subjectId, top.due)} />
   ) : undefined
 

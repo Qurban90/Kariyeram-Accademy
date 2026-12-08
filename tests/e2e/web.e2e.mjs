@@ -138,7 +138,7 @@ async function signUp(pg, phone, name) {
   await pg.getByTestId('name').fill(name)
   for (const c of ['c-terms', 'c-privacy', 'c-age']) await pg.getByTestId(c).click()
   await pg.getByTestId('enter-school').click()
-  await pg.getByTestId('door-live').waitFor({ timeout: 20000 })
+  await pg.getByTestId('readiness').waitFor({ timeout: 20000 })
 }
 
 try {
@@ -682,7 +682,7 @@ try {
     await p2.getByText(/Kod yanlışdır/).waitFor({ timeout: 15000 })
     await p2.getByTestId('mfa-code').fill(totp(secret))
     await p2.getByTestId('mfa-verify').click()
-    await p2.getByTestId('door-live').waitFor({ timeout: 20000 })
+    await p2.getByTestId('readiness').waitFor({ timeout: 20000 })
     await c2.close()
   })
 
@@ -849,7 +849,7 @@ try {
     await tid('otp').waitFor()
     await page.waitForTimeout(800)
     await tid('otp').fill(await mailCode(LINK_EMAIL)); await tid('verify').click()
-    await tid('door-live').waitFor({ timeout: 20000 }) // razılıqlar var: birbaşa məktəbə
+    await tid('readiness').waitFor({ timeout: 20000 }) // razılıqlar var: birbaşa məktəbə
   })
 
   await step('hesab silinir (SİL təsdiqi) və giriş səhifəsinə qayıdır', async () => {
