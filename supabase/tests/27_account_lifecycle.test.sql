@@ -133,7 +133,8 @@ end $$;
 -- ============ 3. GoTrue silməsi (kaskad) və cədvəl-cədvəl yoxlama ============
 do $$
 declare d uuid := pg_temp.u('d0'); f1 uuid := pg_temp.u('f1'); f2 uuid := pg_temp.u('f2'); x1 uuid := pg_temp.u('c1');
-        h text := encode(extensions.digest('deniz.sil', 'sha256'), 'hex'); h2 text := encode(extensions.digest('deniz.kohne', 'sha256'), 'hex');
+        -- Son rəy (20261209000008): sha256 yox, server sirri ilə HMAC.
+        h text := public._name_hash('deniz.sil'); h2 text := public._name_hash('deniz.kohne');
 begin
   delete from auth.users where id = d;
   perform tests.ok(not exists (select 1 from public.profiles where id = d), 'profiles: silindi');
@@ -160,13 +161,14 @@ begin
   perform tests.ok(public._friends_count(f1) = 2 and public._friends_count(f2) = 1 and (public.profile_view(f1, null)->>'friends_count')::int = 2,
                    'başqalarının dost sayı düzəldi');
   perform tests.ok(not exists (select 1 from public.content_reports where target_user = d), 'content_reports: D-yə qarşı şikayətlər silindi');
-  perform tests.ok((select count(*) from public.content_reports where target_kind = 'comment' and reporter_id is null and target_id = pg_temp.id('cx_on_f') and note = '[DEMO] D-nin qeydi') = 1,
-                   'content_reports: D-nin şikayəti anonim qalır (reporter_id null)');
+  -- Son rəy (20261209000008): şikayətçinin qeydi (telefon ola bilər) silinmədə təmizlənir.
+  perform tests.ok((select count(*) from public.content_reports where target_kind = 'comment' and reporter_id is null and target_id = pg_temp.id('cx_on_f') and note is null) = 1,
+                   'content_reports: D-nin şikayəti anonim qalır (reporter_id null, qeyd null)');
   perform tests.ok(not exists (select 1 from public.username_holds where user_id = d), 'username_holds: silindi');
   perform tests.ok(exists (select 1 from public.username_released where name_hash = h and until > now() + interval '29 days')
                    and exists (select 1 from public.username_released where name_hash = h2 and until between now() + interval '9 days' and now() + interval '11 days')
                    and not exists (select 1 from public.username_released where name_hash in ('deniz.sil', 'deniz.kohne')),
-                   'username_released: ad 30 gün, köhnə ad qalan müddət, yalnız hash');
+                   'username_released: ad 30 gün, köhnə ad qalan müddət, yalnız HMAC');
   perform tests.ok(public._username_check('deniz.sil', x1) = 'username_reserved' and public._username_check('deniz.kohne', x1) = 'username_reserved',
                    'silinmiş hesabın adını 30 gün heç kim götürə bilmir');
   perform tests.ok(not exists (select 1 from public.live_chat where body like '[DEMO] D-nin%') and exists (select 1 from public.live_chat where body like '[DEMO] f1-in%'),
