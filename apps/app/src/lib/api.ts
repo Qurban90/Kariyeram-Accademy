@@ -24,7 +24,7 @@ export class ApiFailure extends Error {
  * klient növbəti suala keçir; session/start — yeni sessiya köhnəni bağlayır.
  */
 const RETRY_ONCE = new Set(['answer', 'session/start'])
-const IDEMPOTENT = new Set(['progress', 'question/report', 'staff/reports', 'question/next', 'session/finish', 'session/review', 'live/hands', 'live/attendance', 'account/export', 'account/consent', 'device/claim', 'board', 'staff/analysis'])
+const IDEMPOTENT = new Set(['public/diagnostic', 'public/diagnostic/answer', 'onboarding/complete', 'account/tour', 'progress', 'question/report', 'staff/reports', 'question/next', 'session/finish', 'session/review', 'live/hands', 'live/attendance', 'account/export', 'account/consent', 'device/claim', 'board', 'staff/analysis'])
 
 /** Etibarlı token: vaxtı bitməyə 30 saniyə qalıbsa əvvəlcədən yenilənir (fon vəziyyətindən qayıdışda köhnə token getmir). */
 async function freshToken(): Promise<string> {
@@ -38,10 +38,14 @@ async function freshToken(): Promise<string> {
   return s.access_token
 }
 
-/** Sorğu: auth başlıqları, vaxt limiti, xəta kodunun ApiFailure-a çevrilməsi. Uğurlu cavabı (Response) qaytarır. */
-async function request(route: string, body: Record<string, unknown>): Promise<Response> {
+/**
+ * Sorğu: auth başlıqları, vaxt limiti, xəta kodunun ApiFailure-a çevrilməsi. Uğurlu cavabı (Response) qaytarır.
+ * `anon`: girişsiz marşrut (`public/*`). Sessiya oxunmur və yenilənmir; Authorization-da istifadəçi JWT-si yox,
+ * anon açar gedir (Edge şlüzü `verify_jwt = true` ilə JWT formalı başlıq tələb edir). 401 alınsa çıxış edilmir.
+ */
+async function request(route: string, body: Record<string, unknown>, anon = false): Promise<Response> {
   for (let attempt = 0; ; attempt++) {
-    const token = await freshToken()
+    const token = anon ? config.supabaseAnonKey : await freshToken()
     const ctrl = new AbortController()
     const timer = setTimeout(() => ctrl.abort(), config.requestTimeoutMs)
     let res: Response
@@ -58,7 +62,7 @@ async function request(route: string, body: Record<string, unknown>): Promise<Re
       clearTimeout(timer)
     }
     // 401: token serverdə etibarsızdır — bir dəfə yenilə və təkrarla; alınmırsa çıxış (Gate girişə aparır).
-    if (res.status === 401 && attempt === 0) {
+    if (res.status === 401 && attempt === 0 && !anon) {
       const r = await supabase.auth.refreshSession().catch(() => null)
       if (r?.data.session) continue
       await supabase.auth.signOut({ scope: 'local' }).catch(() => {})
@@ -78,8 +82,8 @@ async function request(route: string, body: Record<string, unknown>): Promise<Re
   }
 }
 
-async function once<T>(route: string, body: Record<string, unknown>): Promise<T> {
-  const res = await request(route, body)
+async function once<T>(route: string, body: Record<string, unknown>, anon = false): Promise<T> {
+  const res = await request(route, body, anon)
   // Zədəli JSON "uğurlu boş cavab" kimi qəbul edilmir: xəta atılır ki, təkrar/yoxlama işə düşsün.
   try { return (await res.json()) as T } catch { throw new ApiFailure('internal', 500) }
 }
@@ -90,13 +94,14 @@ export async function callFile(route: string, body: Record<string, unknown>): Pr
   try { return await res.arrayBuffer() } catch { throw new ApiFailure('network', 0) }
 }
 
-export async function call<T = Record<string, unknown>>(route: string, body: Record<string, unknown> = {}, opts: { device?: boolean } = {}): Promise<T> {
+/** `opts.anon`: girişsiz çağırış (bax `request`). Defolt davranış dəyişmir. */
+export async function call<T = Record<string, unknown>>(route: string, body: Record<string, unknown> = {}, opts: { device?: boolean; anon?: boolean } = {}): Promise<T> {
   const payload = opts.device ? { ...body, device: await getDeviceId() } : body
   const attempts = IDEMPOTENT.has(route) ? 3 : RETRY_ONCE.has(route) ? 2 : 1
   let last: unknown
   for (let i = 0; i < attempts; i++) {
     try {
-      return await once<T>(route, payload)
+      return await once<T>(route, payload, opts.anon === true)
     } catch (e) {
       last = e
       // Edge Runtime yük altında işçini yeniləyəndə sorğu koda çatmadan 500 ala bilər (yük testində müşahidə olunub).
@@ -179,7 +184,43 @@ export interface AdminUser {
 }
 export interface AuditEvent { id: number; at: string; kind: string; detail: Record<string, unknown>; student_no: number | null; display_name: string | null }
 
+// ---- Dalğa 2: qonaq axını, onboarding, tur (docs/vault/CONTRACTS.md, "Dalğa 2 frozen") ----
+export type Goal = 'dq' | 'magistr' | 'both'
+export type DailyMinutes = 10 | 20 | 40
+export type StudyLevel = 'new' | 'some' | 'strong'
+/** Hook sualları (motivasiya): `onboarding/complete` gövdəsindəki forma; profildə `study_prefs` kimi saxlanır. */
+export interface GuestHooks { goal: Goal; dailyMinutes: DailyMinutes; level: StudyLevel }
+/** Girişsiz səviyyə testinin bir cavabı. `chosen`: göstərilən variantın indeksi (0..5) və ya boş. */
+export interface GuestAnswer { question: string; chosen: number | null; ms: number }
+/** Səviyyə testinin bir sualı. Düzgün cavab və izah YOXDUR (yalnız cavabdan sonra gəlir). */
+export interface DiagnosticItem { question: string; subject: string; subject_name: string; stem: string; options: string[] }
+export interface DiagnosticAnswer { correct: boolean; correct_index: number; explanation: string | null }
+/** Serverin yenidən yoxladığı test nəticəsi; profildə `diagnostic_result` kimi saxlanır. */
+export interface DiagnosticSummary { total: number; correct: number; bySubject: { subject: string; correct: boolean }[] }
+export interface OnboardingResult { onboarding_done_at: string; diagnostic: DiagnosticSummary | null }
+
+/** Girişsiz: hər fəndən 1 diaqnostika sualı (IP üzrə limit: dəqiqədə 10, gündə 100). */
+export async function publicDiagnostic(): Promise<DiagnosticItem[]> {
+  return (await call<{ items: DiagnosticItem[] }>('public/diagnostic', {}, { anon: true })).items
+}
+/** Girişsiz: bir diaqnostika cavabını yoxlayır. Diaqnostika sualı deyilsə `404 not_found`. Heç nə yazılmır. */
+export function publicDiagnosticAnswer(question: string, chosen: number | null): Promise<DiagnosticAnswer> {
+  return call<DiagnosticAnswer>('public/diagnostic/answer', { question, chosen }, { anon: true })
+}
+/** Razılıqdan sonra: hook cavabları və test cavabları bir çağırışla hesaba yazılır (idempotent). Birbaşa yox, `guest.ts` → `syncGuest` ilə çağır. */
+export function completeOnboarding(input: { hooks: GuestHooks | null; diagnostic: GuestAnswer[] | null }): Promise<OnboardingResult> {
+  return call<OnboardingResult>('onboarding/complete', { hooks: input.hooks, diagnostic: input.diagnostic })
+}
+/** Tur statusu: `true` bitdi, `false` "Təkrar izlə" (sıfırla). Birbaşa yox, `tourState.ts` ilə çağır. */
+export function setTourDone(done: boolean): Promise<{ tour_done_at: string | null }> {
+  return call<{ tour_done_at: string | null }>('account/tour', { done })
+}
+
 export const api = {
+  publicDiagnostic,
+  publicDiagnosticAnswer,
+  completeOnboarding,
+  setTourDone,
   claimDevice: () => call<{ replaced: boolean }>('device/claim', {}, { device: true }),
   redeem: (code: string) => call<{ subject_id: string; access_until?: string; already?: boolean }>('code/redeem', { code }),
   consent: (docs: string[], displayName?: string) => call('account/consent', displayName ? { docs, displayName } : { docs }),
