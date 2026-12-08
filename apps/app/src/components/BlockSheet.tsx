@@ -49,6 +49,7 @@ export function BlockSheet({
     try {
       await social.block(card.no, true)
       await invalidateAfter(qc, { kind: 'block', no: card.no })
+      await qc.invalidateQueries({ queryKey: ['search'] })
       AccessibilityInfo.announceForAccessibility(t.abuse.blockedA11y)
       if (aliveRef.current) onDone()
     } catch (e) {

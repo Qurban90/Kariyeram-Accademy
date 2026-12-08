@@ -459,8 +459,10 @@ export const t = {
     noMilestones: 'Hələ nailiyyətin yoxdur', noMilestonesSub: 'İlk nailiyyət 50 sualda və ya 7 gün ardıcıl işləyəndə gəlir.',
     otherNoMilestones: 'Hələ nailiyyəti yoxdur.', goSolve: 'Sual həll et',
     privateTitle: 'Bu profil qapalıdır', privateSub: 'Dostluq sorğusu göndər: qəbul etsə, statistikası və nailiyyətləri görünəcək.',
+    privateSentSub: 'Sorğun göndərilib. Qəbul etsə, statistikası və nailiyyətləri görünəcək.',
     blockedTitle: 'Bu istifadəçini bloklamısan', blockedSub: 'Bir-birinizin profilini, nailiyyətlərini və şərhlərini görmürsünüz.',
     notFound: 'Profil tapılmadı', notFoundSub: 'Bu istifadəçi yoxdur və ya profili sənə açıq deyil.',
+    unblockedA11y: 'Blokdan çıxarıldı', removedA11y: 'Dostluqdan çıxarıldı',
   },
   time: {
     now: 'indicə', yesterday: 'dünən',

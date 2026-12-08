@@ -8,36 +8,22 @@ import {
   Badge, Button, Card, Empty, ErrorBox, Group, H, IconButton, ListRow, Loading, P, Screen, Section,
 } from '../../src/components/ui'
 import { t } from '../../src/i18n/az'
+import { useAuth } from '../../src/lib/auth'
 import { fmtDate, fmtInt, fmtStudy } from '../../src/lib/dates'
+import { errorMessage } from '../../src/lib/errorMsg'
 import { msTitle } from '../../src/lib/milestones'
-import { useSettings } from '../../src/lib/settings'
-import { useMyProfile, useSocialSummary, type ProfileView } from '../../src/lib/social'
+import { isPremium } from '../../src/lib/premium'
+import { useEnrollments } from '../../src/lib/queries'
+import { selfCardFromAuth } from '../../src/lib/selfCard'
+import { avatarUrl, useSettings } from '../../src/lib/settings'
+import { useMyProfile, useSocialSummary, type ProfileView, type UserCard } from '../../src/lib/social'
 import { space } from '../../src/theme'
 
 const MILESTONE_PREVIEW = 6
 
-function ProfileBody({
-  data,
-  incoming,
-  isPrivate,
-  showAll,
-  onShowAll,
-}: {
-  data: ProfileView
-  incoming: number
-  isPrivate: boolean
-  showAll: boolean
-  onShowAll: () => void
-}) {
-  const { card, stats, milestones, friends_count } = data
+/** Öz profilin kimlik başlığı və əsas düymələri (statistika yüklənməsə belə göstərilir). */
+function ProfileHeader({ card, isPrivate }: { card: UserCard; isPrivate: boolean }) {
   const username = card.username ? `@${card.username}` : null
-  const list = milestones ?? []
-  const visible = showAll ? list : list.slice(0, MILESTONE_PREVIEW)
-
-  const streakCur = stats ? stats.streak_current : 0
-  const streakTitle = streakCur > 0 ? t.diary.streak(streakCur) : t.profile.noStreak
-  const streakLongest = stats ? t.profile.longest(stats.streak_longest) : ''
-  const streakLabel = `${streakTitle}. ${streakLongest}`
 
   return (
     <>
@@ -82,7 +68,33 @@ function ProfileBody({
           style={styles.actionBtn}
         />
       </View>
+    </>
+  )
+}
 
+/** Serverdən gələn seriya, statistika, dostlar və nailiyyətlər bölməsi. */
+function ProfileStats({
+  data,
+  incoming,
+  showAll,
+  onShowAll,
+}: {
+  data: ProfileView
+  incoming: number
+  showAll: boolean
+  onShowAll: () => void
+}) {
+  const { stats, milestones, friends_count } = data
+  const list = milestones ?? []
+  const visible = showAll ? list : list.slice(0, MILESTONE_PREVIEW)
+
+  const streakCur = stats ? stats.streak_current : 0
+  const streakTitle = streakCur > 0 ? t.diary.streak(streakCur) : t.profile.noStreak
+  const streakLongest = stats ? t.profile.longest(stats.streak_longest) : ''
+  const streakLabel = `${streakTitle}. ${streakLongest}`
+
+  return (
+    <>
       {stats ? (
         <>
           <Card testID="streak-card" tone={streakCur > 0 ? 'gold' : 'plain'}>
@@ -166,13 +178,17 @@ function ProfileBody({
 
 export default function Profile() {
   const [showAll, setShowAll] = useState(false)
+  const { profile } = useAuth()
+  const enr = useEnrollments()
   const me = useMyProfile()
   const summary = useSocialSummary()
   const settings = useSettings()
 
+  const card: UserCard | null =
+    me.data?.card ?? (profile ? selfCardFromAuth(profile, isPremium(enr.data, new Date()), avatarUrl(profile.avatar_path ?? null)) : null)
   const incoming = summary.data?.incoming ?? 0
   const isPrivate = settings.data?.is_private === true
-  const errorMessage = me.error instanceof Error && me.error.message ? me.error.message : t.system.profileFailed
+  const profileErr = me.error ? errorMessage(me.error) || t.system.profileFailed : t.system.profileFailed
 
   return (
     <Screen
@@ -180,15 +196,16 @@ export default function Profile() {
       title={t.profile.title}
       right={<IconButton testID="open-settings" icon="sliders" label={t.settings.title} onPress={() => router.push('/settings')} />}
     >
+      {card ? <ProfileHeader card={card} isPrivate={isPrivate} /> : <Loading />}
+
       {me.isLoading ? (
-        <Loading />
+        card ? <Loading /> : null
       ) : me.error || !me.data ? (
-        <ErrorBox message={errorMessage} onRetry={() => { void me.refetch() }} />
+        <ErrorBox message={profileErr} onRetry={() => { void me.refetch() }} />
       ) : (
-        <ProfileBody
+        <ProfileStats
           data={me.data}
           incoming={incoming}
-          isPrivate={isPrivate}
           showAll={showAll}
           onShowAll={() => setShowAll(true)}
         />
