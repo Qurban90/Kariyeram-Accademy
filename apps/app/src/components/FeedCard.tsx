@@ -12,12 +12,12 @@ import { fmtInt, relTime } from '../lib/dates'
 import { errorMessage } from '../lib/errorMsg'
 import { tapSelect } from '../lib/haptics'
 import { msSentence, msSub } from '../lib/milestones'
-import { socialKeys, useLike, type FeedItem } from '../lib/social'
+import { invalidateAfter, social, socialKeys, useLike, type FeedComment, type FeedItem } from '../lib/social'
 import { font, radius, space, touch, type Palette } from '../theme'
 import { Avatar } from './Avatar'
 import { BlockSheet } from './BlockSheet'
 import { MilestoneIcon, NameLine, cardLabel, handleOf } from './social'
-import { Button, Card, Divider, Group, Icon, IconButton, ListRow, P, Sheet, Text, usePalette, useSheet } from './ui'
+import { Button, Card, Divider, ErrorBox, Group, Icon, IconButton, ListRow, P, Sheet, Text, usePalette, useSheet } from './ui'
 
 const LIKE_ERR_MS = 4000
 
@@ -274,6 +274,159 @@ export function FeedCard({
   )
 }
 
+/** Şərh siyahısında bir şərh sətri: müəllif, vaxt, mətn, silmə və ya bloklama vərəqləri. */
+export function CommentRow({ comment, event }: { comment: FeedComment; event: number }) {
+  const s = useSheet(makeStyles)
+  const qc = useQueryClient()
+  const [moreOpen, setMoreOpen] = useState(false)
+  const [delOpen, setDelOpen] = useState(false)
+  const [delErr, setDelErr] = useState<string | null>(null)
+  const [deleting, setDeleting] = useState(false)
+  const [blockOpen, setBlockOpen] = useState(false)
+  const deletingRef = useRef(false)
+  const aliveRef = useRef(true)
+
+  useEffect(() => {
+    aliveRef.current = true
+    return () => {
+      aliveRef.current = false
+    }
+  }, [])
+
+  const openAuthor = () => {
+    if (comment.mine) {
+      router.push('/profile')
+    } else {
+      router.push({ pathname: '/profile/[no]', params: { no: String(comment.author.no) } })
+    }
+  }
+
+  const closeDel = () => {
+    if (deletingRef.current) return
+    setDelOpen(false)
+    setDelErr(null)
+  }
+
+  const doDelete = async () => {
+    if (deletingRef.current) return
+    deletingRef.current = true
+    setDeleting(true)
+    setDelErr(null)
+    try {
+      await social.deleteComment(comment.id)
+      await invalidateAfter(qc, { kind: 'deleteComment', event })
+      if (aliveRef.current) setDelOpen(false)
+    } catch (e) {
+      if (aliveRef.current) setDelErr(errorMessage(e))
+    } finally {
+      deletingRef.current = false
+      if (aliveRef.current) setDeleting(false)
+    }
+  }
+
+  return (
+    <View style={s.commentRow} testID={`comment-${comment.id}`}>
+      <Avatar
+        size={32}
+        uri={comment.author.avatar_url}
+        name={comment.author.name}
+        premium={false}
+        onPress={openAuthor}
+        testID={`comment-author-${comment.id}`}
+        label={t.feed.openProfile(comment.author.name)}
+      />
+      <View style={s.commentCol}>
+        <NameLine card={comment.author} level={3} me={comment.mine} />
+        <Text style={s.commentTime}>{relTime(comment.created_at)}</Text>
+        <Text selectable style={s.commentBody}>
+          {comment.body}
+        </Text>
+      </View>
+      <IconButton
+        testID={`comment-more-${comment.id}`}
+        icon="more"
+        label={t.common.more}
+        onPress={() => setMoreOpen(true)}
+      />
+
+      <Sheet
+        visible={moreOpen}
+        onClose={() => setMoreOpen(false)}
+        title={t.comments.title}
+        testID="comment-more-sheet"
+      >
+        <Group>
+          {comment.mine ? (
+            <ListRow
+              testID="comment-delete"
+              icon="x"
+              title={t.comments.delete}
+              onPress={() => {
+                setMoreOpen(false)
+                setDelErr(null)
+                setDelOpen(true)
+              }}
+            />
+          ) : (
+            <ListRow
+              testID="comment-block"
+              icon="ban"
+              title={t.abuse.block}
+              onPress={() => {
+                setMoreOpen(false)
+                setBlockOpen(true)
+              }}
+            />
+          )}
+        </Group>
+        <Button
+          variant="quiet"
+          testID="comment-more-cancel"
+          label={t.common.cancel}
+          onPress={() => setMoreOpen(false)}
+        />
+      </Sheet>
+
+      {comment.mine ? (
+        <Sheet
+          visible={delOpen}
+          onClose={closeDel}
+          title={t.comments.deleteTitle}
+          testID="comment-delete-sheet"
+        >
+          <P dim>{t.comments.deleteBody}</P>
+          <ErrorBox message={delErr} />
+          <Button
+            variant="danger"
+            testID="comment-delete-go"
+            label={t.common.delete}
+            loading={deleting}
+            disabled={deleting}
+            onPress={() => { void doDelete() }}
+          />
+          <Button
+            variant="quiet"
+            testID="comment-delete-cancel"
+            label={t.common.cancel}
+            disabled={deleting}
+            onPress={closeDel}
+          />
+        </Sheet>
+      ) : (
+        <BlockSheet
+          visible={blockOpen}
+          card={comment.author}
+          onClose={() => setBlockOpen(false)}
+          onDone={() => {
+            setBlockOpen(false)
+            void qc.invalidateQueries({ queryKey: socialKeys.comments(event) })
+          }}
+        />
+      )}
+    </View>
+  )
+}
+
 const makeStyles = (colors: Palette) => StyleSheet.create({
   headerRow: {
     flexDirection: 'row',
@@ -378,5 +531,28 @@ const makeStyles = (colors: Palette) => StyleSheet.create({
   likeErr: {
     color: colors.bad,
     fontSize: font.small,
+  },
+  commentRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    paddingVertical: space.md,
+    paddingHorizontal: space.lg,
+    gap: space.md,
+  },
+  commentCol: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  commentTime: {
+    color: colors.ivoryDim,
+    fontSize: font.tiny,
+    lineHeight: 16,
+  },
+  commentBody: {
+    color: colors.ivory,
+    fontSize: font.body,
+    lineHeight: 22,
+    marginTop: 2,
   },
 })
