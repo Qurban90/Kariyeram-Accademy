@@ -169,6 +169,10 @@ begin
   perform tests.ok(not (r->>'ok')::boolean and r->>'reason' = 'capacity', 'limit: gündəlik yeni mənbə həddi aşılanda rədd (capacity)');
   perform tests.ok((public.public_rate_take(repeat('01', 32), 10, 100, 3, t1 + interval '1 minute')->>'ok')::boolean, 'limit: hədd dolanda köhnə mənbə davam edir');
   perform tests.ok((select count(*) from public.public_rate_hits where day = '2026-12-20') = 3, 'limit: hədd aşılanda sətir yaranmır');
+  perform public.public_rate_take(repeat('05', 32), 10, 100, 3, t1);
+  perform tests.ok((select count(*) from public.audit_events where kind = 'public_rate_capacity' and detail->>'day' = '2026-12-20') = 1
+               and (select student_id is null from public.audit_events where kind = 'public_rate_capacity' and detail->>'day' = '2026-12-20'),
+                   'limit: hədd aşılanda audit-ə gündə yalnız bir qeyd (admin audit jurnalında görünür)');
 
   -- Təmizləmə: 2 gündən köhnə sətirlər (və gündəlik sayğaclar) silinir, bugünkü qalır.
   insert into public.public_rate_hits (key, day, day_hits, min_start, min_hits)

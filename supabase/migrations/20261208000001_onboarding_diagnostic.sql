@@ -9,7 +9,10 @@
 
 -- Kilid gözləmə həddi: uzun tranzaksiya questions/profiles-i tutubsa, ALTER növbədə gözləyib arxasındakı bütün oxuları
 -- dayandırmasın, 5 saniyədən sonra xəta ilə dayansın (fayl təkrar tətbiq oluna bilir: sonra yenidən işə salınır).
--- `set local` tranzaksiyadan kənarda təsirsizdir, ona görə adi `set` + sonda `reset` (bölmə 1-in sonu).
+-- Niyə `set local` yox: fayl iki cür tətbiq olunur. `supabase db push` hər migrasiyanı öz tranzaksiyasında icra edir
+-- (CLI davranışı, rəsmi sənəddə təsdiqlənməyib); supabase/tests/run.sh isə `psql -f` ilə avtokommit rejimində, orada
+-- `set local` təsirsizdir (xəbərdarlıq verir). `set` + bölmənin sonunda `reset` hər iki halda eyni işləyir: tranzaksiyada
+-- xəta olsa SET də geri qaytarılır, avtokommitdə xəta psql-i dayandırır (ON_ERROR_STOP) və sessiya bağlanır.
 set lock_timeout = '5s';
 
 -- ACCESS EXCLUSIVE kilidi qısa an üçün; sabit defoltlu NOT NULL sütun PG11-dən bəri yalnız metadata dəyişikliyidir
@@ -65,26 +68,45 @@ reset lock_timeout;
 -- Sabit pəncərələr: UTC dəqiqəsi və UTC günü. Rədd olunan sorğu da sayılır (sui-istifadədə fail-closed).
 -- Sərt hədd: gündə ən çox p_max_keys yeni mənbə (defolt 20 000). Aşılanda yeni mənbə sətir yaratmadan rədd olunur
 -- (`reason: capacity`), artıq görülmüş mənbələr davam edir. Beləcə cədvəl ≈ 3 gün × p_max_keys sətirlə məhdudlanır.
+-- Hədd ilk dəfə aşılanda audit_events-ə gündə bir qeyd (`public_rate_capacity`): admin otağındakı audit jurnalında görünür.
 -- p_now yalnız testlər üçündür; funksiya yalnız service_role-a açıqdır.
+--
+-- Paralellik: mənbənin günlük sətri ƏVVƏL `on conflict do nothing` ilə yaradılır. Eyni açarla paralel ilk sorğulardan
+-- yalnız biri sətri həqiqətən yaradır (row_count = 1; digərləri onun commit-ini gözləyib 0 alır), sayğacı da yalnız o
+-- artırır: N paralel ilk sorğu sayğacı dəqiq 1 artırır (DB testi 18, real paralel sessiyalar).
 create or replace function public.public_rate_take(p_key text, p_per_minute int default 10, p_per_day int default 100,
                                                    p_max_keys int default 20000, p_now timestamptz default now()) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare v_day date := (p_now at time zone 'utc')::date; v_min timestamptz := date_trunc('minute', p_now); v_keys int; v_d int; v_m int;
+declare v_day date := (p_now at time zone 'utc')::date; v_min timestamptz := date_trunc('minute', p_now);
+        v_new int; v_keys int; v_d int; v_m int;
 begin
   if p_key is null or p_key !~ '^[0-9a-f]{64}$' then return jsonb_build_object('error', 'bad_key'); end if;
-  if not exists (select 1 from public.public_rate_hits where key = p_key and day = v_day) then
+  insert into public.public_rate_hits (key, day, day_hits, min_start, min_hits) values (p_key, v_day, 0, v_min, 0)
+  on conflict (key, day) do nothing;
+  get diagnostics v_new = row_count;
+  if v_new = 1 then
     insert into public.public_rate_days as d (day, keys) values (v_day, 1)
     on conflict (day) do update set keys = d.keys + 1 returning keys into v_keys;
-    if v_keys > p_max_keys then return jsonb_build_object('ok', false, 'reason', 'capacity'); end if;
+    if v_keys > p_max_keys then
+      -- Rədd olunan mənbəyə sətir qalmır (cədvəl həddi aşmır). Sayğac (gün sətrinin kilidi altında) monoton artır,
+      -- ona görə "ilk aşma" (p_max_keys + 1) gündə dəqiq bir dəfə olur.
+      delete from public.public_rate_hits where key = p_key and day = v_day;
+      if v_keys = p_max_keys + 1 then
+        insert into public.audit_events (student_id, kind, detail)
+        values (null, 'public_rate_capacity', jsonb_build_object('day', v_day, 'max_keys', p_max_keys));
+      end if;
+      return jsonb_build_object('ok', false, 'reason', 'capacity');
+    end if;
   end if;
   -- Sətir kilidi paralel sorğuları sıraya qoyur: dəqiqədə dəqiq p_per_minute sorğu keçir.
-  insert into public.public_rate_hits as h (key, day, day_hits, min_start, min_hits) values (p_key, v_day, 1, v_min, 1)
-  on conflict (key, day) do update set
-    day_hits = h.day_hits + 1,
-    min_hits = case when excluded.min_start > h.min_start then 1 else h.min_hits + 1 end,
-    min_start = greatest(h.min_start, excluded.min_start)
+  update public.public_rate_hits set
+    day_hits = day_hits + 1,
+    min_hits = case when v_min > min_start then 1 else min_hits + 1 end,
+    min_start = greatest(min_start, v_min)
+  where key = p_key and day = v_day
   returning day_hits, min_hits into v_d, v_m;
-  return jsonb_build_object('ok', v_m <= p_per_minute and v_d <= p_per_day, 'minute', v_m, 'day', v_d);
+  -- Sətir yoxdursa (eyni anda təmizləmə və s.): fail-closed.
+  return jsonb_build_object('ok', coalesce(v_m <= p_per_minute and v_d <= p_per_day, false), 'minute', v_m, 'day', v_d);
 end $$;
 
 -- ============ 3. Girişsiz diaqnostika (ADR 0011) ============
