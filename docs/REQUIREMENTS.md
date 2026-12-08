@@ -27,7 +27,7 @@ Onlayn hazırlıq kursları quru siyahılardan ibarətdir (video, fayl, test), t
 - A-2: SMS provayderi Supabase Auth-un dəstəklədiyi provayderlərdən biri olacaq (Twilio/Vonage/MessageBird). Lokalda sabit test kodu.
 - A-3: Canlı video LiveKit (Cloud və ya öz server). Zoom/Meet SDK lisenziyası tələb olunmur.
 - A-4: İlk hədəf auditoriya 18+ (dövlət qulluğu, magistratura). Yetkinlik yaşına çatmayanlar üçün qeydiyyat bloklanır, valideyn rejimi sonra.
-- A-5: Ödəniş V1-də kodla aktivləşdirmədir (müəllim kodu verir). Onlayn ödəniş M5-dədir və mağaza qaydaları yoxlanacaq.
+- A-5: Ödəniş mağaza alışı ilədir (sahibin 2026-12-07 qərarı Q2, ADR 0010); mağaza hesabları açılana qədər alış düyməsi yoxdur (`app_config.store_enabled = false`). Kodla aktivləşdirmənin tələbə ekranı Dalğa 2-də çıxarılıb (hökm H2); server marşrutu `code/redeem` və müəllimin kod alətləri qalır.
 - A-6: Məlumat Supabase regionunda saxlanılır. Azərbaycan qanunvericiliyi baxımından hüquqi rəy gözlənilir.
 
 ## 4. Funksional tələblər
@@ -64,7 +64,7 @@ Prioritet: M (Must), S (Should), C (Could).
 | FR-027 | Gündəlik: test nəticələri, müəllim qiymətləri, qeydlər | M | Test bitəndə avtomatik | Hazır (test avtomatik, qiymət/qeyd müəllimdən) |
 | FR-028 | "Səhvlərim harada çoxdur" | S | Mövzu üzrə səhv payı | Hazır (core + UI) |
 | FR-029 | Pulsuz sınaq mövzusu | M | Abunəsiz yalnız `free` mövzular | Hazır (DB + UI, E2E) |
-| FR-030 | Kodla abunə aktivləşdirmə | M | Kod bir dəfəlik, hash | Hazır (DB + UI) |
+| FR-030 | Kodla abunə aktivləşdirmə | M | Kod bir dəfəlik, hash | Server hazırdır (`code/redeem`, DB + API); tələbə üçün kod yazma ekranı **yoxdur** (Dalğa 2-də çıxarılıb: sahibin qərarı Q2, hökm H2). Tələbə tərəfində mağaza alışı ilə əvəz olunur (ADR 0010, alış hələ yazılmayıb) |
 | FR-031 | Konspekt kitabxanası (şkaf) | S | İcazəli PDF/mətn | Hazır (mətn: su nişanı ilə tətbiqdə; PDF: serverdə hər səhifəyə tələbə nömrəsi vurulur, tətbiq daxilində açılır; DB + API + UI, E2E; native PDF açılışı cihazda yoxlanmayıb) |
 | FR-032 | İmtahan zalı: vaxtlı DİM formatlı sınaq | S | Server vaxtı, sonda nəticə | Hazır (API + UI, taymer) |
 
@@ -105,7 +105,7 @@ Prioritet: M (Must), S (Should), C (Could).
 
 | ID | Tələb | P | Qəbul meyarı | Status |
 | --- | --- | --- | --- | --- |
-| FR-060 | Kod yaratma (toplu), ləğv | M | Yalnız müəllim/admin | Hazır (yaratma, siyahı, ləğv: DB + API + UI, E2E) |
+| FR-060 | Kod yaratma (toplu), ləğv | M | Yalnız müəllim/admin | Hazır (yaratma, siyahı, ləğv: DB + API + UI, E2E). Qeyd: Q2/H2-dən sonra tələbənin kod yazma ekranı yoxdur; kod yalnız server marşrutu `code/redeem` ilə aktivləşir |
 | FR-061 | Sual analizi: tələli, şübhəli açar, asan/çətin | S | Min 30 cavab | Hazır (core + API + müəllim otağı UI, E2E) |
 | FR-062 | Sual statusu: qaralama, yoxlama, dərc, köhnəlmiş | M | Tələbə yalnız dərc olunanı görür | Hazır (DB + müəllim otağı UI, E2E) |
 | FR-063 | Qiymət və qeyd gündəliyə | S | Dərhal tələbədə görünür | Hazır (tələbə № ilə; DB + API + UI, E2E) |
