@@ -170,19 +170,33 @@ export function setFeedLike(data: FeedData | undefined, event: number, s: LikeSt
   return changed ? { ...data, pages } : data
 }
 
-/** Bildirişləri oxunmuş edir: `upTo` yoxdursa hamısı (unread = 0), varsa `id ≤ upTo` (unread dəyişən qədər azalır). */
+/**
+ * Oxundu etmədən sonra qalan oxunmamış say (saf, optimist). `upTo` yoxdursa 0. Varsa: keşdə `id > upTo` olan oxunmamış
+ * bildirişlərin sayı (yüklənməmiş köhnə bildirişlərin hamısı `id < upTo`-dur, server onları da oxunmuş edir).
+ * `upTo` var, amma siyahı keşdə yoxdur: null (bilinmir, server cavabını gözlə).
+ */
+export function unreadAfterRead(data: NotificationData | undefined, upTo?: number): number | null {
+  if (upTo === undefined) return 0
+  if (!data) return null
+  let n = 0
+  for (const p of data.pages) for (const x of p.items) if (!x.read && x.id > upTo) n++
+  return n
+}
+
+/** Səhifələrdəki `unread` sahəsini verilən saya qoyur (dəyişməz yeniləmə). */
+function setNotificationUnread(data: NotificationData | undefined, unread: number): NotificationData | undefined {
+  if (!data) return data
+  return { ...data, pages: data.pages.map((p) => ({ ...p, unread })) }
+}
+
+/** Bildirişləri oxunmuş edir: `upTo` yoxdursa hamısı (unread = 0), varsa `id ≤ upTo` (unread = `unreadAfterRead`). */
 export function markNotificationsRead(data: NotificationData | undefined, upTo?: number): NotificationData | undefined {
   if (!data) return data
-  let flipped = 0
   const pages = data.pages.map((p) => ({
     ...p,
-    items: p.items.map((x) => {
-      if (x.read || (upTo !== undefined && x.id > upTo)) return x
-      flipped++
-      return { ...x, read: true }
-    }),
+    items: p.items.map((x) => (x.read || (upTo !== undefined && x.id > upTo) ? x : { ...x, read: true })),
   }))
-  return { ...data, pages: pages.map((p) => ({ ...p, unread: upTo === undefined ? 0 : Math.max(0, p.unread - flipped) })) }
+  return setNotificationUnread({ ...data, pages }, unreadAfterRead(data, upTo) ?? 0)
 }
 
 // ---- Keş açarları və invalidasiya (bölmə 6 cədvəli) ----
@@ -285,7 +299,11 @@ export function useLike() {
 
 type ReadCtx = { list: NotificationData | undefined; summary: SocialSummary | undefined }
 
-/** Bildirişləri oxundu et: siyahı və tab nişanı dərhal `unread = 0`; xətada geri qayıdır; sonra `['social-summary']` yenilənir. */
+/**
+ * Bildirişləri oxundu et. Siyahı və tab nişanı dərhal dəyişir: `upTo` yoxdursa unread = 0, varsa keşdə `upTo`-dan yeni
+ * oxunmamışların sayı (`unreadAfterRead`; siyahı keşdə yoxdursa nişan serveri gözləyir). Uğurda serverin qaytardığı
+ * qalan say yazılır; xətada hər ikisi geri qayıdır; sonra `['social-summary']` yenilənir.
+ */
 export function readNotificationsMutationOptions(qc: QueryClient): UseMutationOptions<{ unread: 0 }, Error, number | undefined, ReadCtx> {
   const listKey = socialKeys.notifications()
   const sumKey = socialKeys.summary()
@@ -294,9 +312,17 @@ export function readNotificationsMutationOptions(qc: QueryClient): UseMutationOp
     onMutate: async (upTo) => {
       await Promise.all([qc.cancelQueries({ queryKey: listKey }), qc.cancelQueries({ queryKey: sumKey })])
       const ctx: ReadCtx = { list: qc.getQueryData<NotificationData>(listKey), summary: qc.getQueryData<SocialSummary>(sumKey) }
+      const unread = unreadAfterRead(ctx.list, upTo)
       if (ctx.list) qc.setQueryData<NotificationData>(listKey, markNotificationsRead(ctx.list, upTo))
-      if (ctx.summary && upTo === undefined) qc.setQueryData<SocialSummary>(sumKey, { ...ctx.summary, unread: 0 })
+      if (ctx.summary && unread !== null) qc.setQueryData<SocialSummary>(sumKey, { ...ctx.summary, unread })
       return ctx
+    },
+    onSuccess: (res) => {
+      // Server qalan oxunmamış sayı qaytarır (`upTo` ilə 0 olmaya bilər; tip köhnə kontraktdan `0` qalıb).
+      const unread = (res as { unread: unknown }).unread
+      if (typeof unread !== 'number' || !Number.isInteger(unread) || unread < 0) return
+      qc.setQueryData<SocialSummary>(sumKey, (s) => (s ? { ...s, unread } : s))
+      qc.setQueryData<NotificationData>(listKey, (d) => setNotificationUnread(d, unread))
     },
     onError: (_e, _v, ctx) => {
       if (ctx?.list) qc.setQueryData(listKey, ctx.list)

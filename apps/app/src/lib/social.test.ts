@@ -17,7 +17,7 @@ vi.mock('expo-crypto', () => ({ randomUUID: () => '11111111-2222-4333-8444-55555
 
 import {
   checkCommentBody, feedLikeState, invalidationKeys, likeMutationOptions, markNotificationsRead, newClientId, nextPageParam,
-  optimisticLike, readNotificationsMutationOptions, relationActions, setFeedLike, social, socialKeys,
+  optimisticLike, readNotificationsMutationOptions, relationActions, setFeedLike, social, socialKeys, unreadAfterRead,
   type FeedItem, type FeedPage, type FriendPage, type NotificationPage, type UserCard,
 } from './social'
 
@@ -180,11 +180,51 @@ describe('bildirişlər: oxundu (optimist unread = 0)', () => {
     expect(d.pages.flatMap((p) => p.items).every((x) => x.read)).toBe(true)
     expect(d.pages.map((p) => p.unread)).toEqual([0, 0])
   })
-  it('upTo: yalnız id ≤ upTo, unread dəyişən sayı qədər azalır', () => {
+  it('upTo: yalnız id ≤ upTo; unread = keşdə upTo-dan yeni oxunmamışların sayı', () => {
     const d = markNotificationsRead(pages(), 28)!
     expect(d.pages[0]!.items.map((x) => x.read)).toEqual([false, true, true])
     expect(d.pages[1]!.items[0]!.read).toBe(true)
-    expect(d.pages.map((p) => p.unread)).toEqual([2, 2])
+    // Yüklənməmiş köhnə bildirişlər (id < 27) də upTo-dan kiçikdir, server onları da oxunmuş edir: qalan yalnız #30.
+    expect(d.pages.map((p) => p.unread)).toEqual([1, 1])
+  })
+  it('unreadAfterRead (saf): hamısı → 0; upTo → upTo-dan yeni oxunmamışlar; keş yoxdur → null', () => {
+    expect(unreadAfterRead(pages())).toBe(0)
+    expect(unreadAfterRead(pages(), 28)).toBe(1)
+    expect(unreadAfterRead(pages(), 30)).toBe(0)
+    expect(unreadAfterRead(pages(), 1)).toBe(3)
+    expect(unreadAfterRead(undefined, 28)).toBeNull()
+    expect(unreadAfterRead(undefined)).toBe(0)
+  })
+  it('mutasiya upTo ilə: nişan dərhal optimist say, server cavabı ilə uzlaşır', async () => {
+    const qc = new QueryClient()
+    qc.setQueryData(socialKeys.notifications(), pages())
+    qc.setQueryData(socialKeys.summary(), { unread: 4, incoming: 2 })
+    const o = readNotificationsMutationOptions(qc)
+    const ctx = await o.onMutate!(28, {} as never)
+    expect(qc.getQueryData(socialKeys.summary())).toEqual({ unread: 1, incoming: 2 })
+    // Server: arada yeni bildiriş gəlib, qalan 2-dir.
+    await o.onSuccess!({ unread: 2 } as never, 28, ctx, {} as never)
+    expect(qc.getQueryData(socialKeys.summary())).toEqual({ unread: 2, incoming: 2 })
+    expect((qc.getQueryData(socialKeys.notifications()) as InfiniteData<NotificationPage>).pages.map((p) => p.unread)).toEqual([2, 2])
+  })
+  it('mutasiya upTo ilə: xətada nişan və siyahı geri qayıdır', async () => {
+    const qc = new QueryClient()
+    qc.setQueryData(socialKeys.notifications(), pages())
+    qc.setQueryData(socialKeys.summary(), { unread: 4, incoming: 2 })
+    const o = readNotificationsMutationOptions(qc)
+    const ctx = await o.onMutate!(28, {} as never)
+    await o.onError!(new Error('x'), 28, ctx, {} as never)
+    expect(qc.getQueryData(socialKeys.summary())).toEqual({ unread: 4, incoming: 2 })
+    expect((qc.getQueryData(socialKeys.notifications()) as InfiniteData<NotificationPage>).pages[0]!.items.map((x) => x.read)).toEqual([false, true, false])
+  })
+  it('mutasiya upTo ilə, siyahı keşdə yoxdur: nişan serveri gözləyir', async () => {
+    const qc = new QueryClient()
+    qc.setQueryData(socialKeys.summary(), { unread: 4, incoming: 2 })
+    const o = readNotificationsMutationOptions(qc)
+    const ctx = await o.onMutate!(28, {} as never)
+    expect(qc.getQueryData(socialKeys.summary())).toEqual({ unread: 4, incoming: 2 })
+    await o.onSuccess!({ unread: 3 } as never, 28, ctx, {} as never)
+    expect(qc.getQueryData(socialKeys.summary())).toEqual({ unread: 3, incoming: 2 })
   })
   it('mutasiya: siyahı və nişan dərhal sıfırlanır, xətada geri qayıdır', async () => {
     const qc = new QueryClient()
