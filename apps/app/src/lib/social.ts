@@ -260,33 +260,88 @@ export async function invalidateAfter(qc: QueryClient, m: SocialMutation): Promi
 
 type LikeVars = { event: number; liked: boolean }
 type LikeCtx = { prev: LikeState | null; seq: number }
-/** Hər hadisə üçün son like mutasiyasının nömrəsi: köhnə cavab və köhnə xəta yenisinin üstünə yazılmır. */
-const likeSeq = new Map<number, number>()
 
 /**
- * Like: bülleten keşində dərhal dəyişir; xətada əvvəlki vəziyyət qayıdır; uğurda serverin həqiqi sayı yazılır.
+ * Bir hadisənin ardıcıl like toxunuşlarının izi. `seq`: son verilən nömrə. `confirmed`: ən böyük nömrəli uğurlu
+ * cavabın vəziyyəti, hələ yoxdursa seriyadan (ilk optimist dəyişiklikdən) əvvəlki vəziyyət. `pending`: cavabı
+ * gözlənilən nömrələr.
+ */
+export type LikeTrack = { seq: number; confirmed: LikeState | null; confirmedSeq: number; pending: number[] }
+
+/**
+ * Toxunuş başlayır (saf). Gözlənilən sorğu yoxdursa yeni seriya: əsas vəziyyət keşdəki indiki dəyərdir
+ * (`shown`; hadisə keşdə yoxdursa null).
+ */
+export function likeBegin(t: LikeTrack | undefined, shown: LikeState | null): { track: LikeTrack; seq: number } {
+  const seq = (t?.seq ?? 0) + 1
+  const fresh = !t || t.pending.length === 0
+  return {
+    seq,
+    track: {
+      seq,
+      confirmed: fresh ? shown : t.confirmed,
+      confirmedSeq: fresh ? seq - 1 : t.confirmedSeq,
+      pending: [...(fresh ? [] : t.pending), seq],
+    },
+  }
+}
+
+/**
+ * Cavab gəldi (saf). `result`: serverin vəziyyəti, xətada null. Sonrakı (böyük nömrəli) uğur əvvəlkini üstələyir,
+ * köhnə uğur yenisinin üstünə yazılmır. `show`: keşə yazılacaq vəziyyət; null = toxunma (son toxunuş hələ gedir,
+ * optimist dəyər qalır; və ya heç nə bilinmir). Son toxunuş bitibsə keş həmişə `confirmed`-ə yaxınlaşır: neçə
+ * sorğu, hansı sırada xəta versə də.
+ */
+export function likeSettle(t: LikeTrack, seq: number, result: LikeState | null): { track: LikeTrack; show: LikeState | null } {
+  const pending = t.pending.filter((x) => x !== seq)
+  const newer = result !== null && seq > t.confirmedSeq
+  const track: LikeTrack = {
+    seq: t.seq,
+    confirmed: newer ? result : t.confirmed,
+    confirmedSeq: newer ? seq : t.confirmedSeq,
+    pending,
+  }
+  return { track, show: pending.includes(t.seq) ? null : track.confirmed }
+}
+
+/** Hər keş (QueryClient) və hadisə üçün like izi. */
+const likeTracks = new WeakMap<QueryClient, Map<number, LikeTrack>>()
+
+/**
+ * Like: bülleten keşində dərhal dəyişir. Cavablar `likeSettle` ilə uzlaşdırılır: son toxunuş bitəndə keş serverin
+ * son təsdiqlədiyi vəziyyətə (yoxdursa toxunuşlardan əvvəlkinə) qayıdır; uğurda serverin həqiqi sayı yazılır.
  * Invalidasiya yoxdur (bölmə 6). Xəta mətni UI-dadır (`errorText(e.code)`).
  */
 export function likeMutationOptions(qc: QueryClient): UseMutationOptions<LikeResult, Error, LikeVars, LikeCtx> {
   const key = socialKeys.feed()
-  const latest = (event: number, seq: number) => likeSeq.get(event) === seq
+  let tracks = likeTracks.get(qc)
+  if (!tracks) { tracks = new Map(); likeTracks.set(qc, tracks) }
+  const map = tracks
+  const settle = (event: number, seq: number, result: LikeState | null) => {
+    const t = map.get(event)
+    if (!t) return
+    const r = likeSettle(t, seq, result)
+    if (r.track.pending.length === 0) map.delete(event)
+    else map.set(event, r.track)
+    if (r.show) qc.setQueryData<FeedData>(key, (d) => setFeedLike(d, event, r.show!))
+  }
   return {
     mutationFn: ({ event, liked }) => social.like(event, liked),
     onMutate: async ({ event, liked }) => {
-      const seq = (likeSeq.get(event) ?? 0) + 1
-      likeSeq.set(event, seq)
       await qc.cancelQueries({ queryKey: key })
       const prev = feedLikeState(qc.getQueryData<FeedData>(key), event)
+      const b = likeBegin(map.get(event), prev)
+      map.set(event, b.track)
       if (prev) qc.setQueryData<FeedData>(key, (d) => setFeedLike(d, event, optimisticLike(prev, liked)))
-      return { prev, seq }
+      return { prev, seq: b.seq }
     },
     onError: (_e, { event }, ctx) => {
-      if (!ctx?.prev || !latest(event, ctx.seq)) return
-      qc.setQueryData<FeedData>(key, (d) => setFeedLike(d, event, ctx.prev!))
+      if (ctx) settle(event, ctx.seq, null)
     },
     onSuccess: (res, { event }, ctx) => {
-      if (ctx && !latest(event, ctx.seq)) return
-      qc.setQueryData<FeedData>(key, (d) => setFeedLike(d, res.event, { liked_by_me: res.liked, like_count: res.like_count }))
+      const state = { liked_by_me: res.liked, like_count: res.like_count }
+      if (ctx) settle(event, ctx.seq, state)
+      else qc.setQueryData<FeedData>(key, (d) => setFeedLike(d, res.event, state))
     },
   }
 }

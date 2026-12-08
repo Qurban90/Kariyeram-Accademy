@@ -16,7 +16,7 @@ vi.mock('react-native', () => ({
 vi.mock('expo-crypto', () => ({ randomUUID: () => '11111111-2222-4333-8444-555555555555' }))
 
 import {
-  checkCommentBody, feedLikeState, invalidationKeys, likeMutationOptions, markNotificationsRead, newClientId, nextPageParam,
+  checkCommentBody, feedLikeState, invalidationKeys, likeBegin, likeMutationOptions, likeSettle, markNotificationsRead, newClientId, nextPageParam,
   optimisticLike, readNotificationsMutationOptions, relationActions, setFeedLike, social, socialKeys, unreadAfterRead,
   type FeedItem, type FeedPage, type FriendPage, type NotificationPage, type UserCard,
 } from './social'
@@ -123,6 +123,94 @@ describe('like: saf reduktorlar', () => {
   })
 })
 
+describe('like: ardıcıl toxunuşların uzlaşması (saf: likeBegin / likeSettle)', () => {
+  const off = { liked_by_me: false, like_count: 2 }
+  const on = (n: number) => ({ liked_by_me: true, like_count: n })
+  const offN = (n: number) => ({ liked_by_me: false, like_count: n })
+
+  it('tək xəta: toxunuşdan əvvəlki vəziyyət', () => {
+    const b = likeBegin(undefined, off)
+    expect(b.seq).toBe(1)
+    expect(likeSettle(b.track, b.seq, null).show).toEqual(off)
+  })
+  it('tək uğur: serverin vəziyyəti', () => {
+    const b = likeBegin(undefined, off)
+    expect(likeSettle(b.track, b.seq, on(5)).show).toEqual(on(5))
+  })
+  it('like → unlike, ikisi də xəta (hər iki sırada): əvvəlki vəziyyət', () => {
+    const a = likeBegin(undefined, off)
+    const b = likeBegin(a.track, on(3))
+    let r = likeSettle(b.track, a.seq, null)
+    expect(r.show).toBeNull() // son toxunuş hələ gedir
+    r = likeSettle(r.track, b.seq, null)
+    expect(r.show).toEqual(off)
+    // Tərs sıra
+    let s = likeSettle(b.track, b.seq, null)
+    expect(s.show).toEqual(off)
+    s = likeSettle(s.track, a.seq, null)
+    expect(s.show).toEqual(off)
+  })
+  it('like xəta, unlike uğurlu: unlike-ın server vəziyyəti', () => {
+    const a = likeBegin(undefined, off)
+    const b = likeBegin(a.track, on(3))
+    let r = likeSettle(b.track, a.seq, null)
+    r = likeSettle(r.track, b.seq, offN(2))
+    expect(r.show).toEqual(offN(2))
+    // Tərs sıra: əvvəl unlike uğurlu, sonra like xəta → yenə unlike
+    let s = likeSettle(b.track, b.seq, offN(2))
+    expect(s.show).toEqual(offN(2))
+    s = likeSettle(s.track, a.seq, null)
+    expect(s.show).toEqual(offN(2))
+  })
+  it('unlike xəta, like gec uğurlu: like-ın server vəziyyəti (sonrakı uğur əvvəlki xətanı üstələyir)', () => {
+    const a = likeBegin(undefined, off)
+    const b = likeBegin(a.track, on(3))
+    let r = likeSettle(b.track, b.seq, null)
+    expect(r.show).toEqual(off) // hələ təsdiq yoxdur: toxunuşlardan əvvəlki vəziyyət
+    r = likeSettle(r.track, a.seq, on(3))
+    expect(r.show).toEqual(on(3))
+  })
+  it('köhnə uğur yeni uğurun üstünə yazılmır', () => {
+    const a = likeBegin(undefined, off)
+    const b = likeBegin(a.track, on(3))
+    let r = likeSettle(b.track, b.seq, offN(2))
+    r = likeSettle(r.track, a.seq, on(3))
+    expect(r.show).toEqual(offN(2))
+  })
+  it('üç sürətli toxunuş, qarışıq nəticələr', () => {
+    const a = likeBegin(undefined, off) // like
+    const b = likeBegin(a.track, on(3)) // unlike
+    const c = likeBegin(b.track, offN(2)) // like
+    expect([a.seq, b.seq, c.seq]).toEqual([1, 2, 3])
+    // 1 uğurlu, 2 xəta, 3 hələ gedir → optimist qalır; 3 xəta → 1-in təsdiqi
+    let r = likeSettle(c.track, a.seq, on(3))
+    expect(r.show).toBeNull()
+    r = likeSettle(r.track, b.seq, null)
+    expect(r.show).toBeNull()
+    r = likeSettle(r.track, c.seq, null)
+    expect(r.show).toEqual(on(3))
+    // Başqa qarışıq: 3 xəta əvvəl, sonra 2 uğurlu, sonra 1 xəta → 2-nin təsdiqi
+    let s = likeSettle(c.track, c.seq, null)
+    expect(s.show).toEqual(off)
+    s = likeSettle(s.track, b.seq, offN(2))
+    expect(s.show).toEqual(offN(2))
+    s = likeSettle(s.track, a.seq, null)
+    expect(s.show).toEqual(offN(2))
+    expect(s.track.pending).toEqual([])
+  })
+  it('yeni seriya: əsas vəziyyət yenidən keşdən götürülür', () => {
+    const a = likeBegin(undefined, off)
+    const r = likeSettle(a.track, a.seq, on(9))
+    const n = likeBegin(r.track, on(9))
+    expect(n.seq).toBe(2)
+    expect(likeSettle(n.track, n.seq, null).show).toEqual(on(9))
+  })
+  it('hadisə keşdə yox idi: heç nə yazılmır', () => {
+    const a = likeBegin(undefined, null)
+    expect(likeSettle(a.track, a.seq, null).show).toBeNull()
+  })
+})
+
 describe('like: optimist mutasiya və geri qaytarma', () => {
   const setup = () => {
     const qc = new QueryClient()
@@ -158,6 +246,27 @@ describe('like: optimist mutasiya və geri qaytarma', () => {
     expect(state(qc, 10)).toEqual({ liked_by_me: false, like_count: 2 })
     await o.onSuccess!({ event: 10, liked: false, like_count: 2 }, { event: 10, liked: false }, c2, {} as never)
     expect(state(qc, 10)).toEqual({ liked_by_me: false, like_count: 2 })
+  })
+
+  it('like → unlike, ikisi də xəta: keş əvvəlki (server) vəziyyətə qayıdır (hər iki sırada)', async () => {
+    for (const order of [[0, 1], [1, 0]] as const) {
+      const { qc, o } = setup()
+      const v = [{ event: 10, liked: true }, { event: 10, liked: false }]
+      const c = [await o.onMutate!(v[0]!, {} as never), await o.onMutate!(v[1]!, {} as never)]
+      for (const i of order) await o.onError!(new Error('x'), v[i]!, c[i], {} as never)
+      expect(state(qc, 10), order.join()).toEqual({ liked_by_me: false, like_count: 2 })
+    }
+  })
+
+  it('like → unlike → like (üç toxunuş): birinci uğurlu, qalanları xəta → serverin təsdiqlədiyi vəziyyət', async () => {
+    const { qc, o } = setup()
+    const v = [{ event: 10, liked: true }, { event: 10, liked: false }, { event: 10, liked: true }]
+    const c = [await o.onMutate!(v[0]!, {} as never), await o.onMutate!(v[1]!, {} as never), await o.onMutate!(v[2]!, {} as never)]
+    await o.onError!(new Error('x'), v[1]!, c[1], {} as never)
+    expect(state(qc, 10)).toEqual({ liked_by_me: true, like_count: 3 }) // son toxunuş hələ gedir: optimist qalır
+    await o.onSuccess!({ event: 10, liked: true, like_count: 4 }, v[0]!, c[0]!, {} as never)
+    await o.onError!(new Error('x'), v[2]!, c[2], {} as never)
+    expect(state(qc, 10)).toEqual({ liked_by_me: true, like_count: 4 })
   })
 
   it('mutationFn feed/like çağırır', async () => {
