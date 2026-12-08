@@ -6,11 +6,13 @@
  * UI üçün: funksiyalar `social.*`, sorğu hook-ları `use*`, keş açarları `socialKeys`, mutasiyadan sonra
  * `invalidateAfter`, optimist like `useLike` (geri qaytarma daxildir), bildirişləri oxundu etmək `useReadNotifications`.
  */
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData, type QueryClient, type QueryKey, type UseMutationOptions } from '@tanstack/react-query'
+import { focusManager, useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData, type QueryClient, type QueryKey, type UseMutationOptions } from '@tanstack/react-query'
 import * as Crypto from 'expo-crypto'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { AppState, Platform } from 'react-native'
 import { ApiFailure, call } from './api'
+import { useAuth } from './auth'
+import type { Profile } from './profileRead'
 import { classifySearch } from './username'
 
 // ---- Tiplər (bölmə 5.2; server cavabları) ----
@@ -447,21 +449,104 @@ function useAppActive(): boolean {
   return active
 }
 
-/** Tab nişanı: 60 s-dən bir yalnız ön planda; telefonda ön plana qayıdanda dərhal yenilənir. */
+// ---- Tab nişanının sorğusu (`social/summary`): şərt və dayanma qaydası ----
+
+/** Sorğu ritmi: 60 s; ardıcıl 5 xətada dayanır; dayanıbsa ən tez 10 dəqiqədən sonra ön plana qayıdışda bərpa olunur. */
+export const SUMMARY_POLL = { intervalMs: 60_000, maxFailures: 5, resumeAfterMs: 600_000 } as const
+
+/** `failures`: ardıcıl xəta sayı. `stoppedAt`: dayandığı an (ms); null = işləyir. */
+export type SummaryPollState = { failures: number; stoppedAt: number | null }
+
+/**
+ * Sorğu ümumiyyətlə işləyə bilərmi (saf): giriş var, razılıq və onboarding bitib, profil Dalğa 3 sxemi ilə oxunub
+ * (`legacy_schema`/köhnə sxemdə server marşrutları yoxdur, hər dəqiqə 404 olardı).
+ */
+export function summaryAllowed(signedIn: boolean, profile: Pick<Profile, 'onboarded_at' | 'onboarding_done_at' | 'legacy_schema' | 'social_schema'> | null): boolean {
+  return signedIn && profile !== null && !!profile.onboarded_at && !!profile.onboarding_done_at && !profile.legacy_schema && profile.social_schema
+}
+
+/**
+ * Sorğunun nəticəsindən sonra yeni vəziyyət (saf). `error` null = uğur (sayğac sıfırlanır). 404/`not_found` (server
+ * marşrutu yoxdur) dərhal dayandırır; digər xətalar ardıcıl `maxFailures` dəfədən sonra.
+ */
+export function summaryPollAfter(s: SummaryPollState, error: { code: string; status: number } | null, now: number): SummaryPollState {
+  if (!error) return s.failures === 0 && s.stoppedAt === null ? s : { failures: 0, stoppedAt: null }
+  const failures = s.failures + 1
+  const stop = error.status === 404 || error.code === 'not_found' || failures >= SUMMARY_POLL.maxFailures
+  return { failures, stoppedAt: stop ? (s.stoppedAt ?? now) : null }
+}
+
+/** Ön plana qayıdış (saf): dayanıbsa və `resumeAfterMs` keçibsə yenidən başlayır; əks halda eyni obyekt. */
+export function summaryPollOnForeground(s: SummaryPollState, now: number): SummaryPollState {
+  if (s.stoppedAt === null || now - s.stoppedAt < SUMMARY_POLL.resumeAfterMs) return s
+  return { failures: 0, stoppedAt: null }
+}
+
+// Tətbiq seansı boyu bir vəziyyət (bütün `useSocialSummary` nüsxələri üçün ortaq).
+let summaryPoll: SummaryPollState = { failures: 0, stoppedAt: null }
+const summaryPollSubs = new Set<() => void>()
+function setSummaryPoll(next: SummaryPollState): void {
+  if (next === summaryPoll) return
+  summaryPoll = next
+  for (const f of summaryPollSubs) f()
+}
+function subscribeSummaryPoll(f: () => void): () => void {
+  summaryPollSubs.add(f)
+  return () => { summaryPollSubs.delete(f) }
+}
+const getSummaryPoll = () => summaryPoll
+
+function failureOf(e: unknown): { code: string; status: number } {
+  return e instanceof ApiFailure ? { code: e.code, status: e.status } : { code: 'internal', status: 0 }
+}
+
+/**
+ * Tab nişanı: 60 s-dən bir yalnız ön planda; telefonda ön plana qayıdanda dərhal yenilənir. Girişsiz, razılıq və
+ * onboarding bitməmiş, köhnə sxemli profildə heç işləmir. 404/`not_found` və ya ardıcıl 5 xətadan sonra seans boyu
+ * dayanır: yalnız ≥ 10 dəqiqədən sonra ön plana qayıdışda və ya açıq `refetch()`-də (uğurlu olsa) bərpa olunur.
+ * react-query özü təkrar etmir (`call` şəbəkə/5xx xətasını artıq 3 dəfə yoxlayır; 4xx heç vaxt təkrar olunmur).
+ */
 export function useSocialSummary() {
+  const { session, profile } = useAuth()
+  const allowed = summaryAllowed(session !== null, profile)
+  const poll = useSyncExternalStore(subscribeSummaryPoll, getSummaryPoll, getSummaryPoll)
   const active = useAppActive()
+  const running = allowed && poll.stoppedAt === null
   const q = useQuery({
     queryKey: socialKeys.summary(),
-    queryFn: () => social.summary(),
+    queryFn: async () => {
+      try {
+        const r = await social.summary()
+        setSummaryPoll(summaryPollAfter(summaryPoll, null, Date.now()))
+        return r
+      } catch (e) {
+        setSummaryPoll(summaryPollAfter(summaryPoll, failureOf(e), Date.now()))
+        throw e
+      }
+    },
+    enabled: running,
+    retry: false,
     refetchOnWindowFocus: true,
-    refetchInterval: active ? 60_000 : false,
+    refetchInterval: running && active ? SUMMARY_POLL.intervalMs : false,
     refetchIntervalInBackground: false,
   })
   const wasActive = useRef(active)
   const { refetch } = q
+  // Telefon: ön plana qayıdış. Dayanıbsa və vaxt çatıbsa bərpa (enabled true olur, sorğu özü gedir); işləyirsə yenilə.
   useEffect(() => {
-    if (active && !wasActive.current) void refetch()
+    if (active && !wasActive.current && allowed) {
+      const next = summaryPollOnForeground(summaryPoll, Date.now())
+      if (next !== summaryPoll) setSummaryPoll(next)
+      else if (next.stoppedAt === null) void refetch({ cancelRefetch: false })
+    }
     wasActive.current = active
-  }, [active, refetch])
+  }, [active, allowed, refetch])
+  // Veb: pəncərə fokusa qayıdanda dayanmış sorğunu bərpa etmək (işləyən sorğunu react-query özü yeniləyir).
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !allowed) return
+    return focusManager.subscribe((focused) => {
+      if (focused) setSummaryPoll(summaryPollOnForeground(summaryPoll, Date.now()))
+    })
+  }, [allowed])
   return q
 }

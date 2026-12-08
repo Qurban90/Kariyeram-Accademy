@@ -14,10 +14,13 @@ vi.mock('react-native', () => ({
   Platform: { OS: 'ios' },
 }))
 vi.mock('expo-crypto', () => ({ randomUUID: () => '11111111-2222-4333-8444-555555555555' }))
+// auth.tsx supabase klientini yaradır: hook testdə çağırılmır, yalnız modul yüklənir.
+vi.mock('./auth', () => ({ useAuth: () => ({ session: null, profile: null }) }))
 
 import {
   checkCommentBody, feedLikeState, invalidationKeys, likeBegin, likeMutationOptions, likeSettle, markNotificationsRead, newClientId, nextPageParam,
   optimisticLike, readNotificationsMutationOptions, relationActions, setFeedLike, social, socialKeys, unreadAfterRead,
+  SUMMARY_POLL, summaryAllowed, summaryPollAfter, summaryPollOnForeground,
   type FeedItem, type FeedPage, type FriendPage, type NotificationPage, type UserCard,
 } from './social'
 
@@ -414,5 +417,48 @@ describe('şərh mətni (ilkin yoxlama; son söz serverin)', () => {
 describe('şərhin təkrar açarı', () => {
   it('UUID qaytarır (təkrar göndərişdə eyni dəyəri UI saxlayır)', () => {
     expect(newClientId()).toMatch(/^[0-9a-f-]{36}$/)
+  })
+})
+
+describe('tab nişanı sorğusu: nə vaxt işləyir və nə vaxt dayanır (saf)', () => {
+  const ok = { onboarded_at: 'x', onboarding_done_at: 'x', legacy_schema: false, social_schema: true }
+  const t0 = 1_000_000
+  const fresh = { failures: 0, stoppedAt: null }
+
+  it('summaryAllowed: girişsiz, razılıqsız, onboarding-siz, köhnə sxemdə işləmir', () => {
+    expect(summaryAllowed(true, ok)).toBe(true)
+    expect(summaryAllowed(false, ok)).toBe(false)
+    expect(summaryAllowed(true, null)).toBe(false)
+    expect(summaryAllowed(true, { ...ok, onboarded_at: null })).toBe(false)
+    expect(summaryAllowed(true, { ...ok, onboarding_done_at: null })).toBe(false)
+    expect(summaryAllowed(true, { ...ok, legacy_schema: true })).toBe(false)
+    expect(summaryAllowed(true, { ...ok, social_schema: false })).toBe(false)
+  })
+  it('uğur sayğacı sıfırlayır', () => {
+    expect(summaryPollAfter({ failures: 3, stoppedAt: null }, null, t0)).toEqual(fresh)
+  })
+  it('404 / not_found: dərhal dayanır', () => {
+    expect(summaryPollAfter(fresh, { code: 'not_found', status: 404 }, t0)).toEqual({ failures: 1, stoppedAt: t0 })
+    expect(summaryPollAfter(fresh, { code: 'internal', status: 404 }, t0).stoppedAt).toBe(t0)
+    expect(summaryPollAfter(fresh, { code: 'not_found', status: 0 }, t0).stoppedAt).toBe(t0)
+  })
+  it(`ardıcıl ${SUMMARY_POLL.maxFailures} xətadan sonra dayanır`, () => {
+    let s: { failures: number; stoppedAt: number | null } = fresh
+    for (let i = 1; i < SUMMARY_POLL.maxFailures; i++) {
+      s = summaryPollAfter(s, { code: 'network', status: 0 }, t0 + i)
+      expect(s).toEqual({ failures: i, stoppedAt: null })
+    }
+    s = summaryPollAfter(s, { code: 'internal', status: 500 }, t0 + 99)
+    expect(s).toEqual({ failures: SUMMARY_POLL.maxFailures, stoppedAt: t0 + 99 })
+  })
+  it('dayanıbsa ön plana qayıdış yalnız ≥ 10 dəqiqədən sonra bərpa edir', () => {
+    const stopped = { failures: 5, stoppedAt: t0 }
+    expect(summaryPollOnForeground(stopped, t0 + SUMMARY_POLL.resumeAfterMs - 1)).toBe(stopped)
+    expect(summaryPollOnForeground(stopped, t0 + SUMMARY_POLL.resumeAfterMs)).toEqual(fresh)
+    const running = { failures: 2, stoppedAt: null }
+    expect(summaryPollOnForeground(running, t0 + 10 * SUMMARY_POLL.resumeAfterMs)).toBe(running)
+  })
+  it('sabitlər', () => {
+    expect(SUMMARY_POLL).toEqual({ intervalMs: 60_000, maxFailures: 5, resumeAfterMs: 600_000 })
   })
 })
