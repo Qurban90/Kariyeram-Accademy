@@ -19,10 +19,10 @@ function sql(q: string): string {
   return execFileSync('psql', [DB, '-v', 'ON_ERROR_STOP=1', '-At', '-c', q], { encoding: 'utf8' }).trim().split('\n')[0]!.trim()
 }
 
-async function http(path: string, init: { method?: string; token?: string; body?: unknown } = {}) {
+async function http(path: string, init: { method?: string; token?: string; body?: unknown; headers?: Record<string, string> } = {}) {
   const r = await fetch(`${URL_}${path}`, {
     method: init.method ?? 'POST',
-    headers: { apikey: ANON, 'content-type': 'application/json', ...(init.token ? { authorization: `Bearer ${init.token}` } : {}) },
+    headers: { apikey: ANON, 'content-type': 'application/json', ...(init.token ? { authorization: `Bearer ${init.token}` } : {}), ...init.headers },
     body: init.body === undefined ? undefined : JSON.stringify(init.body),
   })
   const text = await r.text()
@@ -386,7 +386,11 @@ describe('Dalğa 2: diaqnostika hovuzu, qonaq → qeydiyyat → sinxronizasiya, 
   const q1 = sql(`select md5('itest1')::uuid`)
   const q16 = sql(`select md5('itest16')::uuid`)
   const q2 = sql(`select md5('itest2')::uuid`)
-  const pub = (route: string, body: unknown = {}) => http(`/functions/v1/api/${route}`, { token: ANON, body })
+  // Lokal stekdə müştəri IP-si 172.x/127.x olur (qlobal deyil → 503 ip_unavailable). Funksiya defolt olaraq yalnız
+  // cf-connecting-ip-yə güvənir (CLIENT_IP_HEADER və TRUSTED_PROXY_HOPS lokal .env.local-da yoxdur), ona görə test
+  // həmin başlığı qlobal sənəd-xarici ünvanla göndərir. Hər işə salmada fərqli ünvan: köhnə sayğaclarla qarışmasın.
+  const ip = `81.17.${Date.now() % 250}.${Math.floor(Date.now() / 256) % 250}`
+  const pub = (route: string, body: unknown = {}, from = ip) => http(`/functions/v1/api/${route}`, { token: ANON, body, headers: { 'cf-connecting-ip': from } })
   let teacher = { token: '', id: '' }
 
   it('müəllim hovuzu marşrutla idarə edir; tələbə bacarmır', async () => {
@@ -427,6 +431,9 @@ describe('Dalğa 2: diaqnostika hovuzu, qonaq → qeydiyyat → sinxronizasiya, 
       const r = await pub('public/diagnostic')
       expect(r.status).toBe(429)
       expect(r.json.error).toBe('rate_limited')
+      // Başqa mənbə eyni anda keçir; zədəli və ya xüsusi ünvan IP sayılmır.
+      expect((await pub('public/diagnostic', {}, '94.20.1.2')).status).toBe(200)
+      expect((await pub('public/diagnostic', {}, '10.0.0.1')).json.error).toBe('ip_unavailable')
       expect(sql(`select count(*) from public.public_rate_hits where key !~ '^[0-9a-f]{64}$'`)).toBe('0')
     } finally {
       sql('delete from public.public_rate_hits')
