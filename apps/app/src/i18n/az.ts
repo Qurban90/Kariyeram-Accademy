@@ -587,6 +587,7 @@ export const t = {
     deniedWeb: 'Brauzer kameraya icazə vermədi. Ünvan sətrindəki kilid ikonundan icazə ver və ya nömrəni əl ilə yaz.',
     noCamera: 'Kamera açılmadı', noModuleSub: 'Bu versiyada skaner yoxdur. Tətbiqi yenilə və ya nömrəni əl ilə yaz.', cameraFailedSub: 'Bu cihazda kamera tapılmadı. Nömrəni əl ilə yaz.',
     aim: 'QR kodu çərçivənin içinə gətir', manual: 'Nömrəni əl ilə yaz',
+    shareFailed: 'Şəkli paylaşmaq alınmadı. Yenidən cəhd et.',
   },
   settings: {
     title: 'Ayarlar', rowSub: 'Profil, bildirişlər, məxfilik, hesab',

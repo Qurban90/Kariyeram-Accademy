@@ -73,6 +73,14 @@ function ProfileBody({
           onPress={() => router.push('/settings/profile')}
           style={styles.actionBtn}
         />
+        <Button
+          variant="ghost"
+          icon="qr"
+          testID="my-qr"
+          label={t.qr.mine}
+          onPress={() => router.push('/qr')}
+          style={styles.actionBtn}
+        />
       </View>
 
       {stats ? (
