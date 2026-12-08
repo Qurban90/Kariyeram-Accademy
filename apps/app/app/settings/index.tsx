@@ -46,6 +46,13 @@ export default function Settings() {
       <Section title={t.settings.account}>
         <Group>
           <ListRow
+            testID="settings-profile"
+            icon="pencil"
+            title={t.settings.profile}
+            sub={t.settings.profileSub}
+            onPress={() => router.push('/settings/profile')}
+          />
+          <ListRow
             testID="settings-notify"
             icon="bell"
             title={t.settings.notify}
