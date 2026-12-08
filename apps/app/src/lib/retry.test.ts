@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { attemptsFor, isRetriable } from './retry'
+import { DELETE_ATTEMPTS, attemptsFor, deleteAccountStep, isRetriable } from './retry'
 
 describe('avtomatik təkrar: neçə cəhd', () => {
   it('girişsiz cavab yoxlaması təkrar olunmur (hər cəhd IP limitindən yeyir)', () => {
@@ -58,5 +58,38 @@ describe('Dalğa 3 marşrutları (bölmə 5.3 idempotentlik sütunu)', () => {
   it('409 və 413 təkrar olunmur', () => {
     expect(isRetriable('username_taken', 409)).toBe(false)
     expect(isRetriable('too_large', 413)).toBe(false)
+  })
+})
+
+describe('hesab silmə: cavabın mənası (deleteAccountStep)', () => {
+  const net = { code: 'network', status: 0 }
+  const unauth = { code: 'unauthorized', status: 401 }
+
+  it('uğur: bitdi, iz sıfırlanır', () => {
+    expect(deleteAccountStep(null, false, 0)).toEqual({ outcome: 'done', maybeDeleted: false })
+    expect(deleteAccountStep(null, true, 1)).toEqual({ outcome: 'done', maybeDeleted: false })
+  })
+  it('ilk cəhddə 401 (həqiqətən girişsiz): xəta', () => {
+    expect(deleteAccountStep(unauth, false, 0)).toEqual({ outcome: 'fail', maybeDeleted: false })
+  })
+  it('əvvəlki cəhd serverə çatmış ola bilər, sonra 401: silinib sayılır', () => {
+    expect(deleteAccountStep(unauth, true, 1)).toEqual({ outcome: 'done', maybeDeleted: false })
+    // UI-nın əl ilə təkrarı (yeni çağırış, cəhd 0) da eyni: iz modul səviyyəsində saxlanır.
+    expect(deleteAccountStep(unauth, true, 0)).toEqual({ outcome: 'done', maybeDeleted: false })
+    expect(deleteAccountStep({ code: 'internal', status: 401 }, true, 0).outcome).toBe('done')
+  })
+  it('şəbəkə, vaxt aşımı, 5xx: cavab bəlkə itib → iz qalır, cəhd varsa təkrar', () => {
+    expect(deleteAccountStep(net, false, 0)).toEqual({ outcome: 'retry', maybeDeleted: true })
+    expect(deleteAccountStep({ code: 'timeout', status: 0 }, false, 1)).toEqual({ outcome: 'retry', maybeDeleted: true })
+    expect(deleteAccountStep({ code: 'internal', status: 500 }, true, DELETE_ATTEMPTS - 1)).toEqual({ outcome: 'fail', maybeDeleted: true })
+  })
+  it('mfa_required və digər 4xx: server cavab verib, hesab yerindədir → kod dəyişmədən xəta', () => {
+    expect(deleteAccountStep({ code: 'mfa_required', status: 403 }, true, 1)).toEqual({ outcome: 'fail', maybeDeleted: false })
+    expect(deleteAccountStep({ code: 'last_admin', status: 409 }, false, 0)).toEqual({ outcome: 'fail', maybeDeleted: false })
+    expect(deleteAccountStep({ code: 'rate_limited', status: 429 }, true, 0)).toEqual({ outcome: 'fail', maybeDeleted: false })
+    expect(deleteAccountStep({ code: 'maintenance', status: 503 }, false, 0)).toEqual({ outcome: 'fail', maybeDeleted: false })
+  })
+  it('cəhd sayı', () => {
+    expect(DELETE_ATTEMPTS).toBe(3)
   })
 })
