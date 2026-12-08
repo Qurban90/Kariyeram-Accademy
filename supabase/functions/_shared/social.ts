@@ -93,3 +93,26 @@ export function commentBody(v: unknown): string {
   if (n < 1 || n > 300) throw new ApiError('bad_body')
   return t
 }
+
+// ---- Dalğa 3, S5: şikayət (report) ----
+
+export const REPORT_KINDS = ['comment', 'event', 'profile'] as const
+export const REPORT_REASONS = ['spam', 'harassment', 'hate', 'sexual', 'impersonation', 'other'] as const
+export type ReportKind = (typeof REPORT_KINDS)[number]
+export type ReportReason = (typeof REPORT_REASONS)[number]
+
+/** Şikayət qeydi: yoxdur/null/boş → undefined; 1..300 Unicode simvolu (kod nöqtəsi, DB ilə eyni), əks halda `bad_note`. */
+export function reportNote(v: unknown): string | undefined {
+  if (v === undefined || v === null) return undefined
+  if (typeof v !== 'string') throw new ApiError('bad_note')
+  const t = v.trim()
+  if ([...t].length > 300) throw new ApiError('bad_note')
+  return t || undefined
+}
+
+/**
+ * report → `{ ok: true }`. Hədəf: şərh/hadisə id-si və ya profil üçün `no`. Görünmə, özünə, təkrar, limit və avtomatik
+ * gizlətmə DB-dədir (`content_report`); cavab heç vaxt hədəfin vəziyyətini (gizlədildi/təkrar) açmır.
+ */
+export const report = (db: Db, user: string, kind: ReportKind, target: number, reason: ReportReason, note: string | undefined) =>
+  call(db, undefined, 'content_report', { p_user: user, p_kind: kind, p_target: target, p_reason: reason, p_note: note ?? null })

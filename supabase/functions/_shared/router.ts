@@ -45,8 +45,9 @@ export const routes: Record<string, Handler> = {
     return account.consent(c.db, c.userId, docs as string[], str(b, 'displayName', 2, 80, true))
   },
   'account/revoke': (c, b) => account.revoke(c.db, c.userId, oneOf(b, 'doc', ['marketing', 'recording'])!),
-  'account/export': (c) => account.exportData(c.db, c.userId),
-  'account/delete': (c, b) => account.deleteAccount(c.db, c.admin, c.userId, str(b, 'confirm', 1, 10)!),
+  'account/export': (c) => account.exportData(c.db, c.userId, c.avatars),
+  // Silmə (9.3): DB hazırlığı → avatar faylı → LiveKit → GoTrue → yetim süpürgə (account.ts deleteAccount).
+  'account/delete': (c, b) => account.deleteAccount(c.db, c.admin, c.userId, str(b, 'confirm', 1, 10)!, { avatars: c.avatars, live: c.live, log: c.log }),
   // Dalğa 2: qonaq məlumatının hesaba yazılması (razılıqdan sonra; idempotent, server cavabları özü yoxlayır) və tur statusu
   'onboarding/complete': async (c, b) => unwrap(await c.db.rpc<Record<string, unknown>>('complete_onboarding', {
     p_user: c.userId, p_hooks: parseHooks(b.hooks), p_diagnostic: parseDiagnostic(b.diagnostic),
@@ -75,6 +76,12 @@ export const routes: Record<string, Handler> = {
   'feed/comments': (c, b) => social.comments(c.db, c.avatars, c.userId, id(b, 'event'), int(b, 'before', 1, Number.MAX_SAFE_INTEGER, true)),
   'feed/comment': (c, b) => social.comment(c.db, c.avatars, c.userId, id(b, 'event'), social.commentBody(b.body), uuid(b, 'clientId')),
   'feed/comment/delete': (c, b) => social.deleteComment(c.db, c.userId, id(b, 'comment')),
+  // Dalğa 3 · şikayət (T7, S5). Hədəf: şərh/hadisə id-si və ya profil `no`-su; cavab həmişə {ok: true}.
+  'report': (c, b) => {
+    const kind = oneOf(b, 'kind', social.REPORT_KINDS)!
+    const target = int(b, 'target', 1, kind === 'profile' ? 9_999_999_999 : Number.MAX_SAFE_INTEGER)!
+    return social.report(c.db, c.userId, kind, target, oneOf(b, 'reason', social.REPORT_REASONS)!, social.reportNote(b.note))
+  },
   'settings/profile': (c, b) => settings.profile(c.db, c.avatars, c.userId, {
     displayName: str(b, 'displayName', 2, 80, true),
     // Açar yoxdursa toxunulmur; null = sil; sətir 3..20 (format serverdə: bad_username / username_reserved).
@@ -150,6 +157,12 @@ export const routes: Record<string, Handler> = {
     p_maintenance: bool(b, 'maintenance', true) ?? null, p_message: typeof b.message === 'string' ? str(b, 'message', 0, 500)! : null,
     p_staff_mfa: bool(b, 'staffMfaRequired', true) ?? null,
   })),
+  // Dalğa 3 · moderasiya (S5): admin + aal2 (mfaGate); UI bu dalğada yoxdur.
+  'admin/moderation/list': (c, b) => adminOps.moderationList(c.db, c.avatars, c.userId, oneOf(b, 'status', ['open', 'closed'], true),
+    int(b, 'before', 1, Number.MAX_SAFE_INTEGER, true)),
+  'admin/moderation/act': (c, b) => adminOps.moderationAct(c.db, c.avatars, c.userId, id(b, 'report'), oneOf(b, 'action', adminOps.MODERATION_ACTIONS)!, c.log),
+  // Kontraktdan əlavə: yetim avatar fayllarının əl ilə süpürülməsi (account/delete sonunda da avtomatik, ən çox 10).
+  'admin/maintenance/avatars': (c) => adminOps.sweepAvatars(c.db, c.avatars, c.userId, c.log),
   'admin/audit': (c, b) => adminOps.audit(c.db, c.userId, {
     kind: str(b, 'kind', 1, 40, true), target: b.user ? uuid(b, 'user') : undefined, before: int(b, 'before', 1, Number.MAX_SAFE_INTEGER, true),
   }),
