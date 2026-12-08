@@ -1,27 +1,43 @@
 /**
- * İsteğe bağlı native modullar (expo-clipboard, expo-camera, expo-notifications) və sistem əməlləri.
- * Modullar çağırış anında və qorunaraq yüklənir; yoxdursa (köhnə APK) funksiya false/null/'unavailable' qaytarır
- * və tətbiq dayanmır.
+ * Native modullar (expo-clipboard, expo-camera, expo-notifications) və sistem əməlləri.
+ * Paketlər `package.json`-da quraşdırılıb, amma köhnə APK-da native kod olmaya bilər — buna görə yükləmə
+ * çağırış anında və qorunaraq qalır; modul yoxdursa funksiya false/null/'unavailable' qaytarır və tətbiq dayanmır.
  */
 import { Linking, Platform, Share } from 'react-native'
 
-type ClipboardLib = { setStringAsync(text: string): Promise<boolean | void> }
-type NotificationsLib = { getPermissionsAsync(): Promise<{ status?: unknown }> }
+type ClipboardLib = Pick<typeof import('expo-clipboard'), 'setStringAsync'>
+type NotificationsLib = Pick<typeof import('expo-notifications'), 'getPermissionsAsync'>
 
-/** `expo-camera` modulunun forması (sonrakı mərhələdə dəqiqləşdirilir). */
-export type CameraLib = Record<string, unknown>
+/** `expo-camera` modulunun tipi (yalnız tip importu; icrada statik yükləmə yaratmır). */
+export type CameraLib = typeof import('expo-camera')
 
 let clipboardLib: ClipboardLib | null | undefined
 let cameraLib: CameraLib | null | undefined
 let notificationsLib: NotificationsLib | null | undefined
 
-// Metro: `try` içində sabit sətirlə `require` isteğe bağlı asılılıqdır — paket quraşdırılmayıbsa yığım pozulmur.
+function isRecord(m: unknown): m is Record<string, unknown> {
+  return typeof m === 'object' && m !== null
+}
+
+function isClipboardLib(m: unknown): m is ClipboardLib {
+  return isRecord(m) && typeof m.setStringAsync === 'function'
+}
+
+function isNotificationsLib(m: unknown): m is NotificationsLib {
+  return isRecord(m) && typeof m.getPermissionsAsync === 'function'
+}
+
+function isCameraLib(m: unknown): m is CameraLib {
+  return isRecord(m) && typeof m.CameraView === 'function' && typeof m.useCameraPermissions === 'function'
+}
+
+// Metro: `try` içində sabit sətirlə `require` isteğe bağlı kimi işlənir — köhnə APK-da native hissə yoxdursa xəta tutulur.
 function loadClipboard(): ClipboardLib | null {
   if (Platform.OS === 'web') return null
   if (clipboardLib === undefined) {
     try {
-      const m = require('expo-clipboard') as Partial<ClipboardLib> | null | undefined
-      clipboardLib = m && typeof m === 'object' && typeof m.setStringAsync === 'function' ? (m as ClipboardLib) : null
+      const m = require('expo-clipboard') as unknown
+      clipboardLib = isClipboardLib(m) ? m : null
     } catch {
       clipboardLib = null
     }
@@ -33,8 +49,8 @@ function loadNotifications(): NotificationsLib | null {
   if (Platform.OS === 'web') return null
   if (notificationsLib === undefined) {
     try {
-      const m = require('expo-notifications') as Partial<NotificationsLib> | null | undefined
-      notificationsLib = m && typeof m === 'object' && typeof m.getPermissionsAsync === 'function' ? (m as NotificationsLib) : null
+      const m = require('expo-notifications') as unknown
+      notificationsLib = isNotificationsLib(m) ? m : null
     } catch {
       notificationsLib = null
     }
@@ -68,8 +84,8 @@ export async function copyText(text: string): Promise<boolean> {
 export function loadCamera(): CameraLib | null {
   if (cameraLib === undefined) {
     try {
-      const m: unknown = require('expo-camera')
-      cameraLib = m !== null && typeof m === 'object' ? (m as CameraLib) : null
+      const m = require('expo-camera') as unknown
+      cameraLib = isCameraLib(m) ? m : null
     } catch {
       cameraLib = null
     }
@@ -119,7 +135,7 @@ export async function notificationPermission(): Promise<'granted' | 'denied' | '
   if (!mod) return 'unavailable'
   try {
     const res = await mod.getPermissionsAsync()
-    const status = res?.status
+    const status: string | undefined = res?.status
     if (status === 'granted' || status === 'denied' || status === 'undetermined') return status
     return 'undetermined'
   } catch {
