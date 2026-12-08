@@ -2,7 +2,7 @@
  * Qonaq mini səviyyə testinin nəticə ekranı: xal, fənlər üzrə siyahı, fərdi qeyd və girişə keçid.
  * Nə seçim, nə də test cavabı yoxdursa istifadəçi birbaşa giriş ekranına yönləndirilir.
  */
-import { router } from 'expo-router'
+import { router, useLocalSearchParams } from 'expo-router'
 import { useEffect, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { Button, Card, Dock, Group, H, Icon, ListRow, Loading, P, RoomTheme, Screen, Section, Stat, usePalette, useSheet } from '../../src/components/ui'
@@ -14,6 +14,7 @@ import type { Palette } from '../../src/theme'
 function GuestResultInner() {
   const colors = usePalette()
   const st = useSheet(makeSt)
+  const { reason } = useLocalSearchParams<{ reason?: string }>()
   const [hooks, setHooks] = useState<StoredHooks | null | undefined>(undefined)
 
   const { correct, answered } = scoreOf(guestRun.verdicts)
@@ -78,7 +79,7 @@ function GuestResultInner() {
         ) : (
           <>
             <H level={2}>{t.guest.noTestTitle}</H>
-            <P dim>{t.guest.noTestSub}</P>
+            <P dim>{reason === 'failed' ? t.guest.noTestSub : t.guest.noTestSubNeutral}</P>
           </>
         )}
 

@@ -167,6 +167,7 @@ export default function Welcome() {
     <Screen
       glow
       title={t.welcome.step(n, 3)}
+      titleLabel={t.welcome.stepA11y(n, 3)}
       back={n > 1 ? goBack : undefined}
       right={<Button small variant="quiet" testID="welcome-skip" label={t.common.skip} onPress={skip} />}
     >

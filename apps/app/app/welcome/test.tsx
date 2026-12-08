@@ -9,12 +9,21 @@ import { AnswerFeedback, AnswerOptions, makeQuestionStyles } from '../../src/com
 import { Badge, Bar, Button, Dock, ErrorBox, Loading, P, RoomTheme, Screen, Text, useSheet } from '../../src/components/ui'
 import { t } from '../../src/i18n/az'
 import { ApiFailure, publicDiagnostic, publicDiagnosticAnswer, type DiagnosticAnswer, type DiagnosticItem } from '../../src/lib/api'
-import { saveDiagAnswer } from '../../src/lib/guest'
+import { readGuest, saveDiagAnswer } from '../../src/lib/guest'
 import { tapResult, tapSelect } from '../../src/lib/haptics'
+import { guestFailure, type GuestFailureKind } from '../../src/onboarding/guestErrors'
 import { guestRun, resetGuestRun } from '../../src/onboarding/guestResult'
 import { space, type Palette } from '../../src/theme'
 
 type Phase = 'loading' | 'failed' | 'asking' | 'sending' | 'feedback'
+
+function guestErrorText(kind: GuestFailureKind): string {
+  switch (kind) {
+    case 'offline': return t.guest.failOffline
+    case 'busy': return t.guest.failBusy
+    case 'unavailable': return t.guest.failUnavailable
+  }
+}
 
 function GuestTestInner() {
   const st = useSheet(makeSt)
@@ -36,6 +45,14 @@ function GuestTestInner() {
     setPhase('loading')
     setErr(null)
     try {
+      // Məlumat qatında (`guest.ts`) yalnız test cavablarını silən `resetDiag` ixracı olsaydı,
+      // burada testi təmiz şəkildə yenidən başlatmaq olardı; hələlik bu cihazda test birdəfəlikdir.
+      const g = await readGuest()
+      if (!alive.current || loadGen.current !== gen) return
+      if (g.diag && g.diag.items.length > 0) {
+        router.replace('/welcome/result')
+        return
+      }
       const list = await publicDiagnostic()
       if (!alive.current || loadGen.current !== gen) return
       resetGuestRun(list)
@@ -110,10 +127,14 @@ function GuestTestInner() {
     }
   }
 
+  const back: boolean | (() => void) = guestRun.verdicts.size > 0
+    ? () => router.replace('/welcome/result')
+    : true
+
   if (phase === 'loading') {
     return (
       <View style={st.root}>
-        <Screen back title="">
+        <Screen back={back} title="">
           <Loading label={t.guest.loading} />
         </Screen>
       </View>
@@ -121,16 +142,25 @@ function GuestTestInner() {
   }
 
   if (phase === 'failed') {
+    const f = guestFailure(err?.code ?? 'internal')
+    const text = guestErrorText(f.kind)
     return (
       <View style={st.root}>
-        <Screen back title="">
-          <ErrorBox message={err?.message} onRetry={load} />
-          <Button
-            variant="quiet"
-            testID="diag-without-test"
-            label={t.guest.withoutTest}
-            onPress={() => router.replace('/welcome/result')}
-          />
+        <Screen
+          back={back}
+          title=""
+          dock={(
+            <Dock>
+              <Button
+                testID="diag-without-test"
+                label={t.guest.withoutTest}
+                style={st.act}
+                onPress={() => router.replace({ pathname: '/welcome/result', params: { reason: 'failed' } })}
+              />
+            </Dock>
+          )}
+        >
+          <ErrorBox message={text} onRetry={f.retry ? load : undefined} />
         </Screen>
       </View>
     )
@@ -138,11 +168,12 @@ function GuestTestInner() {
 
   const item = items[i]
   if (!item) return null
+  const answerErr = err ? guestErrorText(guestFailure(err.code).kind) : undefined
 
   return (
     <View style={st.root}>
       <Screen
-        back
+        back={back}
         title={t.test.question(i + 1, items.length)}
         right={(
           <Button
@@ -207,7 +238,7 @@ function GuestTestInner() {
             explanation={ans.explanation}
           />
         ) : null}
-        <ErrorBox message={err?.message} />
+        <ErrorBox message={answerErr} />
       </Screen>
     </View>
   )

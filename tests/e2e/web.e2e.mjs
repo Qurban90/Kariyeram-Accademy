@@ -174,16 +174,16 @@ try {
       await gp.getByTestId('welcome-level-some').waitFor({ timeout: 10000 })
       await gp.getByTestId('welcome-level-some').click()
       await gp.waitForURL('**/welcome/test', { timeout: 20000 })
-      await gp.locator('[data-testid="diag-stem"], [data-testid="diag-without-test"]').first().waitFor({ timeout: 20000 })
+      await gp.locator('[data-testid="diag-stem"], [data-testid="diag-without-test"], [data-testid="guest-save"]').first().waitFor({ timeout: 20000 })
       if (await gp.getByTestId('diag-stem').isVisible()) {
         await gp.getByTestId('diag-opt-0').click()
         await gp.getByTestId('diag-confirm').click()
         await gp.getByTestId('diag-feedback').waitFor({ timeout: 20000 })
         await gp.getByTestId('diag-skip').click()
-      } else {
+      } else if (await gp.getByTestId('diag-without-test').isVisible()) {
         await gp.getByTestId('diag-without-test').click()
       }
-      await gp.waitForURL('**/welcome/result', { timeout: 20000 })
+      await gp.waitForURL('**/welcome/result**', { timeout: 20000 })
       await gp.getByTestId('guest-save').waitFor({ timeout: 20000 })
       const rawHooks = await gp.evaluate(() => localStorage.getItem('karyeram.hooks'))
       expect(typeof rawHooks === 'string', 'karyeram.hooks localStorage-da tapılmadı')

@@ -25,8 +25,10 @@ export { RoomTheme, usePalette, useSheet } from './Theme'
 
 /* ───────────────────────── Konteynerlər ───────────────────────── */
 
-export function Screen({ children, scroll = true, title, back, right, padded = true, glow, tab, avatar, dock, keyboard }: {
+export function Screen({ children, scroll = true, title, titleLabel, back, right, padded = true, glow, tab, avatar, dock, keyboard }: {
   children: ReactNode; scroll?: boolean; title?: string; back?: boolean | (() => void); right?: ReactNode; padded?: boolean
+  /** Başlığın ekran oxuyucusu üçün mətni (məs. "1 / 3" əvəzinə "Sual 1, cəmi 3"). */
+  titleLabel?: string
   /** Yuxarıdan düşən fənər işığı: giriş və məktəb zalı kimi "qarşılama" ekranları üçün. */
   glow?: boolean
   /** Tab ekranı: alt təhlükəsiz sahəni tab paneli tutur. */
@@ -68,7 +70,7 @@ export function Screen({ children, scroll = true, title, back, right, padded = t
               <Icon name="back" size={22} />
             </Pressable>
           ) : <View style={{ width: touch }} />}
-          <Text style={s.headerTitle} numberOfLines={1} accessibilityRole="header">{title}</Text>
+          <Text style={s.headerTitle} numberOfLines={1} accessibilityRole="header" accessibilityLabel={titleLabel}>{title}</Text>
           <View style={{ minWidth: touch, alignItems: 'flex-end' }}>{right}</View>
         </View>
       )}
