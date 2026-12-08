@@ -15,7 +15,7 @@
 
 | Marşrut | Gövdə | Cavab | Qeyd |
 | --- | --- | --- | --- |
-| `account/consent` | `docs: string[1..5]`, `displayName?` | `{onboarded}` | Cari versiyalar qeyd olunur |
+| `account/consent` | `docs: string[1..5]`, `displayName?` | `{onboarded}` | Cari versiyalar qeyd olunur. Ad `settings/profile` ilə eyni yoxlamadan keçir (2026-12-08): `400 bad_name` (uzunluq, görünməz simvol), `name_reserved`, `name_mixed_script`, `content_blocked` |
 | `account/revoke` | `doc: marketing\|recording` | `{ok}` | Məcburi sənədlər geri götürülmür |
 | `account/export` | — | şəxsi məlumat JSON | Cavab açarları daxil deyil |
 | `account/delete` | `confirm: "SİL"` | `{ok}` | Şəxsi məlumat silinir, audit anonim qalır |
@@ -150,7 +150,7 @@ Başqa istifadəçi yalnız `no` (tələbə nömrəsi, tam ədəd `1..9 999 999 
 
 | Status | Kodlar |
 | --- | --- |
-| 400 | `bad_*` (Dalğa 2: `bad_hooks`, `bad_diagnostic`, `bad_chosen`, `bad_question`, `bad_done`, `bad_on`; Dalğa 3: `bad_username`, `bad_displayName`, `bad_image`, `bad_notify`), Dalğa 3: `username_reserved`, `name_reserved`, `content_blocked`, `link_not_allowed`, `self_target`, `bad_q`, `bad_cursor`, `bad_kind`, `bad_no`, `invalid_code`, `not_viewed`, `not_finished`, `bad_json`, `confirm_required` və s. |
+| 400 | `bad_*` (Dalğa 2: `bad_hooks`, `bad_diagnostic`, `bad_chosen`, `bad_question`, `bad_done`, `bad_on`; Dalğa 3: `bad_username`, `bad_displayName`, `bad_image`, `bad_notify`), Dalğa 3: `username_reserved`, `name_reserved`, `content_blocked`, `link_not_allowed`, `self_target`, `bad_q`, `bad_cursor`, `bad_kind`, `bad_no`, `name_mixed_script`, `invalid_code`, `not_viewed`, `not_finished`, `bad_json`, `confirm_required` və s. |
 | 401 | `unauthorized` (token yoxdur və ya etibarsızdır) |
 | 403 | `forbidden`, `suspended`, `device_not_active`, `banned`, `consent_required`, `self` (admin özünə), `mfa_required` |
 | 404 | `not_found`, `no_profile`, `no_questions`, `no_mistakes`, `no_venue` |

@@ -137,7 +137,7 @@ cd apps/app && npx eas build --profile production --platform all
 1. **Sıra:** əvvəl backend (migrasiya + `api` funksiyası), sonra klient. Köhnə serverdə `settings/*` `404 not_found` qaytarır; klient profil oxumasında yeni sütunlar yoxdursa köhnə sütunlarla oxuyur (`social_schema = false`).
 2. **Migrasiya:** yalnız əlavə; `lock_timeout = 5s` (aşılsa uzun tranzaksiya bitəndən sonra təkrar işə salın, fayl təkrar tətbiq oluna bilir). Mövcud istifadəçilər dərhal açıq profillə qalır (Q4): məxfilik siyasəti mətni bunu deməlidir (R-02).
 3. **Storage:** migrasiya ictimai `avatars` bucket-ini yaradır (256 KB, `image/jpeg`). Yoxlama (SQL Editor): `select id, public, file_size_limit, allowed_mime_types from storage.buckets where id = 'avatars';`. `storage.objects` üçün `avatars`-a aid siyasət **yazmayın** (siyahı və yazı yalnız server).
-4. **Auth ayarları (ixtiyari parol, H4, ADR 0012).** Lokal `supabase/config.toml` dəyişib (`minimum_password_length = 8`, `password_requirements = "letters_digits"`, `[auth.email] secure_password_change = true`). İstehsal üçün `.github/scripts/auth-config.mjs`-ə (orkestratorun faylı, bu dilimdə dəyişdirilməyib) bu açarlar əlavə olunmalıdır — adları Management API sənədində (`v1-update-auth-service-config`, 2026-12-08) yoxlanıb:
+4. **Auth ayarları (ixtiyari parol, H4, ADR 0012).** Lokal `supabase/config.toml` dəyişib (`minimum_password_length = 8`, `password_requirements = "letters_digits"`, `[auth.email] secure_password_change = true`). İstehsal üçün `.github/scripts/auth-config.mjs` bu açarları yazır (2026-12-08, commit `b7ce546`; növbəti `deploy-backend` qaçışında tətbiq olunur) — adları Management API sənədində (`v1-update-auth-service-config`, 2026-12-08) yoxlanıb:
    - `password_min_length: 8`
    - `password_required_characters: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ:0123456789"` (hərf + rəqəm; sənəddəki enum dəyəri hərfi-hərfinə)
    - `security_update_password_require_reauthentication: true`
@@ -151,6 +151,17 @@ cd apps/app && npx eas build --profile production --platform all
 2. **Geriyə doldurma** migrasiyanın içindədir (bir tranzaksiya). Lokal ölçüm: 300 tələbə / 150 000 cavab ≈ 0.3 s; pilot bazası daha kiçikdir. Mövcud cədvəllər yalnız oxunur; yeni cədvəllərə FK yaradılarkən `profiles` və `library_items` qısa SHARE ROW EXCLUSIVE alır (`lock_timeout 5s`). Deploy anında köhnə funksiya ilə yazılan bir neçə cavab sayğaca düşməyə bilər (qəbul olunmuş qalıq).
 3. **Yoxlama (SQL Editor):** `select count(*) from public.profiles p left join public.user_stats s on s.user_id = p.id where s.user_id is null;` → 0; `select kind, count(*) from public.feed_events group by kind;` (hamısı `backfill = true` olmalıdır: `select count(*) from public.feed_events where not backfill;` deploydan dərhal sonra 0). Bir test bitirin → `session/finish` cavabında `milestones` massivi; `profile/get` → `stats.answered_total` artıb.
 4. **Rəqəmlər dəyişə bilər:** köhnə telefon hesablaması (test bitən günlər) ilə yeni server seriyası (cavab verilən günlər) fərqlidir; mənbə serverdir, uzlaşdırma yoxdur (kontrakt 4).
+
+## Dalğa 3: S1–S2 rəyinin düzəlişləri (migrasiya `20261209000004`)
+
+1. **Sıra:** S3-dən sonra, eyni qaçışda ola bilər. Yalnız `create or replace function` (cədvəl kilidi yoxdur).
+2. **S1 migrasiyasının kilidi (dəqiqləşmə):** `20261209000001` bir tranzaksiyada işləyir; `add column` `profiles`-ə ACCESS EXCLUSIVE alır və bu kilid **commit-ə qədər** qalır. Ona görə faylın şərhindəki "`validate` oxu və yazını bloklamır" ifadəsi bu faylda doğru deyil: `validate`-in özü SHARE UPDATE EXCLUSIVE istəyir, amma əvvəlki ACCESS EXCLUSIVE artıq tutulub. Pilot bazasında (onlarla profil) bütün fayl millisaniyələrdir; yenə də sakit vaxtda (gecə) işə salın. Böyük bazada `validate`-i ayrıca tranzaksiyaya çıxarmaq lazım olardı (fayl dəyişdirilmir: forward-only).
+3. **Auth "parol dəyişdi" bildiriş məktubu (deploydan əvvəl yoxlanmalı, iddia deyil):** Supabase-in təhlükəsizlik bildiriş məktubları (parol dəyişəndə istifadəçiyə e-poçt) planda varsa açın. Ayarın adı rəsmi sənəddə **yoxlanmayıb**: panel → Authentication → Emails/Notifications bölməsinə baxın; Management API-də adı sənəddən götürüb `auth-config.mjs`-ə yalnız yoxlandıqdan sonra əlavə edin. Yoxdursa R-20 qalıq risk olaraq qalır.
+4. **Yoxlama:** `settings/profile {displayName: "K<kiril а>ryeram"}` → `400 name_reserved`; görünməz simvollu ad → `400 bad_displayName`; eyni istifadəçi adı ilə 11 cəhd → `429 rate_limited`.
+
+## Buraxılışdan əvvəl qapı: `answer` gecikməsi (kontrakt 3.4, ölçülməyib)
+
+S2 isti yolu (`_stats_on_answer`) DB səviyyəsində ölçülüb (DATABASE.md: RPC-nin öz vaxtına ≈ +0.045 ms). Kontraktın qəbul meyarı — `tests/load` ilə `answer` p95 dəyişikliyi uçdan-uca ≤ 5 % — **heç vaxt işə salınmayıb** (Docker yox idi). Buraxılışdan əvvəl: Docker ilə lokal stek (`docs/TESTING.md`), `tests/load` `answer` ssenarisi S2-dən əvvəlki commit-də (`1bcb29a`-dan əvvəl) və sonrakı budaqda eyni məlumatla, p50/p95/p99 rəqəmləri buraya yazılır. Meyar ödənmədikcə "ödənir" deyilmir.
 
 ## Dalğa 3, S3: dostluq, blok, bildiriş (migrasiya `20261209000003`)
 
