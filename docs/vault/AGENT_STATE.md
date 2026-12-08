@@ -110,9 +110,9 @@ Hər addım bitəndə commit nömrəsi ilə işarələnir; sessiya yaddaşı it�
 - [x] W2-B1 T6 mətnlər (B): `95f37ed`
 - [x] W2-B2 T4 qarşılama və hook sualları (B): `37d220c`
 - [x] W2-B3 T4 girişsiz mini test və nəticə, sinxronizasiya (B): `c4db639`, `cbb324a`; 246/246. Rəy gedir (paket: scratchpad `review-w2-ui-batch1.diff`)
-- [ ] W2-B4 Profil şəkli (yuxarı sol), Paket tabı, Əsas ekranın sadələşdirilməsi (B) — dəst 2 sürücüsü işləyir (hesabat: scratchpad `w2-ui-batch2-report.md`)
-- [ ] W2-B5 T5 üç addımlı tur + "təkrar izlə" (B) — dəst 2
-- [ ] W2-B6 Sinxronizasiyanın təkrar cəhdi (`reconcileGuest`), yeni xəta mətnləri (B) — dəst 2
+- [x] W2-B4 Profil şəkli, Paket tabı, Əsas ekran (B): `8ec46a6`, `658b915`, `868cc48`
+- [x] W2-B5 Tur (B): `6e8872b`
+- [x] W2-B6 Sinxronizasiyanın təkrar cəhdi (B): `4ae3329`; W2-B7 dəst 1 rəy düzəlişləri: `6e37702`, `c568744`; 273/273. Dəst 2 rəyi gedir (paket: scratchpad `review-w2-ui-batch2.diff`)
 - [ ] W2-R Tapşırıq rəyləri və düzəliş raundları
 - [ ] Gate 2: dizayn tənqidi, əlçatanlıq, yekun kod rəyi, tam yoxlama, birləşdirmə
 
@@ -143,3 +143,4 @@ Kontrakt [[CONTRACTS-WAVE-3]] (bölmə 12: server dilimləri S0–S5), dizayn [[
 
 Dalğa 2 açıq qalan (2026-12-08): W2-A düzəliş raundu 2 gözləyir (təkrar rəy: gündəlik hədd sayğacında yarış, `capacity` jurnalsız, XFF son elementi və qeyri-qlobal ünvanlar, inteqrasiya testində duz) — W3-S0 bitən kimi A-ya verilir. UI dəst 1 rəyi: 3 vacib + 5 xırda → dəst 2 sürücüsünə W2-B7 kimi göndərilib.
 - 2026-12-08 · W2-A düzəliş raundu 2: backend `3c586f9..476fd31` (373 vahid, DB 18 fayl / 502 yoxlama); təkrar rəy gedir (paket: scratchpad `review-w2-backend-fix2.diff`).
+- 2026-12-08 · UI budağına backend birləşdirildi (`3753cf9`: typecheck 0, 412 vahid test). W2-A limit: təkrar rəy 2 bir bloklayan tapdı (IP mənbəyi kaskadı) → düzəliş raundu 3 W3-S1 sessiyasına əlavə olundu. Açıq: `guest.ts`-ə `resetDiag` ixracı lazımdır (UI indi müvəqqəti həll işlədir). İcrada: W3 server S1+S2 (A), W3 UI dəst A = P0–P2 (sürücü + Gemini; hesabat scratchpad `w3-ui-batchA-report.md`), W2 UI dəst 2 rəyi.
