@@ -126,6 +126,10 @@ describe('toOnboardingInput', () => {
     })
   })
 
+  it('vaxt serverin həddinə (9 999 999 ms) sıxılır', () => {
+    expect(toOnboardingInput(null, { items: [{ question: Q1, chosen: 0, ms: 12_000_000 }], at: AT }).diagnostic).toEqual([{ question: Q1, chosen: 0, ms: 9_999_999 }])
+  })
+
   it('atlanıbsa null göndərir; boş test də null-dur', () => {
     expect(toOnboardingInput(null, null)).toEqual({ hooks: null, diagnostic: null })
     expect(toOnboardingInput(null, { items: [], at: AT })).toEqual({ hooks: null, diagnostic: null })

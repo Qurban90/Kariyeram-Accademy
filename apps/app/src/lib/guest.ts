@@ -24,6 +24,8 @@ export interface GuestDiag { items: GuestAnswer[]; at: string }
 export interface GuestState { hooks: StoredHooks | null; diag: GuestDiag | null; welcomeSeen: boolean }
 
 const MAX_ANSWERS = 10
+/** Serverin bir cavab üçün qəbul etdiyi ən böyük vaxt (complete_onboarding: 7 rəqəm). */
+const MAX_MS = 9_999_999
 const GOALS: readonly Goal[] = ['dq', 'magistr', 'both']
 const MINUTES: readonly DailyMinutes[] = [10, 20, 40]
 const LEVELS: readonly StudyLevel[] = ['new', 'some', 'strong']
@@ -91,7 +93,7 @@ export function toOnboardingInput(hooks: StoredHooks | GuestHooks | null, diag: 
   return {
     hooks: hooks ? { goal: hooks.goal, dailyMinutes: hooks.dailyMinutes, level: hooks.level } : null,
     diagnostic: diag && diag.items.length > 0
-      ? diag.items.map((x) => ({ question: x.question, chosen: x.chosen, ms: Math.round(x.ms) }))
+      ? diag.items.map((x) => ({ question: x.question, chosen: x.chosen, ms: Math.min(Math.round(x.ms), MAX_MS) }))
       : null,
   }
 }
