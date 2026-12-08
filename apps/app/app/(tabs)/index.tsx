@@ -46,7 +46,7 @@ export default function Home() {
 
   const HOME_TOUR = useMemo<TourStep[]>(() => [
     { target: 'subjects', title: t.tour.subjectsTitle, body: t.tour.subjectsBody, shape: 'rect' },
-    { target: 'next', title: t.tour.nextTitle, body: t.tour.nextBody, shape: 'rect' },
+    { target: 'feed', title: t.tour.feedTitle, body: t.tour.feedBody, shape: 'rect' },
     { target: 'avatar', title: t.tour.avatarTitle, body: t.tour.avatarBody, shape: 'circle' },
   ], [])
 
@@ -116,27 +116,27 @@ export default function Home() {
   let dock = null
   if (step?.kind === 'resume') {
     dock = (
-      <StepDock testID="resume-test" tourId="next" title={t.home.resume} sub={t.home.resumeSub(name(step.subjectId), step.done, step.total)}
+      <StepDock testID="resume-test" title={t.home.resume} sub={t.home.resumeSub(name(step.subjectId), step.done, step.total)}
         action={t.home.resumeBtn} onPress={() => router.push({ pathname: '/test/[session]', params: { session: step.sessionId, subject: step.subjectId, from: 'home' } })} />
     )
   } else if (step?.kind === 'review') {
     dock = (
-      <StepDock testID="next-step" tourId="next" title={t.home.review(step.due)} sub={t.home.reviewSub(name(step.subjectId))} action={t.home.reviewBtn} loading={busy}
+      <StepDock testID="next-step" title={t.home.review(step.due)} sub={t.home.reviewSub(name(step.subjectId))} action={t.home.reviewBtn} loading={busy}
         onPress={() => run(() => startTest({ subject: step.subjectId, mode: 'mixed', size: reviewSize(step.due) }, 'home'))} />
     )
   } else if (step?.kind === 'diagnostic') {
     dock = (
-      <StepDock testID="next-step" tourId="next" title={t.home.diagnostic} sub={t.home.diagnosticSub(name(step.subjectId))} action={t.home.diagnosticBtn} loading={busy}
+      <StepDock testID="next-step" title={t.home.diagnostic} sub={t.home.diagnosticSub(name(step.subjectId))} action={t.home.diagnosticBtn} loading={busy}
         onPress={() => run(() => startTest({ subject: step.subjectId, mode: 'mixed', size: 10 }, 'home'))} />
     )
   } else if (step?.kind === 'practice') {
     dock = (
-      <StepDock testID="next-step" tourId="next" title={t.home.practice(name(step.subjectId))} sub={t.home.practiceSub(per.get(step.subjectId)?.percent ?? 0)}
+      <StepDock testID="next-step" title={t.home.practice(name(step.subjectId))} sub={t.home.practiceSub(per.get(step.subjectId)?.percent ?? 0)}
         action={t.home.practiceBtn} loading={busy} onPress={() => run(() => startTest({ subject: step.subjectId, mode: 'mixed', size: 10 }, 'home'))} />
     )
   } else if (step?.kind === 'empty') {
     dock = (
-      <StepDock testID="next-step" tourId="next" title={t.home.empty} sub={t.home.emptySub} action={t.home.emptyBtn} loading={progress.isFetching}
+      <StepDock testID="next-step" title={t.home.empty} sub={t.home.emptySub} action={t.home.emptyBtn} loading={progress.isFetching}
         onPress={() => { void progress.refetch(); void subjects.refetch() }} />
     )
   }

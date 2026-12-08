@@ -249,7 +249,10 @@ export const t = {
     claimDevice: 'Bu cihazda davam et', levels: ['', 'Asan', 'Orta', 'Çətin'],
     yourAnswer: 'Sənin cavabın', rightAnswer: 'Düzgün cavab',
   },
-  tabs: { home: 'Əsas', subjects: 'Fənlər', review: 'Təkrar', pack: 'Paket' },
+  tabs: {
+    home: 'Əsas', subjects: 'Fənlər', review: 'Təkrar', feed: 'Bülleten', pack: 'Paket',
+    feedA11y: (n: number) => `Bülleten, ${n} yeni bildiriş`,
+  },
   avatar: {
     label: (name: string) => `Profil: ${name}`,
     labelPremium: (name: string) => `Profil: ${name}. Paket aktivdir`,
@@ -264,10 +267,12 @@ export const t = {
     announce: (n: number, total: number, title: string, body: string) => `Addım ${n}, cəmi ${total}. ${title}. ${body}`,
     subjectsTitle: 'Dərslər və testlər',
     subjectsBody: 'Aşağıdakı "Fənlər" tabında fənni seç: dərsi oxu, sonra testlə özünü yoxla.',
+    feedTitle: 'Bülleten',
+    feedBody: 'Aşağıdakı "Bülleten" tabında dostlarının nailiyyətlərini görürsən: təbrik et, şərh yaz.',
     nextTitle: 'Növbəti addımın',
     nextBody: 'Bu gün nə edəcəyini burada göstəririk: təkrar, yarımçıq test və ya yeni suallar. Bir toxunuşla başla.',
     avatarTitle: 'Profilin',
-    avatarBody: 'Yuxarı soldakı dairə profilini açır: hesabın və ayarların oradadır.',
+    avatarBody: 'Yuxarı soldakı dairə profilini açır: statistikan, dostların və ayarların oradadır.',
   },
   home: {
     hello: 'Salam!',

@@ -6,7 +6,7 @@
 import { useCallback, type ComponentRef } from 'react'
 import type { View } from 'react-native'
 
-export type TourTarget = 'subjects' | 'next' | 'avatar'
+export type TourTarget = 'subjects' | 'feed' | 'avatar'
 export interface TourRect { x: number; y: number; width: number; height: number }
 
 /** Ölçülə bilən görünüş instansiyası (RN 0.88-də `View` funksional komponentdir). */
