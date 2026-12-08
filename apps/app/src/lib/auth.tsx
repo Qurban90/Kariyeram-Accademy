@@ -8,15 +8,22 @@ import { AppState, Platform } from 'react-native'
 import { supabase } from './supabase'
 import { queryClient } from './queryClient'
 import { crumb } from './diag'
+import { LEGACY_PROFILE_COLUMNS, PROFILE_COLUMNS, isMissingColumn, normalizeProfile, type Profile } from './profileRead'
 
-export interface Profile {
-  id: string
-  display_name: string
-  student_no: number
-  role: 'student' | 'teacher' | 'admin'
-  onboarded_at: string | null
-  suspended_until: string | null
-  show_on_board: boolean
+export type { Profile } from './profileRead'
+
+/**
+ * Profil sətri. Əvvəl Dalğa 2 sütunları ilə oxunur; baza köhnədirsə (sütun yoxdur, 42703) bir dəfə köhnə siyahı ilə
+ * təkrar oxunur və `legacy_schema = true` olur. Beləcə migrasiyadan əvvəl yayılan yığımda giriş pozulmur.
+ */
+async function fetchProfile(userId: string): Promise<{ data: Profile | null; error: { message: string } | null }> {
+  const first = await supabase.from('profiles').select(PROFILE_COLUMNS).eq('id', userId).maybeSingle()
+  if (!first.error) return { data: normalizeProfile(first.data as Record<string, unknown> | null, false), error: null }
+  if (!isMissingColumn(first.error)) return { data: null, error: first.error }
+  crumb('profile_legacy_schema')
+  const old = await supabase.from('profiles').select(LEGACY_PROFILE_COLUMNS).eq('id', userId).maybeSingle()
+  if (old.error) return { data: null, error: old.error }
+  return { data: normalizeProfile(old.data as Record<string, unknown> | null, true), error: null }
 }
 
 interface AuthState {
@@ -39,8 +46,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const loadProfile = useCallback(async (s: Session | null) => {
     if (!s) { setProfile(null); return }
-    const { data, error } = await supabase.from('profiles')
-      .select('id, display_name, student_no, role, onboarded_at, suspended_until, show_on_board').eq('id', s.user.id).maybeSingle()
+    const { data, error } = await fetchProfile(s.user.id)
     if (error) { setProfileError(error.message); return }
     setProfileError(null)
     if (!data) {
@@ -48,7 +54,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await supabase.auth.signOut({ scope: 'local' }).catch(() => {})
       setSession(null)
     }
-    setProfile(data as Profile | null)
+    setProfile(data)
   }, [])
 
   useEffect(() => {
