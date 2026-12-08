@@ -33,6 +33,8 @@ crumb('app_start')
 const PUBLIC = new Set(['sign-in', 'welcome'])
 // Hər kəsə açıq səhifələr (girişli və girişsiz): Google Play tələbi ilə hesab silmə səhifəsi.
 const OPEN = new Set(['account-delete'])
+// Kök naviqasiya yığınının ortaq parametrləri (başlıqsız, tünd fon, sağdan keçid).
+const STACK_OPTIONS = { headerShown: false, contentStyle: { backgroundColor: colors.board }, animation: 'slide_from_right' } as const
 
 /** Marşrut qoruyucusu: sessiya → razılıq → məktəb. */
 function Gate() {
@@ -89,6 +91,9 @@ function Gate() {
     return () => clearTimeout(id)
   }, [ready, session, profile, first, welcomeSeen])
 
+  // Google Play: hesab silmə səhifəsi texniki iş, yeniləmə tələbi, MFA təsdiqi və profil yüklənməsindən asılı olmayaraq açılır; səhifə giriş tələb edən sorğu göndərmir.
+  if (OPEN.has(first)) return <Stack screenOptions={STACK_OPTIONS} />
+
   // Admin texniki iş rejimində də daxil olur (rejimi Admin otağından söndürmək üçün); yeniləmə tələbi hamıya aiddir.
   if (app.kind === 'upgrade_required' || (app.kind === 'maintenance' && profile?.role !== 'admin')) {
     const up = app.kind === 'upgrade_required'
@@ -114,11 +119,11 @@ function Gate() {
   if (!session && welcomeSeen === null) return <Loading />
   // Marşrut hədəflə uyğun deyilsə Stack qurulmur: səhv ekranın bir anlıq açılıb bağlanması (və Android-də
   // screens fragment çöküşü) baş vermir. Yönləndirmə yuxarıdaki effect-dədir.
-  const routeOk = OPEN.has(first) || (!session
+  const routeOk = !session
     ? PUBLIC.has(first)
-    : !!profile && (!profile.onboarded_at ? first === 'onboarding' : !PUBLIC.has(first)))
+    : !!profile && (!profile.onboarded_at ? first === 'onboarding' : !PUBLIC.has(first))
   if (!routeOk) return <Loading />
-  return <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.board }, animation: 'slide_from_right' }} />
+  return <Stack screenOptions={STACK_OPTIONS} />
 }
 
 /**

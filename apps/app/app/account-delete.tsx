@@ -5,12 +5,14 @@ import { Button, Dock, Group, ListRow, P, Screen, Section, Text, useSheet } from
 import { config } from '../src/config'
 import { t } from '../src/i18n/az'
 import { useAuth } from '../src/lib/auth'
+import { useSupportEmail } from '../src/lib/queries'
 import { font, space, type Palette } from '../src/theme'
 
 export default function AccountDelete() {
-  const { session } = useAuth()
+  const { session, profile } = useAuth()
   const s = useSheet(makeS)
-  const supportEmail = config.supportEmail.trim()
+  const serverEmail = useSupportEmail()
+  const supportEmail = serverEmail ?? (config.supportEmail.trim() || null)
 
   return (
     <Screen
@@ -36,6 +38,10 @@ export default function AccountDelete() {
       }
     >
       <P>{t.delPage.lead}</P>
+
+      {session && profile && !profile.onboarded_at ? (
+        <P dim testID="delpage-onboarding-note">{t.delPage.notOnboarded}</P>
+      ) : null}
 
       <Section title={t.delPage.stepsTitle}>
         {t.delPage.steps.map((step, i) => (
