@@ -4,7 +4,7 @@ import { router } from 'expo-router'
 import { useState, type ReactNode } from 'react'
 import { Keyboard, StyleSheet, View } from 'react-native'
 import { UserRow } from '../../src/components/social'
-import { Badge, Button, Empty, ErrorBox, Field, Group, P, Screen } from '../../src/components/ui'
+import { Badge, Button, Empty, ErrorBox, Field, Group, ListRow, P, Screen } from '../../src/components/ui'
 import { errorText, t } from '../../src/i18n/az'
 import { ApiFailure } from '../../src/lib/api'
 import { searchBadgeLabel } from '../../src/lib/relationUi'
@@ -115,6 +115,21 @@ export default function FindFriendScreen() {
       />
 
       <View accessibilityLiveRegion="polite">{resultNode}</View>
+
+      <Group>
+        <ListRow
+          testID="open-scan"
+          icon="scan"
+          title={t.qr.scan}
+          onPress={() => router.push('/qr/scan')}
+        />
+        <ListRow
+          testID="open-my-qr"
+          icon="qr"
+          title={t.qr.mine}
+          onPress={() => router.push('/qr')}
+        />
+      </Group>
     </Screen>
   )
 }
