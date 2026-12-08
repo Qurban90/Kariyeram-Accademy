@@ -45,7 +45,7 @@ const QR_BARCODE_SETTINGS: BarcodeSettings = { barcodeTypes: ['qr'] }
  * Vəziyyət maşını (sabit sıra):
  * 1) `perm === null` → icazə oxunur (`Loading`);
  * 2) `mountFailed` → kamera açılmadı / brauzerdə kamera yoxdur (`scan-error`);
- * 3) `perm.granted` → fokusda skan görünüşü (fokusdan çıxanda `CameraView` ayrılır);
+ * 3) `perm.granted` → fokusda və tətbiq aktiv olanda skan görünüşü (fokusdan çıxanda və tətbiq arxa planda olanda `CameraView` ayrılır);
  * 4) icazə yoxdur və yenidən soruşula bilər → izah və qızılı düymə (`scan-allow`);
  * 5) icazə rədd edilib → ayarlar yönləndirməsi (`scan-denied`).
  */
@@ -56,6 +56,9 @@ function CameraPart({ cam }: { cam: CameraLib }) {
   const focused = useIsFocused()
   const myNo = useAuth().profile?.student_no ?? null
 
+  const [appActive, setAppActive] = useState(
+    () => AppState.currentState !== 'background' && AppState.currentState !== 'inactive',
+  )
   const [mountFailed, setMountFailed] = useState(false)
   const [badQr, setBadQr] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -84,10 +87,15 @@ function CameraPart({ cam }: { cam: CameraLib }) {
     }, [getPermission]),
   )
 
-  // Tətbiq ön plana qayıdanda (məs. telefon ayarlarında kamera açıldıqda) icazəni yenilə.
+  // Tətbiq arxa plana keçəndə kameranı ayır; ön plana qayıdanda aktivləşdir və icazəni yenilə.
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') void getPermission().catch(() => {})
+      if (state === 'active') {
+        setAppActive(true)
+        void getPermission().catch(() => {})
+      } else if (state === 'background' || state === 'inactive') {
+        setAppActive(false)
+      }
     })
     return () => {
       sub?.remove()
@@ -193,7 +201,7 @@ function CameraPart({ cam }: { cam: CameraLib }) {
     return (
       <View style={s.cameraWrap}>
         <View style={s.cameraBox}>
-          {focused ? (
+          {focused && appActive ? (
             <>
               <CameraView
                 facing="back"

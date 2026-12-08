@@ -262,6 +262,7 @@ function OtherProfile({ no }: { no: number }) {
             testID="profile-more"
             icon="more"
             label={t.common.more}
+            disabled={busy !== null}
             onPress={() => { if (busy === null) setMoreOpen(true) }}
           />
         ) : undefined

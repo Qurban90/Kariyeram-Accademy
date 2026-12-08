@@ -299,12 +299,28 @@ export function Button({ label, onPress, variant = 'primary', disabled, loading,
 }
 
 /** Yalnız ikonlu dairəvi düymə; `label` ekran oxuyucusu üçündür. */
-export function IconButton({ icon, label, onPress, testID, tone = 'plain' }: { icon: IconName; label: string; onPress: () => void; testID?: string; tone?: 'plain' | 'gold' }) {
+export function IconButton({ icon, label, onPress, disabled = false, testID, tone = 'plain' }: {
+  icon: IconName; label: string; onPress: () => void; disabled?: boolean; testID?: string; tone?: 'plain' | 'gold'
+}) {
   const colors = usePalette()
   const s = useSheet(makeS)
   return (
-    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={6}
-      style={({ pressed }) => [s.backBtn, tone === 'gold' && { borderColor: colors.goldLine, backgroundColor: colors.goldWash }, pressed && { backgroundColor: colors.surfaceHi }]}>
+    <Pressable
+      testID={testID}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      aria-disabled={disabled}
+      disabled={disabled}
+      onPress={disabled ? undefined : onPress}
+      hitSlop={6}
+      style={({ pressed }) => [
+        s.backBtn,
+        tone === 'gold' && { borderColor: colors.goldLine, backgroundColor: colors.goldWash },
+        disabled && { opacity: 0.4 },
+        pressed && !disabled && { backgroundColor: colors.surfaceHi },
+      ]}
+    >
       <Icon name={icon} size={20} color={tone === 'gold' ? colors.goldBright : colors.ivory} />
     </Pressable>
   )
