@@ -240,7 +240,9 @@ begin
                    'profile_view: stats (correct_total özünə görünür, study_minutes)');
   perform tests.ok(jsonb_array_length(r->'milestones') = (select count(*) from public.feed_events where user_id = a), 'profile_view: bütün öz nailiyyətləri');
   perform tests.ok(public.profile_view(a, no)->>'relation' = 'self', 'profile_view: öz nömrəsi ilə');
-  perform tests.ok(public.profile_view(a, (select student_no from public.profiles where id = z))->>'error' = 'not_found', 'profile_view: başqası S3-ə qədər not_found');
+  -- S3-dən başqasının profili 5.4 matrisi ilə açılır (DB testi 21); burada yalnız "özü deyil" olduğu və correct_total-ın gizləndiyi.
+  r := public.profile_view(a, (select student_no from public.profiles where id = z));
+  perform tests.ok(r->>'relation' is distinct from 'self' and (r ? 'error' or r->'stats'->'correct_total' = 'null'), 'profile_view: başqası özü deyil, correct_total görünmür');
   perform tests.ok(public.profile_view(gen_random_uuid(), null)->>'error' = 'not_found', 'profile_view: profil yoxdur');
   -- Yenilənməyən sətir köhnə seriyanı göstərmir; adsız profil "Tələbə <no>".
   update public.user_stats set last_active_day = pg_temp.today() - 2, streak_current = 5 where user_id = a;
