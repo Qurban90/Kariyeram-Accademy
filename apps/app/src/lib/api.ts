@@ -8,7 +8,7 @@ import { errorText } from '../i18n/az'
 import { setAppStatus } from './appStatus'
 import { getDeviceId } from './device'
 import { getNavSegment } from './nav'
-import { attemptsFor, isRetriable } from './retry'
+import { attemptsFor, deleteAccountStep, isRetriable } from './retry'
 import type { TopicProgress } from './learning'
 // Yalnız tip (iş vaxtı dövri asılılıq yoxdur): Dalğa 3 tipləri social.ts-dədir.
 import type { Milestone, ModerationAction, ModerationReport } from './social'
@@ -214,6 +214,36 @@ export function setTourDone(done: boolean): Promise<{ tour_done_at: string | nul
   return call<{ tour_done_at: string | null }>('account/tour', { done })
 }
 
+/**
+ * Əvvəlki silmə cəhdi serverə çatmış ola bilərmi (cavab itib: şəbəkə, vaxt aşımı, 5xx). Modul səviyyəsindədir ki,
+ * UI-nın əl ilə təkrarı da nəzərə alınsın.
+ */
+let deleteMaybeDone = false
+
+/**
+ * Hesabı silmək (`account/delete`). Şəbəkə/vaxt aşımı/5xx-də özü təkrar edir (server hazırlığı idempotentdir).
+ * Əvvəlki cəhd serverə çatmış ola bilərdisə və indi 401 gəlirsə (hesab artıq silinib, token etibarsızdır) uğur sayılır:
+ * `{ deleted: true }`. İlk cəhddə 401 (həqiqətən girişsiz) xətadır. `mfa_required` (403, TOTP qoşulmuş hesab aal2
+ * tələb edir), `last_admin` və digər kodlar dəyişmədən `ApiFailure` kimi atılır. Qayda: `retry.ts` → `deleteAccountStep`.
+ */
+async function deleteAccount(confirm: string): Promise<Record<string, unknown>> {
+  for (let attempt = 0; ; attempt++) {
+    let failure: ApiFailure | null = null
+    let res: Record<string, unknown> | null = null
+    try {
+      res = await once<Record<string, unknown>>('account/delete', { confirm })
+    } catch (e) {
+      if (!(e instanceof ApiFailure)) throw e
+      failure = e
+    }
+    const step = deleteAccountStep(failure ? { code: failure.code, status: failure.status } : null, deleteMaybeDone, attempt)
+    deleteMaybeDone = step.maybeDeleted
+    if (step.outcome === 'done') return res ?? { deleted: true }
+    if (step.outcome === 'fail') throw failure
+    await new Promise((r) => setTimeout(r, 400 * 2 ** attempt))
+  }
+}
+
 export const api = {
   publicDiagnostic,
   publicDiagnosticAnswer,
@@ -224,7 +254,7 @@ export const api = {
   consent: (docs: string[], displayName?: string) => call('account/consent', displayName ? { docs, displayName } : { docs }),
   revoke: (doc: 'marketing' | 'recording') => call('account/revoke', { doc }),
   exportData: () => call<Record<string, unknown>>('account/export'),
-  deleteAccount: (confirm: string) => call('account/delete', { confirm }),
+  deleteAccount: (confirm: string) => deleteAccount(confirm),
   staffCodes: (subject: string, count: number, days: number) => call<{ codes: string[]; subject: string; days: number }>('staff/codes', { subject, count, days }),
   setQuestionStatus: (question: string, status: 'draft' | 'review' | 'published' | 'retired') => call<{ status: string; changed: boolean }>('staff/question/status', { question, status }),
   analysis: (subject: string) => call<{ items: ItemStat[] }>('staff/analysis', { subject }),

@@ -42,3 +42,23 @@ export function isRetriable(code: string, status: number): boolean {
   if (status === 429 || NEVER.has(code)) return false
   return code === 'network' || code === 'timeout' || status >= 500
 }
+
+/** `account/delete` üçün ən çox cəhd (bir çağırış daxilində). Server hazırlığı idempotentdir (S5). */
+export const DELETE_ATTEMPTS = 3
+
+/**
+ * `account/delete` cəhdinin nəticəsi (saf). `error` null = uğur. `maybeDeleted`: əvvəlki cəhd serverə çatmış ola bilər
+ * (şəbəkə, vaxt aşımı, 5xx: hesab silinib, cavab itib). Belə cəhddən sonra 401 = hesab artıq yoxdur → uğur. İlk 401
+ * (əvvəl belə cəhd olmayıb) həqiqətən girişsizdir → xəta. Digər 4xx (`mfa_required`, `last_admin`, 429...) server
+ * cavabıdır, hesab yerindədir: xəta, kod dəyişmir. `attempt`: bu çağırışdakı cəhdin nömrəsi (0-dan).
+ */
+export function deleteAccountStep(
+  error: { code: string; status: number } | null,
+  maybeDeleted: boolean,
+  attempt: number,
+): { outcome: 'done' | 'retry' | 'fail'; maybeDeleted: boolean } {
+  if (!error) return { outcome: 'done', maybeDeleted: false }
+  if (error.status === 401) return { outcome: maybeDeleted ? 'done' : 'fail', maybeDeleted: false }
+  if (isRetriable(error.code, error.status)) return { outcome: attempt + 1 < DELETE_ATTEMPTS ? 'retry' : 'fail', maybeDeleted: true }
+  return { outcome: 'fail', maybeDeleted: false }
+}

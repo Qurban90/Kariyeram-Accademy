@@ -52,6 +52,42 @@ export const useEnrollments = () => useQuery({
   },
 })
 
+/** Serverin yoxlaması ilə eyni (`app_config_support_email` check): ən çox 254 simvol, `x@y.z` forması. */
+const SUPPORT_EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
+
+/** `app_config.support_email` dəyəri (saf): düzgün ünvandırsa kənar boşluqsuz, yoxsa null. */
+export function normalizeSupportEmail(v: unknown): string | null {
+  if (typeof v !== 'string') return null
+  const s = v.trim()
+  return s.length > 0 && s.length <= 254 && SUPPORT_EMAIL_RE.test(s) ? s : null
+}
+
+/**
+ * Dəstək e-poçtu (`app_config.support_email`, sahib SQL ilə təyin edir; kodda ünvan yoxdur). `app_config_read`
+ * siyasəti anon oxumaya icazə verir: girişsiz `/account-delete` səhifəsi də oxuyur. Təyin olunmayıb, köhnə server
+ * (sütun yoxdur) və ya şəbəkə xətası: null (heç vaxt atmır).
+ */
+export async function getSupportEmail(): Promise<string | null> {
+  try {
+    const { data, error } = await supabase.from('app_config').select('support_email').limit(1).maybeSingle()
+    if (error) return null
+    return normalizeSupportEmail((data as { support_email?: unknown } | null)?.support_email)
+  } catch {
+    return null
+  }
+}
+
+/** `getSupportEmail` keşlənmiş (1 saat). Yüklənərkən və boş olanda null: UI əlaqə sətrini gizlədir. */
+export function useSupportEmail(): string | null {
+  const q = useQuery({
+    queryKey: ['support-email'],
+    queryFn: getSupportEmail,
+    staleTime: 3600_000,
+    retry: false,
+  })
+  return q.data ?? null
+}
+
 export function hasAccess(enr: Enrollment[] | undefined, subject: string, now = Date.now()): Enrollment | undefined {
   const real = enr?.find((e) => e.subject_id === subject && Date.parse(e.access_until) > now)
   if (real) return real

@@ -6,11 +6,13 @@
  * UI üçün: funksiyalar `social.*`, sorğu hook-ları `use*`, keş açarları `socialKeys`, mutasiyadan sonra
  * `invalidateAfter`, optimist like `useLike` (geri qaytarma daxildir), bildirişləri oxundu etmək `useReadNotifications`.
  */
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData, type QueryClient, type QueryKey, type UseMutationOptions } from '@tanstack/react-query'
+import { focusManager, useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData, type QueryClient, type QueryKey, type UseMutationOptions } from '@tanstack/react-query'
 import * as Crypto from 'expo-crypto'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { AppState, Platform } from 'react-native'
 import { ApiFailure, call } from './api'
+import { useAuth } from './auth'
+import type { Profile } from './profileRead'
 import { classifySearch } from './username'
 
 // ---- Tiplər (bölmə 5.2; server cavabları) ----
@@ -170,19 +172,33 @@ export function setFeedLike(data: FeedData | undefined, event: number, s: LikeSt
   return changed ? { ...data, pages } : data
 }
 
-/** Bildirişləri oxunmuş edir: `upTo` yoxdursa hamısı (unread = 0), varsa `id ≤ upTo` (unread dəyişən qədər azalır). */
+/**
+ * Oxundu etmədən sonra qalan oxunmamış say (saf, optimist). `upTo` yoxdursa 0. Varsa: keşdə `id > upTo` olan oxunmamış
+ * bildirişlərin sayı (yüklənməmiş köhnə bildirişlərin hamısı `id < upTo`-dur, server onları da oxunmuş edir).
+ * `upTo` var, amma siyahı keşdə yoxdur: null (bilinmir, server cavabını gözlə).
+ */
+export function unreadAfterRead(data: NotificationData | undefined, upTo?: number): number | null {
+  if (upTo === undefined) return 0
+  if (!data) return null
+  let n = 0
+  for (const p of data.pages) for (const x of p.items) if (!x.read && x.id > upTo) n++
+  return n
+}
+
+/** Səhifələrdəki `unread` sahəsini verilən saya qoyur (dəyişməz yeniləmə). */
+function setNotificationUnread(data: NotificationData | undefined, unread: number): NotificationData | undefined {
+  if (!data) return data
+  return { ...data, pages: data.pages.map((p) => ({ ...p, unread })) }
+}
+
+/** Bildirişləri oxunmuş edir: `upTo` yoxdursa hamısı (unread = 0), varsa `id ≤ upTo` (unread = `unreadAfterRead`). */
 export function markNotificationsRead(data: NotificationData | undefined, upTo?: number): NotificationData | undefined {
   if (!data) return data
-  let flipped = 0
   const pages = data.pages.map((p) => ({
     ...p,
-    items: p.items.map((x) => {
-      if (x.read || (upTo !== undefined && x.id > upTo)) return x
-      flipped++
-      return { ...x, read: true }
-    }),
+    items: p.items.map((x) => (x.read || (upTo !== undefined && x.id > upTo) ? x : { ...x, read: true })),
   }))
-  return { ...data, pages: pages.map((p) => ({ ...p, unread: upTo === undefined ? 0 : Math.max(0, p.unread - flipped) })) }
+  return setNotificationUnread({ ...data, pages }, unreadAfterRead(data, upTo) ?? 0)
 }
 
 // ---- Keş açarları və invalidasiya (bölmə 6 cədvəli) ----
@@ -246,33 +262,88 @@ export async function invalidateAfter(qc: QueryClient, m: SocialMutation): Promi
 
 type LikeVars = { event: number; liked: boolean }
 type LikeCtx = { prev: LikeState | null; seq: number }
-/** Hər hadisə üçün son like mutasiyasının nömrəsi: köhnə cavab və köhnə xəta yenisinin üstünə yazılmır. */
-const likeSeq = new Map<number, number>()
 
 /**
- * Like: bülleten keşində dərhal dəyişir; xətada əvvəlki vəziyyət qayıdır; uğurda serverin həqiqi sayı yazılır.
+ * Bir hadisənin ardıcıl like toxunuşlarının izi. `seq`: son verilən nömrə. `confirmed`: ən böyük nömrəli uğurlu
+ * cavabın vəziyyəti, hələ yoxdursa seriyadan (ilk optimist dəyişiklikdən) əvvəlki vəziyyət. `pending`: cavabı
+ * gözlənilən nömrələr.
+ */
+export type LikeTrack = { seq: number; confirmed: LikeState | null; confirmedSeq: number; pending: number[] }
+
+/**
+ * Toxunuş başlayır (saf). Gözlənilən sorğu yoxdursa yeni seriya: əsas vəziyyət keşdəki indiki dəyərdir
+ * (`shown`; hadisə keşdə yoxdursa null).
+ */
+export function likeBegin(t: LikeTrack | undefined, shown: LikeState | null): { track: LikeTrack; seq: number } {
+  const seq = (t?.seq ?? 0) + 1
+  const fresh = !t || t.pending.length === 0
+  return {
+    seq,
+    track: {
+      seq,
+      confirmed: fresh ? shown : t.confirmed,
+      confirmedSeq: fresh ? seq - 1 : t.confirmedSeq,
+      pending: [...(fresh ? [] : t.pending), seq],
+    },
+  }
+}
+
+/**
+ * Cavab gəldi (saf). `result`: serverin vəziyyəti, xətada null. Sonrakı (böyük nömrəli) uğur əvvəlkini üstələyir,
+ * köhnə uğur yenisinin üstünə yazılmır. `show`: keşə yazılacaq vəziyyət; null = toxunma (son toxunuş hələ gedir,
+ * optimist dəyər qalır; və ya heç nə bilinmir). Son toxunuş bitibsə keş həmişə `confirmed`-ə yaxınlaşır: neçə
+ * sorğu, hansı sırada xəta versə də.
+ */
+export function likeSettle(t: LikeTrack, seq: number, result: LikeState | null): { track: LikeTrack; show: LikeState | null } {
+  const pending = t.pending.filter((x) => x !== seq)
+  const newer = result !== null && seq > t.confirmedSeq
+  const track: LikeTrack = {
+    seq: t.seq,
+    confirmed: newer ? result : t.confirmed,
+    confirmedSeq: newer ? seq : t.confirmedSeq,
+    pending,
+  }
+  return { track, show: pending.includes(t.seq) ? null : track.confirmed }
+}
+
+/** Hər keş (QueryClient) və hadisə üçün like izi. */
+const likeTracks = new WeakMap<QueryClient, Map<number, LikeTrack>>()
+
+/**
+ * Like: bülleten keşində dərhal dəyişir. Cavablar `likeSettle` ilə uzlaşdırılır: son toxunuş bitəndə keş serverin
+ * son təsdiqlədiyi vəziyyətə (yoxdursa toxunuşlardan əvvəlkinə) qayıdır; uğurda serverin həqiqi sayı yazılır.
  * Invalidasiya yoxdur (bölmə 6). Xəta mətni UI-dadır (`errorText(e.code)`).
  */
 export function likeMutationOptions(qc: QueryClient): UseMutationOptions<LikeResult, Error, LikeVars, LikeCtx> {
   const key = socialKeys.feed()
-  const latest = (event: number, seq: number) => likeSeq.get(event) === seq
+  let tracks = likeTracks.get(qc)
+  if (!tracks) { tracks = new Map(); likeTracks.set(qc, tracks) }
+  const map = tracks
+  const settle = (event: number, seq: number, result: LikeState | null) => {
+    const t = map.get(event)
+    if (!t) return
+    const r = likeSettle(t, seq, result)
+    if (r.track.pending.length === 0) map.delete(event)
+    else map.set(event, r.track)
+    if (r.show) qc.setQueryData<FeedData>(key, (d) => setFeedLike(d, event, r.show!))
+  }
   return {
     mutationFn: ({ event, liked }) => social.like(event, liked),
     onMutate: async ({ event, liked }) => {
-      const seq = (likeSeq.get(event) ?? 0) + 1
-      likeSeq.set(event, seq)
       await qc.cancelQueries({ queryKey: key })
       const prev = feedLikeState(qc.getQueryData<FeedData>(key), event)
+      const b = likeBegin(map.get(event), prev)
+      map.set(event, b.track)
       if (prev) qc.setQueryData<FeedData>(key, (d) => setFeedLike(d, event, optimisticLike(prev, liked)))
-      return { prev, seq }
+      return { prev, seq: b.seq }
     },
     onError: (_e, { event }, ctx) => {
-      if (!ctx?.prev || !latest(event, ctx.seq)) return
-      qc.setQueryData<FeedData>(key, (d) => setFeedLike(d, event, ctx.prev!))
+      if (ctx) settle(event, ctx.seq, null)
     },
     onSuccess: (res, { event }, ctx) => {
-      if (ctx && !latest(event, ctx.seq)) return
-      qc.setQueryData<FeedData>(key, (d) => setFeedLike(d, res.event, { liked_by_me: res.liked, like_count: res.like_count }))
+      const state = { liked_by_me: res.liked, like_count: res.like_count }
+      if (ctx) settle(event, ctx.seq, state)
+      else qc.setQueryData<FeedData>(key, (d) => setFeedLike(d, res.event, state))
     },
   }
 }
@@ -285,7 +356,11 @@ export function useLike() {
 
 type ReadCtx = { list: NotificationData | undefined; summary: SocialSummary | undefined }
 
-/** Bildirişləri oxundu et: siyahı və tab nişanı dərhal `unread = 0`; xətada geri qayıdır; sonra `['social-summary']` yenilənir. */
+/**
+ * Bildirişləri oxundu et. Siyahı və tab nişanı dərhal dəyişir: `upTo` yoxdursa unread = 0, varsa keşdə `upTo`-dan yeni
+ * oxunmamışların sayı (`unreadAfterRead`; siyahı keşdə yoxdursa nişan serveri gözləyir). Uğurda serverin qaytardığı
+ * qalan say yazılır; xətada hər ikisi geri qayıdır; sonra `['social-summary']` yenilənir.
+ */
 export function readNotificationsMutationOptions(qc: QueryClient): UseMutationOptions<{ unread: 0 }, Error, number | undefined, ReadCtx> {
   const listKey = socialKeys.notifications()
   const sumKey = socialKeys.summary()
@@ -294,9 +369,17 @@ export function readNotificationsMutationOptions(qc: QueryClient): UseMutationOp
     onMutate: async (upTo) => {
       await Promise.all([qc.cancelQueries({ queryKey: listKey }), qc.cancelQueries({ queryKey: sumKey })])
       const ctx: ReadCtx = { list: qc.getQueryData<NotificationData>(listKey), summary: qc.getQueryData<SocialSummary>(sumKey) }
+      const unread = unreadAfterRead(ctx.list, upTo)
       if (ctx.list) qc.setQueryData<NotificationData>(listKey, markNotificationsRead(ctx.list, upTo))
-      if (ctx.summary && upTo === undefined) qc.setQueryData<SocialSummary>(sumKey, { ...ctx.summary, unread: 0 })
+      if (ctx.summary && unread !== null) qc.setQueryData<SocialSummary>(sumKey, { ...ctx.summary, unread })
       return ctx
+    },
+    onSuccess: (res) => {
+      // Server qalan oxunmamış sayı qaytarır (`upTo` ilə 0 olmaya bilər; tip köhnə kontraktdan `0` qalıb).
+      const unread = (res as { unread: unknown }).unread
+      if (typeof unread !== 'number' || !Number.isInteger(unread) || unread < 0) return
+      qc.setQueryData<SocialSummary>(sumKey, (s) => (s ? { ...s, unread } : s))
+      qc.setQueryData<NotificationData>(listKey, (d) => setNotificationUnread(d, unread))
     },
     onError: (_e, _v, ctx) => {
       if (ctx?.list) qc.setQueryData(listKey, ctx.list)
@@ -366,21 +449,104 @@ function useAppActive(): boolean {
   return active
 }
 
-/** Tab nişanı: 60 s-dən bir yalnız ön planda; telefonda ön plana qayıdanda dərhal yenilənir. */
+// ---- Tab nişanının sorğusu (`social/summary`): şərt və dayanma qaydası ----
+
+/** Sorğu ritmi: 60 s; ardıcıl 5 xətada dayanır; dayanıbsa ən tez 10 dəqiqədən sonra ön plana qayıdışda bərpa olunur. */
+export const SUMMARY_POLL = { intervalMs: 60_000, maxFailures: 5, resumeAfterMs: 600_000 } as const
+
+/** `failures`: ardıcıl xəta sayı. `stoppedAt`: dayandığı an (ms); null = işləyir. */
+export type SummaryPollState = { failures: number; stoppedAt: number | null }
+
+/**
+ * Sorğu ümumiyyətlə işləyə bilərmi (saf): giriş var, razılıq və onboarding bitib, profil Dalğa 3 sxemi ilə oxunub
+ * (`legacy_schema`/köhnə sxemdə server marşrutları yoxdur, hər dəqiqə 404 olardı).
+ */
+export function summaryAllowed(signedIn: boolean, profile: Pick<Profile, 'onboarded_at' | 'onboarding_done_at' | 'legacy_schema' | 'social_schema'> | null): boolean {
+  return signedIn && profile !== null && !!profile.onboarded_at && !!profile.onboarding_done_at && !profile.legacy_schema && profile.social_schema
+}
+
+/**
+ * Sorğunun nəticəsindən sonra yeni vəziyyət (saf). `error` null = uğur (sayğac sıfırlanır). 404/`not_found` (server
+ * marşrutu yoxdur) dərhal dayandırır; digər xətalar ardıcıl `maxFailures` dəfədən sonra.
+ */
+export function summaryPollAfter(s: SummaryPollState, error: { code: string; status: number } | null, now: number): SummaryPollState {
+  if (!error) return s.failures === 0 && s.stoppedAt === null ? s : { failures: 0, stoppedAt: null }
+  const failures = s.failures + 1
+  const stop = error.status === 404 || error.code === 'not_found' || failures >= SUMMARY_POLL.maxFailures
+  return { failures, stoppedAt: stop ? (s.stoppedAt ?? now) : null }
+}
+
+/** Ön plana qayıdış (saf): dayanıbsa və `resumeAfterMs` keçibsə yenidən başlayır; əks halda eyni obyekt. */
+export function summaryPollOnForeground(s: SummaryPollState, now: number): SummaryPollState {
+  if (s.stoppedAt === null || now - s.stoppedAt < SUMMARY_POLL.resumeAfterMs) return s
+  return { failures: 0, stoppedAt: null }
+}
+
+// Tətbiq seansı boyu bir vəziyyət (bütün `useSocialSummary` nüsxələri üçün ortaq).
+let summaryPoll: SummaryPollState = { failures: 0, stoppedAt: null }
+const summaryPollSubs = new Set<() => void>()
+function setSummaryPoll(next: SummaryPollState): void {
+  if (next === summaryPoll) return
+  summaryPoll = next
+  for (const f of summaryPollSubs) f()
+}
+function subscribeSummaryPoll(f: () => void): () => void {
+  summaryPollSubs.add(f)
+  return () => { summaryPollSubs.delete(f) }
+}
+const getSummaryPoll = () => summaryPoll
+
+function failureOf(e: unknown): { code: string; status: number } {
+  return e instanceof ApiFailure ? { code: e.code, status: e.status } : { code: 'internal', status: 0 }
+}
+
+/**
+ * Tab nişanı: 60 s-dən bir yalnız ön planda; telefonda ön plana qayıdanda dərhal yenilənir. Girişsiz, razılıq və
+ * onboarding bitməmiş, köhnə sxemli profildə heç işləmir. 404/`not_found` və ya ardıcıl 5 xətadan sonra seans boyu
+ * dayanır: yalnız ≥ 10 dəqiqədən sonra ön plana qayıdışda və ya açıq `refetch()`-də (uğurlu olsa) bərpa olunur.
+ * react-query özü təkrar etmir (`call` şəbəkə/5xx xətasını artıq 3 dəfə yoxlayır; 4xx heç vaxt təkrar olunmur).
+ */
 export function useSocialSummary() {
+  const { session, profile } = useAuth()
+  const allowed = summaryAllowed(session !== null, profile)
+  const poll = useSyncExternalStore(subscribeSummaryPoll, getSummaryPoll, getSummaryPoll)
   const active = useAppActive()
+  const running = allowed && poll.stoppedAt === null
   const q = useQuery({
     queryKey: socialKeys.summary(),
-    queryFn: () => social.summary(),
+    queryFn: async () => {
+      try {
+        const r = await social.summary()
+        setSummaryPoll(summaryPollAfter(summaryPoll, null, Date.now()))
+        return r
+      } catch (e) {
+        setSummaryPoll(summaryPollAfter(summaryPoll, failureOf(e), Date.now()))
+        throw e
+      }
+    },
+    enabled: running,
+    retry: false,
     refetchOnWindowFocus: true,
-    refetchInterval: active ? 60_000 : false,
+    refetchInterval: running && active ? SUMMARY_POLL.intervalMs : false,
     refetchIntervalInBackground: false,
   })
   const wasActive = useRef(active)
   const { refetch } = q
+  // Telefon: ön plana qayıdış. Dayanıbsa və vaxt çatıbsa bərpa (enabled true olur, sorğu özü gedir); işləyirsə yenilə.
   useEffect(() => {
-    if (active && !wasActive.current) void refetch()
+    if (active && !wasActive.current && allowed) {
+      const next = summaryPollOnForeground(summaryPoll, Date.now())
+      if (next !== summaryPoll) setSummaryPoll(next)
+      else if (next.stoppedAt === null) void refetch({ cancelRefetch: false })
+    }
     wasActive.current = active
-  }, [active, refetch])
+  }, [active, allowed, refetch])
+  // Veb: pəncərə fokusa qayıdanda dayanmış sorğunu bərpa etmək (işləyən sorğunu react-query özü yeniləyir).
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !allowed) return
+    return focusManager.subscribe((focused) => {
+      if (focused) setSummaryPoll(summaryPollOnForeground(summaryPoll, Date.now()))
+    })
+  }, [allowed])
   return q
 }

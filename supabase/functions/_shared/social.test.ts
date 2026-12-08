@@ -117,3 +117,63 @@ describe('S3 xəta kodları (kontrakt 7)', () => {
     }
   })
 })
+
+describe('S4 bülleten marşrutları', () => {
+  const K = '22222222-2222-4222-8222-222222222222'
+  it('feed/list: before istəyə bağlı, aktor kartında avatar_url', async () => {
+    const { c, calls } = ctx({ feed_list: { items: [{ id: 9, kind: 'solved', level: 50, payload: {}, created_at: 'x', actor: { ...card, me: false }, like_count: 1, liked_by_me: false, comment_count: 0 }], next: null } })
+    const r = await dispatch('feed/list', c, {}) as { items: { actor: Record<string, unknown> }[] }
+    expect(calls[0]).toEqual({ fn: 'feed_list', args: { p_viewer: U, p_before: null } })
+    expect(r.items[0]!.actor.avatar_url).toBe(BASE + PATH)
+    await dispatch('feed/list', c, { before: 9 })
+    expect(calls[1]!.args.p_before).toBe(9)
+    await expect(dispatch('feed/list', c, { before: '9' })).rejects.toMatchObject({ code: 'bad_before' })
+  })
+
+  it('feed/like: liked boolean məcburidir (toggle yox), event tam ədəd; aktor tokendən', async () => {
+    const { c, calls } = ctx({ feed_like: { event: 9, liked: true, like_count: 3 } })
+    expect(await dispatch('feed/like', c, { event: 9, liked: true, user: 'başqası' })).toEqual({ event: 9, liked: true, like_count: 3 })
+    expect(calls[0]).toEqual({ fn: 'feed_like', args: { p_user: U, p_event: 9, p_liked: true } })
+    await expect(dispatch('feed/like', c, { event: 9 })).rejects.toMatchObject({ code: 'bad_liked' })
+    for (const event of [0, -1, 1.5, '9', Number.MAX_SAFE_INTEGER + 1]) {
+      await expect(dispatch('feed/like', c, { event, liked: true })).rejects.toMatchObject({ code: 'bad_event' })
+    }
+    expect(calls).toHaveLength(1)
+  })
+
+  it('feed/comment: body 1..300 kod nöqtəsi (trim; emoji bir sayılır), clientId UUID', async () => {
+    const { c, calls } = ctx({ feed_comment_add: { id: 5, author: card, body: 'ok', created_at: 'x', mine: true } })
+    const r = await dispatch('feed/comment', c, { event: 9, body: '  salam  ', clientId: K }) as { author: Record<string, unknown> }
+    expect(calls[0]).toEqual({ fn: 'feed_comment_add', args: { p_user: U, p_event: 9, p_body: 'salam', p_client_id: K } })
+    expect(r.author.avatar_url).toBe(BASE + PATH)
+    await dispatch('feed/comment', c, { event: 9, body: '😀'.repeat(300), clientId: K })
+    expect(calls).toHaveLength(2)
+    for (const body of ['', '   ', 'ə'.repeat(301), '😀'.repeat(301), 5, null]) {
+      await expect(dispatch('feed/comment', c, { event: 9, body, clientId: K })).rejects.toMatchObject({ code: 'bad_body', status: 400 })
+    }
+    await expect(dispatch('feed/comment', c, { event: 9, body: 'x', clientId: 'abc' })).rejects.toMatchObject({ code: 'bad_clientId' })
+    expect(calls).toHaveLength(2)
+  })
+
+  it('feed/comments və feed/comment/delete', async () => {
+    const { c, calls } = ctx({ feed_comments: { items: [], next: null }, feed_comment_delete: { deleted: true } })
+    expect(await dispatch('feed/comments', c, { event: 9, before: 4 })).toEqual({ items: [], next: null })
+    expect(await dispatch('feed/comment/delete', c, { comment: 4 })).toEqual({ deleted: true })
+    expect(calls.map((x) => x.args)).toEqual([{ p_viewer: U, p_event: 9, p_before: 4 }, { p_user: U, p_comment: 4 }])
+    await expect(dispatch('feed/comment/delete', c, { comment: 'x' })).rejects.toMatchObject({ code: 'bad_comment' })
+  })
+
+  it('xətalar: forbidden 403, not_found 404, link_not_allowed/content_blocked/self_target 400, rate_limited 429', async () => {
+    for (const [fn, route, body, code, status] of [
+      ['feed_comment_delete', 'feed/comment/delete', { comment: 4 }, 'forbidden', 403],
+      ['feed_like', 'feed/like', { event: 9, liked: true }, 'not_found', 404],
+      ['feed_like', 'feed/like', { event: 9, liked: true }, 'self_target', 400],
+      ['feed_comment_add', 'feed/comment', { event: 9, body: 'x', clientId: K }, 'link_not_allowed', 400],
+      ['feed_comment_add', 'feed/comment', { event: 9, body: 'x', clientId: K }, 'content_blocked', 400],
+      ['feed_comment_add', 'feed/comment', { event: 9, body: 'x', clientId: K }, 'rate_limited', 429],
+    ] as const) {
+      const { c } = ctx({ [fn]: { error: code } })
+      await expect(dispatch(route, c, body)).rejects.toMatchObject({ code, status })
+    }
+  })
+})

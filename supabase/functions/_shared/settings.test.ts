@@ -117,6 +117,25 @@ describe('avatar axını (settings/avatar)', () => {
     expect(await removeAvatar(fakeDb({ clear_avatar: { old_path: null } }).db, store, U)).toEqual({ avatar_url: null })
     expect(removed).toHaveLength(1)
   })
+  // Rəy düzəlişi (S1–S2): RPC null qaytarsa çökmə yox, 500 internal; yüklənmiş fayl yetim qalmır.
+  it('set_avatar null qaytarsa: 500 internal, yeni fayl silinir', async () => {
+    for (const bad of [null, 'ok', 42]) {
+      const { store, files, removed } = fakeStore()
+      await expect(avatar(fakeDb({ set_avatar: bad }).db, store, U, b64(JPEG))).rejects.toMatchObject({ code: 'internal', status: 500 })
+      expect(files.size).toBe(0)
+      expect(removed).toHaveLength(1)
+    }
+  })
+  it('avatar/remove: DB həlledicidir; fayl silinməsi uğursuz və ya Storage yoxdursa yenə uğurlu, jurnal yazılır; null RPC → 500', async () => {
+    const log = vi.fn()
+    const { store } = fakeStore({ failRemove: true })
+    expect(await removeAvatar(fakeDb({ clear_avatar: { old_path: OLD } }).db, store, U, log)).toEqual({ avatar_url: null })
+    expect(log).toHaveBeenCalledWith('avatar_remove_failed', expect.objectContaining({ why: 'cleared' }))
+    const log2 = vi.fn()
+    expect(await removeAvatar(fakeDb({ clear_avatar: { old_path: OLD } }).db, undefined, U, log2)).toEqual({ avatar_url: null })
+    expect(log2).toHaveBeenCalledWith('avatar_orphan', expect.objectContaining({ why: 'storage_not_configured' }))
+    await expect(removeAvatar(fakeDb({ clear_avatar: null }).db, store, U)).rejects.toMatchObject({ code: 'internal', status: 500 })
+  })
   it('decodeBase64: ciddi format', () => {
     expect(decodeBase64('QUJD')).toEqual(Uint8Array.from([65, 66, 67]))
     for (const bad of ['', 'QUJ', 'QU JD', 'QUJD\n', 'QU-_', '====']) expect(decodeBase64(bad), bad).toBeNull()
