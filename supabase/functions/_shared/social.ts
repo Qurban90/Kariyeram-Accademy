@@ -1,4 +1,4 @@
-import { unwrap } from './errors.ts'
+import { ApiError, unwrap } from './errors.ts'
 import type { Db } from './handlers.ts'
 import type { AvatarStore } from './supabase.ts'
 
@@ -66,3 +66,30 @@ export const notifications = (db: Db, store: AvatarStore | undefined, user: stri
 export const readNotifications = (db: Db, user: string, upTo: number | undefined) =>
   call(db, undefined, 'notifications_read', { p_user: user, p_up_to: upTo ?? null })
 export const summary = (db: Db, user: string) => call(db, undefined, 'social_summary', { p_user: user })
+
+// ---- Dalğa 3, S4: bülleten (T7) ----
+
+/** feed/list: dostlar + özü, 20-lik, `id desc`; `next` = sonuncunun id-si (və ya null). */
+export const feed = (db: Db, store: AvatarStore | undefined, user: string, before: number | undefined) =>
+  call(db, store, 'feed_list', { p_viewer: user, p_before: before ?? null })
+/** feed/like: istənilən vəziyyət (idempotent), cavab `{ event, liked, like_count }` (həqiqi say). */
+export const like = (db: Db, user: string, event: number, liked: boolean) =>
+  call(db, undefined, 'feed_like', { p_user: user, p_event: event, p_liked: liked })
+export const comments = (db: Db, store: AvatarStore | undefined, user: string, event: number, before: number | undefined) =>
+  call(db, store, 'feed_comments', { p_viewer: user, p_event: event, p_before: before ?? null })
+/** feed/comment: eyni `clientId` → eyni şərh. */
+export const comment = (db: Db, store: AvatarStore | undefined, user: string, event: number, body: string, clientId: string) =>
+  call(db, store, 'feed_comment_add', { p_user: user, p_event: event, p_body: body, p_client_id: clientId })
+export const deleteComment = (db: Db, user: string, id: number) => call(db, undefined, 'feed_comment_delete', { p_user: user, p_comment: id })
+
+/**
+ * Şərh mətni: kənar boşluqlar atılır, 1..300 Unicode simvolu (kod nöqtəsi; DB `length()` və klientin
+ * `checkCommentBody`-si ilə eyni; JS `length` emojini iki sayardı). Əks halda `bad_body`.
+ */
+export function commentBody(v: unknown): string {
+  if (typeof v !== 'string') throw new ApiError('bad_body')
+  const t = v.trim()
+  const n = [...t].length
+  if (n < 1 || n > 300) throw new ApiError('bad_body')
+  return t
+}

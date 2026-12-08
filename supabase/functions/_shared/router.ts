@@ -34,6 +34,8 @@ const REPORT_REASONS = ['wrong_answer', 'typo', 'unclear', 'outdated', 'other'] 
 const FRIEND_KINDS = ['friends', 'incoming', 'outgoing'] as const
 /** Başqa istifadəçi: yalnız tələbə nömrəsi (1..9 999 999 999), UUID qəbul olunmur. */
 const no = (b: Record<string, unknown>) => int(b, 'no', 1, 9_999_999_999)!
+/** Hadisə / şərh id-si: 1..Number.MAX_SAFE_INTEGER. */
+const id = (b: Record<string, unknown>, k: string) => int(b, k, 1, Number.MAX_SAFE_INTEGER)!
 
 export const routes: Record<string, Handler> = {
   // Hesab
@@ -67,6 +69,12 @@ export const routes: Record<string, Handler> = {
   'notifications/list': (c, b) => social.notifications(c.db, c.avatars, c.userId, int(b, 'before', 1, Number.MAX_SAFE_INTEGER, true)),
   'notifications/read': (c, b) => social.readNotifications(c.db, c.userId, int(b, 'upTo', 1, Number.MAX_SAFE_INTEGER, true)),
   'social/summary': (c) => social.summary(c.db, c.userId),
+  // Dalğa 3 · bülleten (T7, S4). Görünmə, limit, süzgəc DB-də; hadisə və şərh id-si tam ədəd.
+  'feed/list': (c, b) => social.feed(c.db, c.avatars, c.userId, int(b, 'before', 1, Number.MAX_SAFE_INTEGER, true)),
+  'feed/like': (c, b) => social.like(c.db, c.userId, id(b, 'event'), bool(b, 'liked')!),
+  'feed/comments': (c, b) => social.comments(c.db, c.avatars, c.userId, id(b, 'event'), int(b, 'before', 1, Number.MAX_SAFE_INTEGER, true)),
+  'feed/comment': (c, b) => social.comment(c.db, c.avatars, c.userId, id(b, 'event'), social.commentBody(b.body), uuid(b, 'clientId')),
+  'feed/comment/delete': (c, b) => social.deleteComment(c.db, c.userId, id(b, 'comment')),
   'settings/profile': (c, b) => settings.profile(c.db, c.avatars, c.userId, {
     displayName: str(b, 'displayName', 2, 80, true),
     // Açar yoxdursa toxunulmur; null = sil; sətir 3..20 (format serverdə: bad_username / username_reserved).
