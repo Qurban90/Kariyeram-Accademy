@@ -125,9 +125,9 @@ Dalğa 3 hazırlığı (2026-12-08): kontrakt [[CONTRACTS-WAVE-3]] donduruldu (`
 Kontrakt [[CONTRACTS-WAVE-3]] (bölmə 12: server dilimləri S0–S5), dizayn [[DESIGN-WAVE-3]] (iş paketləri P0–P7). UI paketləri uyğun server dilimindən asılı deyil: klient kontraktına (S0) qarşı yazılır.
 
 - [x] W3-S0 Klient kontraktı (A): backend budağı `3b038e9..c09536b`; 368 vahid test; təhvil qeydi scratchpad `w3-contract-api.md`
-- [ ] W3-S1 Profil və ayarlar (A) — S1+S2 bir sessiyada işləyir (hesabat: scratchpad `w3-server-s1s2-report.md`)
-- [ ] W3-S2 Statistika və nailiyyət (A)
-- [ ] W3-S3 Dostluq və bildiriş (A)
+- [x] W3-S1 Profil və ayarlar (A): backend `637cb6c..be8bf4f`
+- [x] W3-S2 Statistika və nailiyyət (A): backend `..b2381ef`; 411 vahid, DB 20 fayl / 776 yoxlama. Hesabat: scratchpad `w3-server-s1s2-report.md`. Rəy gedir (paket `review-w3-s1s2.diff`). Açıq: `answer` baza səviyyəsində +0,045 ms (≈ +15 %), HTTP ölçümü aparılmayıb; parol üçün kod yalnız 24 saatdan köhnə sessiyada tələb olunur
+- [ ] W3-S3 Dostluq və bildiriş (A) — S3+S4 bir sessiyada işləyir (hesabat: scratchpad `w3-server-s3s4-report.md`)
 - [ ] W3-S4 Bülleten (A)
 - [ ] W3-S5 Moderasiya və həyat dövrü, hesab silmə (A)
 - [ ] W3-P0 Təməl komponentlər, `native.ts` (B)
