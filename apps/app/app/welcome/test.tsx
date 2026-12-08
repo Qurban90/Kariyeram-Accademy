@@ -9,7 +9,7 @@ import { AnswerFeedback, AnswerOptions, makeQuestionStyles } from '../../src/com
 import { Badge, Bar, Button, Dock, ErrorBox, Loading, P, RoomTheme, Screen, Text, useSheet } from '../../src/components/ui'
 import { t } from '../../src/i18n/az'
 import { ApiFailure, publicDiagnostic, publicDiagnosticAnswer, type DiagnosticAnswer, type DiagnosticItem } from '../../src/lib/api'
-import { readGuest, saveDiagAnswer } from '../../src/lib/guest'
+import { resetDiag, saveDiagAnswer } from '../../src/lib/guest'
 import { tapResult, tapSelect } from '../../src/lib/haptics'
 import { guestFailure, type GuestFailureKind } from '../../src/onboarding/guestErrors'
 import { guestRun, resetGuestRun } from '../../src/onboarding/guestResult'
@@ -45,14 +45,10 @@ function GuestTestInner() {
     setPhase('loading')
     setErr(null)
     try {
-      // Məlumat qatında (`guest.ts`) yalnız test cavablarını silən `resetDiag` ixracı olsaydı,
-      // burada testi təmiz şəkildə yenidən başlatmaq olardı; hələlik bu cihazda test birdəfəlikdir.
-      const g = await readGuest()
+      // Ekranın hər açılışı testi təmiz başladır: əvvəlki saxlanmış cavablar silinir,
+      // cavablanmış suallar bir daha göstərilmir.
+      await resetDiag()
       if (!alive.current || loadGen.current !== gen) return
-      if (g.diag && g.diag.items.length > 0) {
-        router.replace('/welcome/result')
-        return
-      }
       const list = await publicDiagnostic()
       if (!alive.current || loadGen.current !== gen) return
       resetGuestRun(list)
