@@ -130,10 +130,10 @@ Kontrakt [[CONTRACTS-WAVE-3]] (bölmə 12: server dilimləri S0–S5), dizayn [[
 - [ ] W3-S3 Dostluq və bildiriş (A) — S3+S4 bir sessiyada işləyir (hesabat: scratchpad `w3-server-s3s4-report.md`)
 - [ ] W3-S4 Bülleten (A)
 - [ ] W3-S5 Moderasiya və həyat dövrü, hesab silmə (A)
-- [ ] W3-P0 Təməl komponentlər, `native.ts` (B)
-- [ ] W3-P1 Ayarlar qabığı, profilin bölünməsi (B)
-- [ ] W3-P2 Ad, istifadəçi adı, şəkil, parol (B)
-- [ ] W3-P3 Öz profil və statistika (B)
+- [x] W3-P0 Təməl komponentlər, `native.ts` (B): `31e0b40`, `b589ecf`, `216a585`
+- [x] W3-P1 Ayarlar qabığı, profilin bölünməsi (B): `61418bc`, `7290de4`
+- [x] W3-P2 Ad, istifadəçi adı, şəkil, parol (B): `104803c`, `857d419`, `0478195`; 425 vahid. Hesabat: scratchpad `w3-ui-batchA-report.md`; rəy gedir (paket `review-w3-ui-batchA.diff`)
+- [ ] W3-P3 Öz profil və statistika (B) — dəst B sürücüsü işləyir (P3+P4; hesabat scratchpad `w3-ui-batchB-report.md`)
 - [ ] W3-P4 Başqasının profili, axtarış, sorğular, dostlar, bloklama (B)
 - [ ] W3-P5 QR: mənim QR, skaner (B)
 - [ ] W3-P6 Bülleten tabı, like, şərhlər, bildirişlər (B)
@@ -145,3 +145,4 @@ Dalğa 2 açıq qalan (2026-12-08): W2-A düzəliş raundu 2 gözləyir (təkrar
 - 2026-12-08 · W2-A düzəliş raundu 2: backend `3c586f9..476fd31` (373 vahid, DB 18 fayl / 502 yoxlama); təkrar rəy gedir (paket: scratchpad `review-w2-backend-fix2.diff`).
 - 2026-12-08 · UI budağına backend birləşdirildi (`3753cf9`: typecheck 0, 412 vahid test). W2-A limit: təkrar rəy 2 bir bloklayan tapdı (IP mənbəyi kaskadı) → düzəliş raundu 3 W3-S1 sessiyasına əlavə olundu. Açıq: `guest.ts`-ə `resetDiag` ixracı lazımdır (UI indi müvəqqəti həll işlədir). İcrada: W3 server S1+S2 (A), W3 UI dəst A = P0–P2 (sürücü + Gemini; hesabat scratchpad `w3-ui-batchA-report.md`), W2 UI dəst 2 rəyi.
 - 2026-12-08 · Dalğa 2 son düzəlişlər: UI W2-B8 `c4b73f9`, `a7e77db`; limit raund 3 `2147357`, `c23bed2`. Təkrar rəy: limit "birləşdirməyə hazır"; UI-da 8 bənddən 7-si düzəlib, biri hökmlə qəbul olundu ([[DECISIONS]] H8), qalanı xırda. Gate 2 yoxlaması ayrıca worktree-də gedir (`kariyeram-wt/gate`, budaq `karyeram/roadmap-9-gate` = backend + ui + vault). Dalğa 3: server S1 `637cb6c..be8bf4f` commit olunub (S2 gedir), UI P0a `31e0b40`.
+- 2026-12-08 · UI budağına backend yenidən birləşdirildi (`3c3ab47`: typecheck 0, 470 vahid). W3 server S1–S2 rəyi: S2 kod üzrə hazır, S1 üçün 3 vacib düzəliş (adda admin təqlidi, istifadəçi adı yoxlamasına limit, parol siyasətinin deploy skripti) → S3–S4 sessiyasına əlavə olundu. Quraşdırılmalı native paketlər (P5-də): `expo-image-picker`, `expo-image-manipulator`, `expo-notifications`, `expo-clipboard`, `expo-camera`.
