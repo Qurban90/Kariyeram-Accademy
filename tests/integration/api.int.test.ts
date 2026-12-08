@@ -381,3 +381,84 @@ describe('müəllim/admin iki mərhələli qoruma (real GoTrue TOTP)', () => {
     expect(bad.status).toBeGreaterThanOrEqual(400)
   })
 })
+
+describe('Dalğa 2: diaqnostika hovuzu, qonaq → qeydiyyat → sinxronizasiya, tur', () => {
+  const q1 = sql(`select md5('itest1')::uuid`)
+  const q16 = sql(`select md5('itest16')::uuid`)
+  const q2 = sql(`select md5('itest2')::uuid`)
+  const pub = (route: string, body: unknown = {}) => http(`/functions/v1/api/${route}`, { token: ANON, body })
+  let teacher = { token: '', id: '' }
+
+  it('müəllim hovuzu marşrutla idarə edir; tələbə bacarmır', async () => {
+    teacher = await emailLogin(`itest-diag-t-${run}@karyeram.test`)
+    await api(teacher.token, 'account/consent', { docs: DOCS })
+    const asStudent = await api(teacher.token, 'staff/question/diagnostic', { question: q1, on: true })
+    expect(asStudent.json.error).toBe('forbidden')
+    sql(`update public.profiles set role = 'teacher' where id = '${teacher.id}'`)
+    for (const q of [q1, q16]) {
+      const r = await api(teacher.token, 'staff/question/diagnostic', { question: q, on: true })
+      expect(r.status, JSON.stringify(r.json)).toBe(200)
+      expect(r.json.diagnostic).toBe(true)
+    }
+    expect(sql(`select count(*) from public.audit_events where student_id = '${teacher.id}' and kind = 'question_diagnostic'`)).not.toBe('0')
+  })
+
+  it('girişsiz: anon açarla sual və cavab; açar və izah yalnız cavabdan sonra', async () => {
+    sql('delete from public.public_rate_hits')
+    const r = await pub('public/diagnostic')
+    expect(r.status, JSON.stringify(r.json)).toBe(200)
+    const item = r.json.items.find((x: { subject: string }) => x.subject === 'itest')
+    expect([q1, q16]).toContain(item.question)
+    expect(item.subject_name).toBe('İnformatika (test)')
+    expect(JSON.stringify(r.json)).not.toMatch(/answer|correct|İzah/)
+    const a = await pub('public/diagnostic/answer', { question: q1, chosen: 1 })
+    expect(a.json).toEqual({ correct: true, correct_index: 1, explanation: 'İzah 1' })
+    const miss = await pub('public/diagnostic/answer', { question: q2, chosen: 0 })
+    expect(miss.status).toBe(404)
+    expect(miss.json.error).toBe('not_found')
+    // Girişli marşrut anon açarla açılmır (anon JWT istifadəçi deyil).
+    expect((await pub('progress')).status).toBe(401)
+  })
+
+  it('IP limiti: dəqiqədə 10-dan sonra 429; bazada yalnız heş', async () => {
+    sql('delete from public.public_rate_hits')
+    try {
+      for (let i = 0; i < 10; i++) expect((await pub('public/diagnostic')).status).toBe(200)
+      const r = await pub('public/diagnostic')
+      expect(r.status).toBe(429)
+      expect(r.json.error).toBe('rate_limited')
+      expect(sql(`select count(*) from public.public_rate_hits where key !~ '^[0-9a-f]{64}$'`)).toBe('0')
+    } finally {
+      sql('delete from public.public_rate_hits')
+    }
+  })
+
+  it('qeydiyyat → razılıq → onboarding/complete (idempotent) → tur', async () => {
+    const s = await emailLogin(`itest-guest-${run}@karyeram.test`)
+    const hooks = { goal: 'dq', dailyMinutes: 20, level: 'some' }
+    const diagnostic = [{ question: q1, chosen: 1, ms: 3000 }]
+    const early = await api(s.token, 'onboarding/complete', { hooks, diagnostic })
+    expect(early.status).toBe(403)
+    expect(early.json.error).toBe('consent_required')
+    await api(s.token, 'account/consent', { docs: DOCS })
+    const bad = await api(s.token, 'onboarding/complete', { hooks, diagnostic: [{ question: q2, chosen: 0, ms: 1 }] })
+    expect(bad.status).toBe(400)
+    expect(bad.json.error).toBe('bad_diagnostic')
+
+    const ok = await api(s.token, 'onboarding/complete', { hooks, diagnostic })
+    expect(ok.status, JSON.stringify(ok.json)).toBe(200)
+    expect(ok.json.diagnostic).toEqual({ total: 1, correct: 1, bySubject: [{ subject: 'itest', correct: true }] })
+    const again = await api(s.token, 'onboarding/complete', { hooks: null, diagnostic: null })
+    expect(again.json).toEqual(ok.json)
+
+    const p = await http(`/rest/v1/profiles?select=onboarding_done_at,study_prefs,diagnostic_result,tour_done_at&id=eq.${s.id}`, { method: 'GET', token: s.token })
+    expect(p.json[0]).toMatchObject({ study_prefs: hooks, diagnostic_result: ok.json.diagnostic, tour_done_at: null })
+    expect(p.json[0].onboarding_done_at).toBeTruthy()
+    expect(sql(`select count(*) from public.test_sessions where student_id = '${s.id}'`)).toBe('0')
+    expect(sql(`select count(*) from public.srs_cards where student_id = '${s.id}'`)).toBe('0')
+
+    const done = await api(s.token, 'account/tour', { done: true })
+    expect(done.json.tour_done_at).toBeTruthy()
+    expect((await api(s.token, 'account/tour', { done: false })).json).toEqual({ tour_done_at: null })
+  })
+})
