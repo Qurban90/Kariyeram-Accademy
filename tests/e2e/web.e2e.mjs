@@ -127,6 +127,13 @@ async function roomTab(which, pg = page) {
   await pg.locator(`[data-testid="room-tab-${which}"][aria-selected="true"]`).waitFor({ timeout: 10000 })
 }
 
+/** Bələdçi turu hər yeni hesab üçün Əsas ekran yüklənəndən ~0.5 san sonra bir dəfə açılır; onu bağlayır. */
+async function skipTour(pg) {
+  await pg.getByTestId('tour-skip').waitFor({ timeout: 20000 })
+  await pg.getByTestId('tour-skip').click()
+  await pg.getByTestId('tour-step').waitFor({ state: 'detached', timeout: 10000 })
+}
+
 /** UI ilə qeydiyyat: telefon OTP + razılıqlar. */
 async function signUp(pg, phone, name) {
   await pg.goto(`http://127.0.0.1:${PORT}/sign-in`)
@@ -139,6 +146,7 @@ async function signUp(pg, phone, name) {
   for (const c of ['c-terms', 'c-privacy', 'c-age']) await pg.getByTestId(c).click()
   await pg.getByTestId('enter-school').click()
   await pg.getByTestId('readiness').waitFor({ timeout: 20000 })
+  await skipTour(pg)
 }
 
 try {
@@ -221,6 +229,10 @@ try {
     await shot('03-razilig')
     await tid('enter-school').click()
     await tid('door-informatika').waitFor({ timeout: 20000 })
+    await tid('tour-step').waitFor({ timeout: 20000 })
+    await shot('04a-tur')
+    expect((await tid('tour-step').innerText()).startsWith('1 / '), 'tur birinci addımdan başlamadı')
+    await skipTour(page)
     expect(sql(`select count(*) from public.consents c join auth.users u on u.id = c.user_id where u.phone = '${PHONE_DB}'`) === '3', 'razılıqlar yazılmadı')
     expect(sql(`select display_name from public.profiles p join auth.users u on u.id = p.id where u.phone = '${PHONE_DB}'`) === 'Test Tələbə', 'ad saxlanmadı')
     expect(sql(`select count(*) from public.devices d join auth.users u on u.id = d.student_id where u.phone = '${PHONE_DB}' and d.active`) === '1', 'cihaz aktiv edilmədi')
@@ -507,6 +519,22 @@ try {
     const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }), tid('export').click()])
     expect(dl.suggestedFilename().startsWith('karyeram-melumatlarim-'), 'ixrac faylının adı')
     await shot('09-kabinet')
+  })
+
+  await step('tətbiq təlimatı Kabinetdən təkrar açılır, "Başla" ilə bitir və yenidən açılmır', async () => {
+    await tid('tour-replay').click()
+    await page.waitForURL((u) => u.pathname === '/', { timeout: 15000 })
+    await tid('tour-step').waitFor({ timeout: 20000 })
+    for (let i = 0; i < 5; i++) {
+      if (await tid('tour-step').count() === 0) break
+      await tid('tour-next').click()
+      await page.waitForTimeout(300)
+    }
+    await tid('tour-step').waitFor({ state: 'detached', timeout: 10000 })
+    await page.reload()
+    await tid('readiness').waitFor({ timeout: 20000 })
+    await page.waitForTimeout(1500)
+    expect(await tid('tour-step').count() === 0, 'tur ikinci dəfə avtomatik açıldı')
   })
 
   let liveId = ''

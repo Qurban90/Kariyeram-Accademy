@@ -89,7 +89,7 @@ export const t = {
   },
   common: {
     retry: 'Yenidən cəhd et', cancel: 'Ləğv et', back: 'Geri', next: 'Növbəti', save: 'Yadda saxla',
-    loading: 'Yüklənir…', close: 'Bağla', continue: 'Davam et', yes: 'Bəli', no: 'Xeyr', skip: 'Keç',
+    loading: 'Yüklənir…', close: 'Bağla', continue: 'Davam et', yes: 'Bəli', no: 'Xeyr', skip: 'Keç', start: 'Başla',
   },
   auth: {
     tagline: 'Hazırlığın virtual məktəbi',
@@ -214,6 +214,16 @@ export const t = {
   },
   tour: {
     replay: 'Tətbiq təlimatını təkrar izlə',
+    dialogLabel: 'Tətbiq təlimatı',
+    step: (n: number, total: number) => `${n} / ${total}`,
+    stepA11y: (n: number, total: number) => `Addım ${n}, cəmi ${total}`,
+    announce: (n: number, total: number, title: string, body: string) => `Addım ${n}, cəmi ${total}. ${title}. ${body}`,
+    subjectsTitle: 'Dərslər və testlər',
+    subjectsBody: 'Aşağıdakı "Fənlər" tabında fənni seç: dərsi oxu, sonra testlə özünü yoxla.',
+    nextTitle: 'Növbəti addımın',
+    nextBody: 'Bu gün nə edəcəyini burada göstəririk: təkrar, yarımçıq test və ya yeni suallar. Bir toxunuşla başla.',
+    avatarTitle: 'Profilin',
+    avatarBody: 'Yuxarı soldakı dairə profilini açır: hesabın və ayarların oradadır.',
   },
   home: {
     hello: 'Salam!',

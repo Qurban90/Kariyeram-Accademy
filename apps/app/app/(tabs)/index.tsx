@@ -5,6 +5,7 @@
 import { router, useFocusEffect } from 'expo-router'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
+import { CoachMark, type TourStep } from '../../src/components/CoachMark'
 import { Badge, ErrorBox, Group, Icon, ListRow, Loading, Meter, Screen, Section, StepDock, Text, usePalette, useSheet } from '../../src/components/ui'
 import { t } from '../../src/i18n/az'
 import { ApiFailure } from '../../src/lib/api'
@@ -14,8 +15,15 @@ import { bySubject, nextStep, readiness, reviewSize } from '../../src/lib/learni
 import { progressFrom } from '../../src/lib/progress'
 import { useActiveSession, useDiary, useLiveSessions, useProgress, useSubjects } from '../../src/lib/queries'
 import { startTest } from '../../src/lib/startTest'
+import { takeTourReplay } from '../../src/lib/tour'
+import { markTourDone, readTourFlag, shouldShowTour } from '../../src/lib/tourState'
 import { setView3d } from '../../src/lib/view3d'
 import { font, space, type as fontType, type Palette } from '../../src/theme'
+
+/** Lokal bitmiş tur statusunu serverə təkrar göndərməyin bir dəfəlik qoruyucusu. */
+let tourResent = false
+/** Eyni tətbiq işləməsində turun avtomatik təkrar açılmasının qarşısını alır (yalnız təkrar izləmə bunu keçir). */
+let tourShownThisRun = false
 
 export default function Home() {
   const colors = usePalette()
@@ -28,6 +36,13 @@ export default function Home() {
   const live = useLiveSessions()
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
+  const [tourOn, setTourOn] = useState(false)
+
+  const HOME_TOUR = useMemo<TourStep[]>(() => [
+    { target: 'subjects', title: t.tour.subjectsTitle, body: t.tour.subjectsBody, shape: 'rect' },
+    { target: 'next', title: t.tour.nextTitle, body: t.tour.nextBody, shape: 'rect' },
+    { target: 'avatar', title: t.tour.avatarTitle, body: t.tour.avatarBody, shape: 'circle' },
+  ], [])
 
   // Testdən və ya 3D turdan qayıdanda rəqəmlər təzələnir; 3D rejimi bu ekranda həmişə sönülüdür.
   useFocusEffect(useCallback(() => {
@@ -40,6 +55,34 @@ export default function Home() {
   const prog = useMemo(() => progressFrom(diary.data ?? []), [diary.data])
   const loading = subjects.isLoading || progress.isLoading || active.isLoading
   useEffect(() => { if (!loading) crumb('home_data', `fenn=${subjects.data?.length ?? 0} movzu=${rows.length}`) }, [loading])
+
+  // Bələdçi turu: yeni hesabda bir dəfə avtomatik, ya da Kabinetdəki "Təkrar izlə" ilə açılır.
+  useFocusEffect(useCallback(() => {
+    if (loading || !profile) return
+    let focused = true
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const doneAt = profile.tour_done_at
+    const legacy = profile.legacy_schema
+    void readTourFlag().then((local) => {
+      if (!focused) return
+      if (local === '1' && !doneAt && !legacy && !tourResent) {
+        tourResent = true
+        void markTourDone()
+      }
+      timer = setTimeout(() => {
+        if (!focused) return
+        const replay = takeTourReplay()
+        if (replay || (!tourShownThisRun && shouldShowTour(doneAt, local))) {
+          tourShownThisRun = true
+          setTourOn(true)
+        }
+      }, 500)
+    })
+    return () => {
+      focused = false
+      if (timer !== null) clearTimeout(timer)
+    }
+  }, [loading, profile?.tour_done_at, profile?.legacy_schema]))
 
   const first = profile?.display_name?.split(' ')[0] || ''
   const title = first ? t.hall.greeting(first) : t.home.hello
@@ -126,6 +169,8 @@ export default function Home() {
             right={liveNow ? <Badge tone="live" dot label={t.live.liveNow} /> : undefined} onPress={() => router.push('/live')} />
         </Group>
       ) : null}
+
+      {tourOn ? <CoachMark steps={HOME_TOUR} onClose={() => { setTourOn(false); void markTourDone() }} onUnavailable={() => setTourOn(false)} /> : null}
     </Screen>
   )
 }

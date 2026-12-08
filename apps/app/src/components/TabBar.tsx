@@ -7,6 +7,7 @@ import { Pressable, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { t } from '../i18n/az'
 import { useProgress } from '../lib/queries'
+import { useTourTarget } from '../lib/tour'
 import { font, radius, space, type Palette } from '../theme'
 import { Icon, type IconName } from './Icon'
 import { Text } from './Text'
@@ -24,6 +25,7 @@ export function TabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
   const s = useSheet(makeS)
   const insets = useSafeAreaInsets()
   const progress = useProgress()
+  const subjectsRef = useTourTarget('subjects')
   const due = (progress.data ?? []).reduce((a, r) => a + (r.open ? r.due : 0), 0)
 
   return (
@@ -39,7 +41,7 @@ export function TabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
             if (!on && !e.defaultPrevented) navigateToTab(route.key)
           }
           return (
-            <Pressable key={route.key} testID={`tab-${route.name}`} accessibilityRole="tab" aria-selected={on}
+            <Pressable key={route.key} ref={route.name === 'subjects' ? subjectsRef : undefined} testID={`tab-${route.name}`} accessibilityRole="tab" aria-selected={on}
               accessibilityLabel={count ? `${tab.label}, ${t.review.queueRow(count)}` : tab.label}
               onPress={onPress} style={s.item}>
               <View style={[s.pill, on && s.pillOn]}>
