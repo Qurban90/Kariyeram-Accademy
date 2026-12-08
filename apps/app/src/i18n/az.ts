@@ -97,6 +97,10 @@ export const errors: Record<string, string> = {
   bad_displayName: 'Ad 2–80 simvol olmalıdır.',
   unavailable: 'Bu versiyada bu funksiya yoxdur. Tətbiqi yenilə.',
   auth_error: 'Giriş xidmətində xəta baş verdi. Yenidən cəhd et.',
+  name_mixed_script: 'Ad bir əlifba ilə yazılmalıdır: latın və ya kiril hərfləri, qarışıq yox.',
+  bad_chars: 'Mətndə görünməz və ya idarəedici simvol var. Onu silib yenidən yaz.',
+  bad_clientId: 'Şərh göndərilmədi. Səhifəni yeniləyib yenidən yaz.',
+  last_admin: 'Sən yeganə adminsən. Hesabı silməzdən əvvəl başqa admin təyin et.',
 }
 
 export function errorText(code: string | undefined | null): string {

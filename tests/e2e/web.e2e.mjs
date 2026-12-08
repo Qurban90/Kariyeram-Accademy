@@ -250,11 +250,11 @@ try {
     await shot('04-mekteb-zali')
   })
 
-  await step('əsas ekran: hazırlıq, tək "növbəti addım" və dörd tab (Əsas, Fənlər, Təkrar, Paket)', async () => {
+  await step('əsas ekran: hazırlıq, tək "növbəti addım" və beş tab (Əsas, Fənlər, Təkrar, Bülleten, Paket)', async () => {
     await tid('readiness').waitFor({ timeout: 15000 })
     await tid('next-step').waitFor({ timeout: 15000 }) // saylar serverin `progress` marşrutundan gəlir
     expect(await tid('resume-test').count() === 0, 'yarımçıq test olmadan "Testə davam et" görünür')
-    for (const name of ['index', 'subjects', 'review', 'pack']) await tid(`tab-${name}`).waitFor()
+    for (const name of ['index', 'subjects', 'review', 'feed', 'pack']) await tid(`tab-${name}`).waitFor()
     expect((await tid('tab-index').getAttribute('aria-selected')) === 'true', '"Əsas" tabı seçili deyil')
     await tid('tab-subjects').click()
     await tid('subject-informatika').waitFor({ timeout: 15000 })
@@ -926,13 +926,16 @@ try {
     // Qabiliyyət yoxlaması (addım deyil, heç vaxt xəta atmır): settings/get cavab vermirsə Dalğa 3 addımları buraxılır.
     let w3 = false
     let w3Reason = 'token yoxdur'
+    let tok = null
+    let base = ''
+    let anon = ''
     try {
-      const tok = await wa.evaluate(() => {
+      tok = await wa.evaluate(() => {
         try { return JSON.parse(localStorage.getItem('karyeram.auth') || 'null')?.access_token ?? null } catch { return null }
       })
       const env = readAppEnv()
-      const base = (env.EXPO_PUBLIC_SUPABASE_URL || process.env.EXPO_PUBLIC_SUPABASE_URL || 'http://127.0.0.1:54321').replace(/\/+$/, '')
-      const anon = env.EXPO_PUBLIC_SUPABASE_ANON_KEY || process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || ''
+      base = (env.EXPO_PUBLIC_SUPABASE_URL || process.env.EXPO_PUBLIC_SUPABASE_URL || 'http://127.0.0.1:54321').replace(/\/+$/, '')
+      anon = env.EXPO_PUBLIC_SUPABASE_ANON_KEY || process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || ''
       if (tok && anon) {
         const res = await fetch(`${base}/functions/v1/api/settings/get`, {
           method: 'POST',
@@ -1006,6 +1009,67 @@ try {
         await btid(`friend-${noA}`).waitFor({ timeout: 15000 })
       })
 
+      await step('Dalğa 3: QR kodum və skaner (əl ilə nömrə)', async () => {
+        await wa.goto(`http://127.0.0.1:${PORT}/qr`)
+        await atid('my-qr-code').filter({ visible: true }).waitFor({ timeout: 15000 })
+        await atid('qr-copy-id').filter({ visible: true }).waitFor({ timeout: 15000 })
+        await atid('qr-scan').filter({ visible: true }).click()
+        await wa.waitForURL((u) => u.pathname === '/qr/scan', { timeout: 15000 })
+        // Fərziyyə: başlıqsız (headless) Chromium-da real kamera olmadığı üçün skanerin göstərdiyi vəziyyət mühitə görə fərqlənir (icazə, xəta, rədd, modulsuz və ya aktiv görünüş).
+        await wa.locator('[data-testid="scan-allow"], [data-testid="scan-error"], [data-testid="scan-denied"], [data-testid="scan-nomodule"], [data-testid="scan-status"]').filter({ visible: true }).first().waitFor({ timeout: 15000 })
+        await atid('scan-manual-q').filter({ visible: true }).waitFor({ timeout: 15000 })
+        await atid('scan-manual-q').filter({ visible: true }).fill('#' + noB)
+        await wa.locator('[data-testid="scan-manual-go"]:not([aria-disabled="true"])').filter({ visible: true }).waitFor({ timeout: 5000 })
+        await atid('scan-manual-go').filter({ visible: true }).click()
+        await atid('scan-manual-result').filter({ visible: true }).waitFor({ timeout: 15000 })
+        await atid('scan-manual-result').filter({ visible: true }).click()
+        await wa.waitForURL((u) => u.pathname === `/profile/${noB}`, { timeout: 15000 })
+      })
+
+      await step('Dalğa 3: deep link /u/<nömrə> profilə aparır', async () => {
+        await wa.goto(`http://127.0.0.1:${PORT}/u/${noB}`)
+        await wa.waitForURL((u) => u.pathname === `/profile/${noB}`, { timeout: 15000 })
+        await wa.goto(`http://127.0.0.1:${PORT}/u/abc`)
+        await wa.waitForURL((u) => u.pathname === '/', { timeout: 15000 })
+      })
+
+      await step('Dalğa 3: Bülleten tabı və bildirişlər', async () => {
+        await wa.goto(`http://127.0.0.1:${PORT}/`)
+        await atid('tab-feed').filter({ visible: true }).waitFor({ timeout: 15000 })
+        await atid('tab-feed').filter({ visible: true }).click()
+        // Fərziyyə: yeni test hesablarının adətən nailiyyəti olmur, ona görə boş Bülleten vəziyyətləri də nailiyyət mətni kimi qəbul edilir.
+        await wa.locator('[data-testid="feed-empty-events"], [data-testid="feed-empty-friends"], [data-testid^="feed-text-"]').filter({ visible: true }).first().waitFor({ timeout: 15000 })
+        expect(await atid('feed-error').filter({ visible: true }).count() === 0, 'Bülleten xəta ekranı göstərir')
+        const listResP = wa.waitForResponse((r) => r.url().endsWith('/functions/v1/api/notifications/list'), { timeout: 15000 }).catch(() => null)
+        const readResP = wa.waitForResponse((r) => r.url().endsWith('/functions/v1/api/notifications/read'), { timeout: 15000 }).catch(() => null)
+        await atid('open-notifications').filter({ visible: true }).waitFor({ timeout: 15000 })
+        await atid('open-notifications').filter({ visible: true }).click()
+        await wa.waitForURL((u) => u.pathname === '/notifications', { timeout: 15000 })
+        // Fərziyyə: B sorğunu qəbul etdiyi üçün friend_accept bildirişi (notif-<id>) gözlənilir; notif-empty də [data-testid^="notif-"] seçicisinə uyğun gəlir və bildiriş yaranmadığı hal üçün qəbul edilir.
+        await wa.locator('[data-testid^="notif-"]').filter({ visible: true }).first().waitFor({ timeout: 15000 })
+        expect(await atid('notif-error').filter({ visible: true }).count() === 0, 'bildirişlər xəta ekranı göstərir')
+        // Oxunmamış bildiriş varsa notifications/read sorğusu tamamlanmadan səhifə dəyişməsin (tam keçid sorğunu kəsə bilər).
+        const listRes = await listResP
+        const listJson = listRes ? await listRes.json().catch(() => null) : null
+        if (listJson && listJson.unread > 0 && Array.isArray(listJson.items) && listJson.items.length > 0) {
+          await readResP
+        }
+        await wa.goto(`http://127.0.0.1:${PORT}/`)
+        await atid('tab-feed').filter({ visible: true }).waitFor({ timeout: 15000 })
+        const sumResP = wa.waitForResponse((r) => r.url().endsWith('/functions/v1/api/social/summary'), { timeout: 15000 }).catch(() => null)
+        await atid('tab-feed').filter({ visible: true }).click()
+        await sumResP
+        // Bildirişlər açılandan sonra oxunmamış nişan silinməli və Bülleten tabının aria-label dəyəri dəqiq "Bülleten" olmalıdır.
+        const deadline = Date.now() + 15000
+        let feedLabel = null
+        while (Date.now() < deadline) {
+          feedLabel = await atid('tab-feed').filter({ visible: true }).first().getAttribute('aria-label')
+          if (feedLabel === 'Bülleten') break
+          await wa.waitForTimeout(250)
+        }
+        expect(feedLabel === 'Bülleten', `bildirişlər açılandan sonra Bülleten tabının nişanı silinmədi: ${JSON.stringify(feedLabel)}`)
+      })
+
       await step('Dalğa 3: dostluqdan çıxarmaq (təsdiqlə)', async () => {
         await wa.goto(`http://127.0.0.1:${PORT}/profile/${noB}`)
         await atid('profile-more').filter({ visible: true }).waitFor({ timeout: 15000 })
@@ -1033,6 +1097,70 @@ try {
         await atid('blocks-empty').waitFor({ timeout: 15000 })
         await wa.goto(`http://127.0.0.1:${PORT}/profile/${noB}`)
         await atid('friend-request').filter({ visible: true }).waitFor({ timeout: 15000 })
+      })
+
+      // Qabiliyyət yoxlaması (addım deyil, heç vaxt xəta atmır): report marşrutu sonrakı backend hissəsindədir.
+      let reportStatus = 0
+      try {
+        const res = await fetch(`${base}/functions/v1/api/report`, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            apikey: anon,
+            authorization: `Bearer ${tok}`,
+            'x-app-version': APP_VERSION,
+          },
+          body: '{}',
+        })
+        reportStatus = res.status
+      } catch {
+        // Şəbəkə xətası yoxlamanı dayandırmır; əgər marşrut yoxdursa 404 gəlir.
+      }
+      if (reportStatus === 404) {
+        console.log('Şikayət addımı buraxıldı: report marşrutu yoxdur.')
+      } else {
+        await step('Dalğa 3: profil şikayəti (səbəb, göndər, təşəkkür)', async () => {
+          await wa.goto(`http://127.0.0.1:${PORT}/profile/${noB}`)
+          await atid('profile-more').filter({ visible: true }).waitFor({ timeout: 15000 })
+          await atid('profile-more').filter({ visible: true }).click()
+          await atid('profile-more-sheet').waitFor({ timeout: 15000 })
+          await atid('profile-report').click()
+          await atid('report-sheet').waitFor({ timeout: 15000 })
+          // ui.tsx-də Button vebdə Pressable üzərində aria-disabled={!!off} və disabled={!!off} verir.
+          await atid('report-send').waitFor({ timeout: 15000 })
+          expect(
+            (await atid('report-send').getAttribute('aria-disabled')) === 'true' || (await atid('report-send').getAttribute('disabled')) !== null,
+            'səbəb seçilmədən şikayət göndərmə düyməsi deaktiv deyil',
+          )
+          await atid('report-spam').click()
+          await wa.locator('[data-testid="report-send"]:not([aria-disabled="true"])').waitFor({ timeout: 5000 })
+          await atid('report-send').click()
+          await atid('report-done').waitFor({ timeout: 15000 })
+          await atid('report-done').click()
+          await atid('report-sheet').waitFor({ state: 'hidden', timeout: 15000 })
+        })
+      }
+
+      await step('Dalğa 3: /account-delete girişsiz açılır', async () => {
+        const anonCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'az-AZ' })
+        try {
+          const ap = await anonCtx.newPage()
+          await ap.goto(`http://127.0.0.1:${PORT}/account-delete`)
+          await ap.getByTestId('delpage-signin').waitFor({ timeout: 20000 })
+          await ap.waitForTimeout(1500)
+          expect(new URL(ap.url()).pathname === '/account-delete', `girişsiz /account-delete başqa səhifəyə yönləndirildi: ${ap.url()}`)
+        } finally {
+          await anonCtx.close()
+        }
+      })
+
+      await step('Dalğa 3: /account-delete girişli istifadəçini Əsasa atmır', async () => {
+        await wa.goto(`http://127.0.0.1:${PORT}/account-delete`)
+        await atid('delpage-go').filter({ visible: true }).waitFor({ timeout: 15000 })
+        await wa.waitForTimeout(1500)
+        expect(new URL(wa.url()).pathname === '/account-delete', `girişli istifadəçi /account-delete səhifəsindən yönləndirildi: ${wa.url()}`)
+        await atid('delpage-go').filter({ visible: true }).click()
+        await wa.waitForURL((u) => u.pathname === '/settings/account', { timeout: 15000 })
       })
     }
   } finally {
