@@ -6,7 +6,7 @@ import { Keyboard, StyleSheet, View } from 'react-native'
 import { UserRow } from '../../src/components/social'
 import { Badge, Button, Empty, ErrorBox, Field, Group, ListRow, P, Screen } from '../../src/components/ui'
 import { errorText, t } from '../../src/i18n/az'
-import { ApiFailure } from '../../src/lib/api'
+import { errorMessage } from '../../src/lib/errorMsg'
 import { searchBadgeLabel } from '../../src/lib/relationUi'
 import { social } from '../../src/lib/social'
 import { classifySearch } from '../../src/lib/username'
@@ -54,7 +54,7 @@ export default function FindFriendScreen() {
     } else if (res.error) {
       resultNode = (
         <ErrorBox
-          message={res.error instanceof ApiFailure ? res.error.message : String(res.error)}
+          message={errorMessage(res.error)}
         />
       )
     } else if (res.data?.result) {

@@ -93,7 +93,11 @@ function ResultInner() {
                 <P style={{ flex: 1 }}>{msTitle(m)}</P>
               </View>
             ))}
-            <P dim small>{settings.data?.show_in_feed ? t.ms.newFeed : t.ms.newProfile}</P>
+            {settings.data ? (
+              <P dim small>{settings.data.show_in_feed ? t.ms.newFeed : t.ms.newProfile}</P>
+            ) : settings.isError ? (
+              <P dim small>{t.ms.newProfile}</P>
+            ) : null}
           </Card>
         ) : null}
 

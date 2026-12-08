@@ -70,12 +70,22 @@ await new Promise((r) => server.listen(PORT, '127.0.0.1', r))
 
 let passed = 0
 const results = []
+// Dalğa 3 blokunda addımlar iki başqa səhifədə (wa, wb) gedir; xəta olanda onların ekranı çəkilir.
+let failPages = null
 async function step(name, fn) {
   const t0 = Date.now()
   try { await fn(); passed++; results.push(`ok   ${name} (${Date.now() - t0} ms)`) } catch (e) {
     results.push(`FAIL ${name}: ${e.message.split('\n')[0]}`)
     // Düşən addımın ekranı və brauzer xətaları: səbəbi tapmaq üçün (xüsusən proqram renderində WebGL itkisi).
-    try { await page.screenshot({ path: join(SHOTS, 'FAIL.png') }); console.log('Düşən addımın ekranı: FAIL.png; brauzer xətaları:', JSON.stringify(consoleErrors.slice(-8))) } catch { /* səhifə bağlıdır */ }
+    if (Array.isArray(failPages)) {
+      const saved = []
+      for (const [fileName, pageObj] of failPages) {
+        try { await pageObj.screenshot({ path: join(SHOTS, fileName) }); saved.push(fileName) } catch { /* səhifə bağlıdır */ }
+      }
+      if (saved.length) console.log(`Düşən addımın ekranı: ${saved.join(', ')}; brauzer xətaları:`, JSON.stringify(consoleErrors.slice(-8)))
+    } else {
+      try { await page.screenshot({ path: join(SHOTS, 'FAIL.png') }); console.log('Düşən addımın ekranı: FAIL.png; brauzer xətaları:', JSON.stringify(consoleErrors.slice(-8))) } catch { /* səhifə bağlıdır */ }
+    }
     throw e
   }
 }
@@ -904,6 +914,7 @@ try {
     w3ctxB = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, locale: 'az-AZ' })
     const wa = await w3ctx.newPage()
     const wb = await w3ctxB.newPage()
+    failPages = [['FAIL-a.png', wa], ['FAIL-b.png', wb]]
     const atid = (id) => wa.getByTestId(id)
     const btid = (id) => wb.getByTestId(id)
 
@@ -1025,6 +1036,7 @@ try {
       })
     }
   } finally {
+    failPages = null
     await w3ctx.close().catch(() => {})
     if (w3ctxB) await w3ctxB.close().catch(() => {})
     try { sql(`delete from auth.users where phone in ('${PHONE_DB}', '${HOST_DB}')`) } catch (e) { console.log('Dalğa 3 hesabları silinmədi: ' + e.message.split('\n')[0]) }

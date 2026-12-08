@@ -344,7 +344,7 @@ export const t = {
     title: 'Gündəlik', entries: 'Son qeydlər', empty: 'Hələ qeyd yoxdur. İlk testi bitirəndə burada görünəcək.',
     weak: 'Səhvlər harada çoxdur', weakEmpty: 'Zəif mövzu tapmaq üçün ən azı 5 cavab lazımdır.',
     grade: 'Qiymət', note: 'Qeyd', test: 'Test',
-    streak: (n: number) => `${n} gün ardıcıl`, streakNone: 'Bu gün bir sual həll et, seriya başlasın', medals: 'Nailiyyətlər', noMedals: 'İlk nailiyyət: 50 sual həll et və ya 7 gün ardıcıl işlə.', correctTotal: (n: number) => `${n} düz cavab`,
+    streak: (n: number) => `${n} gün ardıcıl`, streakNone: 'Bu gün bir sual həll et, seriya başlasın', medals: 'Nailiyyətlər', noMedals: 'İlk nailiyyət: 50 sual həll et və ya 7 gün ardıcıl işlə.', noMedalsFallback: 'Hələ nailiyyət yoxdur. Sual həll etməyə davam et.', correctTotal: (n: number) => `${n} düz cavab`,
     missStat: (rate: number, total: number) => `${rate}% səhv/boş · ${total} sual`, correctOf: (c: number, total: number) => `${c}/${total} düz`,
   },
   live: {
@@ -553,7 +553,9 @@ export const t = {
     remove: 'Dostluqdan çıxar', removeTitle: (name: string) => `${name} dostluqdan çıxarılsın?`,
     removeBody: 'Bir-birinizin nailiyyətlərini Bülletendə görməyəcəksiniz. Yenidən dost olmaq üçün təzə sorğu lazım olacaq.',
     requests: 'Dostluq sorğuları', requestsSub: (n: number) => (n > 0 ? `${n} gələn sorğu` : 'Gələn sorğu yoxdur'),
+    requestsFailed: 'Sorğuların sayı yüklənmədi.',
     tabIncoming: (n: number) => `Gələn · ${n}`, tabOutgoing: (n: number) => `Göndərilən · ${n}`,
+    tabIncomingPlain: 'Gələn', tabOutgoingPlain: 'Göndərilən',
     empty: 'Hələ dostun yoxdur', emptySub: 'Dostunu nömrəsi, istifadəçi adı və ya QR kodu ilə tap.',
     noIncoming: 'Gələn sorğu yoxdur', noIncomingSub: 'Kimsə sənə sorğu göndərəndə burada görünəcək.',
     noOutgoing: 'Göndərilmiş sorğu yoxdur', noOutgoingSub: 'Göndərdiyin sorğular cavab gələnə qədər burada qalır.',

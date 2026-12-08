@@ -45,7 +45,7 @@ export default function Diary() {
         </View>
         <Divider />
         <P small dim>{t.diary.medals}</P>
-        {medals.length === 0 ? <P dim small>{t.diary.noMedals}</P> : (
+        {medals.length === 0 ? <P dim small>{stats ? t.diary.noMedals : t.diary.noMedalsFallback}</P> : (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
             {medals.map((m) => <Badge key={m.key} tone="gold" icon="medal" label={m.label} />)}
           </View>

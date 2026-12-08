@@ -45,7 +45,7 @@ export function FriendList({
   const s = useSheet(makeStyles)
   const retriedRef = useRef<Set<string>>(new Set())
 
-  const { data, error, isLoading, isFetching, isFetchingNextPage, hasNextPage, fetchNextPage, refetch } = query
+  const { data, error, isLoading, isFetching, isFetchingNextPage, isFetchNextPageError, hasNextPage, fetchNextPage, refetch } = query
   const badCursor = error instanceof ApiFailure && error.code === 'bad_cursor'
 
   // Kursor köhnəlibsə (`bad_cursor`), siyahını bir dəfə başdan yeniləyirik (sonsuz dövrə düşmədən).
@@ -120,7 +120,10 @@ export function FriendList({
     <View style={s.footerErr}>
       <ErrorBox
         message={errorMessage(error)}
-        onRetry={() => { void fetchNextPage() }}
+        onRetry={() => {
+          if (isFetchNextPageError) void fetchNextPage()
+          else void refetch()
+        }}
       />
     </View>
   ) : undefined

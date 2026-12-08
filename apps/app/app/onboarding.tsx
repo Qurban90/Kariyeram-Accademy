@@ -7,6 +7,7 @@ import { t } from '../src/i18n/az'
 import { api, ApiFailure } from '../src/lib/api'
 import { useAuth } from '../src/lib/auth'
 import { crumb } from '../src/lib/diag'
+import { errorMessage } from '../src/lib/errorMsg'
 import { finishOnboarding } from '../src/lib/guest'
 import { signOutEverywhere } from '../src/lib/settings'
 import { space } from '../src/theme'
@@ -24,11 +25,16 @@ export default function Onboarding() {
   const handleSignOut = async () => {
     if (signingOutRef.current) return
     signingOutRef.current = true
+    setErr(null)
     try {
       try {
         await signOutEverywhere('local')
       } catch {
-        await signOut().catch(() => {})
+        try {
+          await signOut()
+        } catch (e2) {
+          setErr(errorMessage(e2))
+        }
       }
     } finally {
       signingOutRef.current = false
