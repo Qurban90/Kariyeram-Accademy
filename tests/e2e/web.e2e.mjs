@@ -124,9 +124,13 @@ async function signUp(pg, phone, name) {
 }
 
 try {
-  await step('qonaq giriş səhifəsinə yönləndirilir', async () => {
+  await step('qonaq qarşılamaya, oradan girişə yönləndirilir', async () => {
     await page.goto(`http://127.0.0.1:${PORT}/`)
-    await page.waitForURL('**/sign-in', { timeout: 20000 })
+    await page.waitForURL('**/welcome', { timeout: 20000 })
+    await tid('welcome-goal-dq').waitFor()
+    await shot('00-qarsilama')
+    await tid('welcome-have-account').click()
+    await page.waitForURL('**/sign-in**', { timeout: 20000 })
     await tid('phone').waitFor()
     await shot('01-giris')
   })

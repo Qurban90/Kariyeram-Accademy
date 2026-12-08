@@ -11,6 +11,7 @@ import { crumb } from '../src/lib/diag'
 import { t } from '../src/i18n/az'
 import { config } from '../src/config'
 import { api } from '../src/lib/api'
+import { markWelcomeSeen } from '../src/lib/guest'
 import { supabase } from '../src/lib/supabase'
 import { font, space } from '../src/theme'
 
@@ -82,6 +83,8 @@ export default function SignIn() {
     const { error: e } = await supabase.auth.verifyOtp(params)
     if (e) { crumb('otp_verify_fail', e.status ?? ''); setBusy(false); setError(authErrorText(e)); return }
     crumb('otp_verify_ok')
+    // Mövcud hesab çıxış etdikdən sonra qarşılama axınına düşməsin.
+    await markWelcomeSeen()
     // Açıq giriş aktı: bu cihazı aktiv et (köhnə cihaz audit ilə deaktiv olur). Razılıq yoxdursa onboarding-dən sonra təkrarlanır.
     await api.claimDevice().then(() => crumb('device_claim_ok'), () => crumb('device_claim_fail'))
     setBusy(false)

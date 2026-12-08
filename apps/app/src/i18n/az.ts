@@ -88,7 +88,7 @@ export const t = {
   },
   common: {
     retry: 'Yenidən cəhd et', cancel: 'Ləğv et', back: 'Geri', next: 'Növbəti', save: 'Yadda saxla',
-    loading: 'Yüklənir…', close: 'Bağla', continue: 'Davam et', yes: 'Bəli', no: 'Xeyr',
+    loading: 'Yüklənir…', close: 'Bağla', continue: 'Davam et', yes: 'Bəli', no: 'Xeyr', skip: 'Keç',
   },
   auth: {
     tagline: 'Hazırlığın virtual məktəbi',
@@ -109,6 +109,19 @@ export const t = {
     banned: 'Bu hesab dayandırılıb. Ətraflı məlumat üçün müəlliminiz və ya məktəb rəhbərliyi ilə əlaqə saxlayın.',
     smsDisabled: 'SMS xidməti hələ qoşulmayıb. E-poçtla daxil olun.',
     privacyNote: 'Davam etməklə İstifadə şərtləri və Məxfilik siyasəti ilə tanış olacaqsınız.',
+  },
+  welcome: {
+    step: (n: number, total: number) => `${n} / ${total}`,
+    lead: 'Üç qısa sual, sonra kiçik səviyyə testi. Hesab lazım deyil.',
+    goalQ: 'Nəyə hazırlaşırsan?',
+    goal: { dq: 'Dövlət qulluğu imtahanına', magistr: 'Magistratura imtahanına', both: 'Hər ikisinə' },
+    timeQ: 'Gündə nə qədər vaxt ayıra bilərsən?',
+    timeHint: 'Dərsə və suallara birlikdə.',
+    time: { 10: '10 dəqiqə', 20: '20 dəqiqə', 40: '40 dəqiqə və ya çox' },
+    levelQ: 'Hazırlığın hansı səviyyədədir?',
+    level: { new: 'Yeni başlayıram', some: 'Bir az hazırlaşmışam', strong: 'Yaxşı hazıram, məşq lazımdır' },
+    selected: 'seçilib',
+    haveAccount: 'Artıq hesabım var',
   },
   onboarding: {
     title: 'Xoş gəldiniz!', lead: 'Sinif jurnalında adınız necə yazılsın?',
