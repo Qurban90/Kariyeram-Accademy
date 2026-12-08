@@ -168,7 +168,7 @@ function GuestTestInner() {
 
   const item = items[i]
   if (!item) return null
-  const answerErr = err ? guestErrorText(guestFailure(err.code).kind) : undefined
+  const answerFail = err ? guestFailure(err.code) : null
 
   return (
     <View style={st.root}>
@@ -238,7 +238,21 @@ function GuestTestInner() {
             explanation={ans.explanation}
           />
         ) : null}
-        <ErrorBox message={answerErr} />
+        {answerFail ? (
+          <>
+            <ErrorBox
+              message={answerFail.retry ? t.guest.answerFailed : t.guest.answerFailedFinal}
+              onRetry={answerFail.retry && chosen !== null ? () => { void submit(chosen) } : undefined}
+            />
+            <Button
+              variant="quiet"
+              small
+              testID="diag-answer-without-test"
+              label={t.guest.withoutTest}
+              onPress={() => router.replace({ pathname: '/welcome/result', params: { reason: 'failed' } })}
+            />
+          </>
+        ) : null}
       </Screen>
     </View>
   )

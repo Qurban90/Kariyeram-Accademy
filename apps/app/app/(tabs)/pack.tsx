@@ -23,7 +23,7 @@ export default function Pack() {
     <Screen tab avatar title={t.pack.title}>
       {enr.error ? <ErrorBox message={(enr.error as Error).message} onRetry={() => { void enr.refetch() }} /> : null}
 
-      {active.length > 0 ? (
+      {enr.error && enr.data === undefined ? null : active.length > 0 ? (
         <Section title={t.pack.active}>
           <Group>
             {active.map((e) => (

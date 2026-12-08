@@ -71,7 +71,17 @@ export default function Profile() {
   const contact = session?.user.phone ? maskPhone(session.user.phone) : session?.user.email ?? ''
   const staff = profile?.role === 'teacher' || profile?.role === 'admin'
   const premium = isPremium(enr.data, new Date())
-  const replay = () => { void resetTour(); requestTourReplay(); router.navigate('/') }
+  // Serverə "bitməyib" qeydi çatmadan tur açılmamalıdır: tələbə turu tez keçsə "bitdi" sorğusu əvvəl çata bilər.
+  const replay = async () => {
+    setBusy('tour')
+    try {
+      await resetTour()
+      requestTourReplay()
+      router.navigate('/')
+    } finally {
+      setBusy(null)
+    }
+  }
 
   return (
     <Screen back title={t.profile.title}>
@@ -84,7 +94,7 @@ export default function Profile() {
 
       <LinkIdentity />
 
-      <Button variant="ghost" testID="tour-replay" label={t.tour.replay} onPress={replay} />
+      <Button variant="ghost" testID="tour-replay" label={t.tour.replay} onPress={replay} loading={busy === 'tour'} />
 
       {staff && (
         <>

@@ -460,9 +460,7 @@ export function Bar({ value, color }: { value: number; color?: string }) {
  * Ekranın tək əsas əməli: məzmunun altında, tab panelinin üstündə sabit durur. Qızılı düymə yalnız buradadır.
  * Telefonu bir əllə tutan tələbənin baş barmağı bura çatır; yuxarıdakı məzmun yalnız oxunur.
  */
-export function StepDock({ label, title, sub, action, onPress, loading, testID, tourId }: {
-  /** Başlığın üstündəki qısa qızılı etiket; verilmədikdə göstərilmir. */
-  label?: string
+export function StepDock({ title, sub, action, onPress, loading, testID, tourId }: {
   title: string; sub?: string; action: string; onPress: () => void; loading?: boolean; testID?: string
   /** Bələdçi turu üçün hədəf identifikatoru; xarici konteyneri qeydiyyata alır. */
   tourId?: TourTarget
@@ -473,7 +471,6 @@ export function StepDock({ label, title, sub, action, onPress, loading, testID, 
     <View ref={tourRef} style={s.dock}>
       <View style={s.dockIn}>
         <View style={{ gap: 2 }}>
-          {label ? <Text style={s.dockLabel}>{label}</Text> : null}
           <Text style={s.dockTitle} numberOfLines={2} accessibilityRole="header">{title}</Text>
           {sub ? <Text style={s.rowSub} numberOfLines={2}>{sub}</Text> : null}
         </View>
@@ -593,7 +590,6 @@ const makeS = (colors: Palette) => {
   dock: { backgroundColor: colors.surfaceHi, borderTopWidth: 1, borderTopColor: colors.goldLine, paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: space.md },
   dockPlain: { backgroundColor: colors.surface, borderTopColor: colors.line },
   dockIn: { gap: space.md, maxWidth: 760 - space.lg * 2, width: '100%', alignSelf: 'center' },
-  dockLabel: { color: colors.goldBright, fontSize: font.small, fontWeight: '600' },
   dockTitle: { color: colors.ivory, fontFamily: type.display, fontSize: 21, lineHeight: 27, letterSpacing: -0.1 },
   dockBtn: { minHeight: 54 },
   meterHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: space.md },

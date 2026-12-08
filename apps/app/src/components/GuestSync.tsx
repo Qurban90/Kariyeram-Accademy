@@ -4,7 +4,7 @@
  */
 import { useFocusEffect } from 'expo-router'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { AppState } from 'react-native'
+import { AccessibilityInfo, AppState } from 'react-native'
 import { t } from '../i18n/az'
 import { useAuth } from '../lib/auth'
 import { guestAction, readGuest, reconcileGuest } from '../lib/guest'
@@ -19,6 +19,7 @@ export function SyncPendingRow() {
   const { profile, refreshProfile } = useAuth()
   const [failed, setFailed] = useState(false)
   const [hasLocal, setHasLocal] = useState(false)
+  const [manualFailed, setManualFailed] = useState(false)
   const busyRef = useRef(false)
   const aliveRef = useRef(true)
   const profileRef = useRef(profile)
@@ -40,6 +41,7 @@ export function SyncPendingRow() {
       const action = guestAction(current)
       if (action === 'wait') return
       if (busyRef.current) return
+      if (manual) setManualFailed(false)
 
       const g = await readGuest()
       if (!aliveRef.current) return
@@ -47,6 +49,7 @@ export function SyncPendingRow() {
       setHasLocal(local)
       if (!local) {
         setFailed(false)
+        setManualFailed(false)
         return
       }
 
@@ -64,18 +67,32 @@ export function SyncPendingRow() {
         if (aliveRef.current) {
           setHasLocal(false)
           setFailed(false)
+          setManualFailed(false)
         }
       } else if (r) {
         if (aliveRef.current) {
           setFailed(false)
           setHasLocal(false)
+          setManualFailed(false)
         }
-        await refreshProfileRef.current()
+        try {
+          await refreshProfileRef.current()
+        } catch {
+          // Profil yenilənməsi alınmasa da nəticə artıq hesaba yazılıb; növbəti fokusda yenilənəcək.
+        }
       } else if (aliveRef.current) {
         setFailed(true)
+        if (manual) {
+          setManualFailed(true)
+          AccessibilityInfo.announceForAccessibility(t.guest.syncFailed)
+        }
       }
     } catch {
-      // Şəbəkə və ya profil yenilənmə xətası yuxarı ötürülmür; ekranın işini dayandırmır.
+      // Şəbəkə xətası yuxarı ötürülmür; ekranın işini dayandırmır.
+      if (manual && aliveRef.current) {
+        setManualFailed(true)
+        AccessibilityInfo.announceForAccessibility(t.guest.syncFailed)
+      }
     } finally {
       if (acquired) busyRef.current = false
     }
@@ -91,14 +108,16 @@ export function SyncPendingRow() {
 
   if (!showSyncPending({ action: guestAction(profile), hasLocal, failed })) return null
 
+  const sub = manualFailed ? t.guest.syncFailed : t.guest.syncPendingSub
+
   return (
     <Group>
       <ListRow
         testID="sync-pending"
         icon="repeat"
         title={t.guest.syncPending}
-        sub={t.guest.syncPendingSub}
-        label={t.guest.syncRetry}
+        sub={sub}
+        label={`${t.guest.syncPending}. ${sub} ${t.guest.syncRetry}`}
         onPress={() => { void attempt(true) }}
       />
     </Group>
