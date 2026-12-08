@@ -31,6 +31,8 @@ installCrashCapture()
 crumb('app_start')
 
 const PUBLIC = new Set(['sign-in', 'welcome'])
+// Hər kəsə açıq səhifələr (girişli və girişsiz): Google Play tələbi ilə hesab silmə səhifəsi.
+const OPEN = new Set(['account-delete'])
 
 /** Marşrut qoruyucusu: sessiya → razılıq → məktəb. */
 function Gate() {
@@ -73,7 +75,7 @@ function Gate() {
   }, [!!session, !!profile?.onboarded_at, welcomeSeen])
 
   useEffect(() => {
-    if (!ready) return
+    if (!ready || OPEN.has(first)) return
     let want: string | null = null
     if (!session) { if (welcomeSeen !== null && !PUBLIC.has(first)) want = welcomeSeen ? '/sign-in' : '/welcome' }
     else if (profile && !profile.onboarded_at) { if (first !== 'onboarding') want = '/onboarding' }
@@ -112,9 +114,9 @@ function Gate() {
   if (!session && welcomeSeen === null) return <Loading />
   // Marşrut hədəflə uyğun deyilsə Stack qurulmur: səhv ekranın bir anlıq açılıb bağlanması (və Android-də
   // screens fragment çöküşü) baş vermir. Yönləndirmə yuxarıdaki effect-dədir.
-  const routeOk = !session
+  const routeOk = OPEN.has(first) || (!session
     ? PUBLIC.has(first)
-    : !!profile && (!profile.onboarded_at ? first === 'onboarding' : !PUBLIC.has(first))
+    : !!profile && (!profile.onboarded_at ? first === 'onboarding' : !PUBLIC.has(first)))
   if (!routeOk) return <Loading />
   return <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.board }, animation: 'slide_from_right' }} />
 }

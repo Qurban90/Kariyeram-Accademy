@@ -1,13 +1,14 @@
 /** Məxfilik ayarları: qapalı profil, bülleten görünməsi, şərəf lövhəsi və isteğe bağlı razılıqlar. */
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { router } from 'expo-router'
 import { useRef, useState } from 'react'
-import { ErrorBox, Group, Loading, Screen, Section, ToggleRow } from '../../src/components/ui'
+import { ErrorBox, Group, ListRow, Loading, Screen, Section, ToggleRow } from '../../src/components/ui'
 import { t } from '../../src/i18n/az'
 import { api } from '../../src/lib/api'
 import { useAuth } from '../../src/lib/auth'
 import { errorMessage } from '../../src/lib/errorMsg'
 import { settingsApi, settingsKey, useSettings } from '../../src/lib/settings'
-import { invalidateAfter, type Settings } from '../../src/lib/social'
+import { invalidateAfter, useBlocks, type Settings } from '../../src/lib/social'
 import { supabase } from '../../src/lib/supabase'
 
 type RowKey = 'private' | 'feed' | 'board' | 'marketing' | 'recording'
@@ -20,6 +21,7 @@ export default function PrivacySettings() {
   const { profile, refreshProfile } = useAuth()
   const qc = useQueryClient()
   const s = useSettings()
+  const blocks = useBlocks()
   const consents = useQuery({
     queryKey: ['consents'],
     queryFn: async () => {
@@ -34,6 +36,7 @@ export default function PrivacySettings() {
 
   const active = (doc: string) => (consents.data ?? []).some((c) => c.doc === doc && !c.revoked_at)
   const boardOn = !!profile?.show_on_board
+  const blocksSub = blocks.data ? t.privacy.blocksSub(blocks.data.items.length) : undefined
 
   // Hər sətir öz gözləmə vəziyyətini saxlayır: optimist yeniləmə yoxdur, yalnız server cavabından sonra dəyişir.
   const runRow = async (key: RowKey, fn: () => Promise<void>) => {
@@ -134,6 +137,16 @@ export default function PrivacySettings() {
         </Group>
         <ErrorBox message={err?.group === 'other' ? err.text : null} />
       </Section>
+
+      <Group>
+        <ListRow
+          testID="blocks-open"
+          icon="ban"
+          title={t.privacy.blocks}
+          sub={blocksSub}
+          onPress={() => router.push('/settings/blocks')}
+        />
+      </Group>
     </Screen>
   )
 }
