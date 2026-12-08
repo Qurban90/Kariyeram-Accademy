@@ -41,6 +41,7 @@ Migrasiyalar (`supabase/migrations`), ardıcıllıqla:
 | Admin | `is_admin`, `admin_find_users`, `admin_suspend`, `admin_unsuspend`, `admin_set_role`, `admin_audit`, `admin_set_config` |
 | Dalğa 2 | `public_rate_take`, `diagnostic_items`, `diagnostic_check`, `complete_onboarding`, `set_tour_done`, `staff_set_question_diagnostic` |
 | Dalğa 3 (S1) | `_fold`, `_actor_ok`, `_user_rate`, `_premium`, `_text_ok`, `_username_check`, `_settings_json`, `settings_get`, `settings_profile`, `settings_privacy`, `settings_notify`, `set_avatar`, `clear_avatar`, `account_security` |
+| Dalğa 3 (S2) | `_ms_levels`, `_baku_today`, `_milestone`, `_stats_on_answer`, `_milestones_json`, `_session_milestones`, `_stats_json`, `_card_full`, `profile_view`; yeni versiyalar: `submit_answer`, `finish_session`, `library_open` |
 | Xidmət | `maintenance_cleanup` (pg_cron: `karyeram-cleanup`, hər gün 00:17 UTC) |
 | Canlı | `live_create_session`, `live_join`, `live_leave`, `live_set_state`, `live_settings`, `live_raise_hand`, `live_lower_hand`, `live_hands_queue`, `live_set_role`, `live_ban`, `live_chat_post`, `live_webhook_event`, `live_attendance` |
 
@@ -69,6 +70,15 @@ Migrasiyalar (`supabase/migrations`), ardıcıllıqla:
 - `_user_rate(user, bucket, per_min, per_day)` = `public_rate_take(sha256("<user>:<bucket>"), …, p_max_keys = 100 000 000)`: Dalğa 2 sayğacı, yeni limit cədvəli yoxdur; böyük `p_max_keys` girişsiz IP selinin istifadəçi yazılarını `capacity` ilə bağlamasının qarşısını alır. Limitlər: ad dəyişməsi 3/dəq, 5/gün; avatar 2/dəq, 10/gün.
 - `settings_profile`: əvvəl hər iki sahə yoxlanır, sonra bir blokda yazılır; unikal pozuntu bloku geri qaytarır (`username_taken`). `set_avatar` köhnə yolu qaytarır (Edge faylı silir); `clear_avatar` idempotent, limitsiz. `account_security` `auth.users.encrypted_password`-un boş olub-olmadığını qaytarır, heşi yox.
 - S3-ə qalan köməkçilər: `_blocked`, `_friends`, `_relation`, `_card` (friendships və user_blocks cədvəlləri S3 migrasiyasında yaranır).
+
+### Dalğa 3, S2: statistika və nailiyyətlər (migrasiya `20261209000002_stats_milestones.sql`)
+
+- `user_stats` (bir istifadəçi, bir sətir): `answered_total`, `correct_total`, `tests_finished`, `konspekt_opened`, `active_days`, `streak_current`, `streak_longest`, `study_ms`, `last_active_day` (Bakı tarixi). `user_library_reads (user_id, item_id)`: fərqli açılmış konspektlər. `feed_events`: nailiyyət reyestri və bülleten mənbəyi, `unique (user_id, kind, scope, level)`, `backfill`, sayğaclar (S4), `hidden_*` (S5). Hamısında RLS, siyasət yox, klientə bağlı.
+- Harada artır: `submit_answer` → `_stats_on_answer` (cavab sayı, düz sayı — imtahanda yox, `study_ms` = `least(server_ms, 300 000)` boş cavab daxil, aktiv gün və seriya yalnız boş olmayan cavabla, `solved`/`streak` hədləri); `finish_session` (ilk bitmədə `tests_finished`, imtahanın düz sayı, `exam` 80/90/100 monoton, `topic_done`); `library_open` (ilk açılışda `konspekt_opened`). Konspekt seriyaya sayılmır.
+- Üç RPC ən son versiyalarından köçürülüb: `submit_answer` və `library_open` ← `20261120000001`, `finish_session` ← `20261104000003`; yalnız sayğac çağırışları əlavədir, mövcud SQL testləri dəyişmədən keçir. `finish_session` cavabına `milestones` əlavə olunur; `result` və gündəlik dəyişmir.
+- Geriyə doldurma (migrasiyada): `user_library_reads` audit `library_open`-dan (mövcud konspektlər); `user_stats` hər profil üçün (`answers` ⋈ `test_sessions`; imtahanın düz cavabları yalnız bitmiş sessiyadan; seriya boşluq-ada üsulu); `feed_events` `backfill = true` (keçilmiş `solved`, `streak_longest`-ə qədər `streak`, fənn üzrə ən yaxşı imtahan, kartla tam görülmüş mövzular). `on conflict do nothing`: mövcud sətirlərə toxunmur, ikinci işə salma 0 dəyişiklik (test 20). Deploy anında köhnə funksiya ilə yazılan bir neçə cavab sayılmaya bilər.
+- İsti yol: `_stats_on_answer` PK ilə **bir** `UPDATE` (kilid onun içində), `feed_events`-ə yazı yalnız həd keçiləndə; hesab sətri yoxdursa bir dəfə `insert`. Ölçüm `scripts/bench-answer.sh` (lokal klaster; 300 tələbə, 150 000 cavab/baxış/kart; yalnız `submit_answer`, 6 000 çağırış): p50 0.218 → 0.265 ms və 0.215 → 0.268 ms, p95 0.310 → 0.352 ms və 0.260 → 0.306 ms (iki qaçış; ≈ +0.045 ms, RPC vaxtının ≈ 15 %-i). Uçdan-uca (HTTP, `tests/load`) ölçülməyib. Migrasiya (geriyə doldurma daxil) bu məlumatda ≈ 0.3 s.
+- `profile_view(p_viewer, p_no)`: S2-də yalnız özü; `_card_full` (S3-də `_card(v, t)` onun üzərində qurulacaq), `_stats_json` (`streak_shown`), `_milestones_json`.
 
 ## Saxlama siyasəti
 

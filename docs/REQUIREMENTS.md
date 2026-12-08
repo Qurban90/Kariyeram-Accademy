@@ -99,7 +99,15 @@ Prioritet: M (Must), S (Should), C (Could).
 | ID | Tələb | P | Qəbul meyarı | Status |
 | --- | --- | --- | --- | --- |
 | FR-070 | Şərəf lövhəsi (həftəlik, fənn üzrə) | S | Wilson aşağı sərhədi, min 30 cavab; yalnız razılıq verənlər, qısa ad, ID yoxdur | Hazır (DB + API + UI, E2E) |
-| FR-071 | Medallar və ardıcıl günlər | C | Alqoritm | Hazır (core + gündəlik UI; son 100 test əsasında) |
+| FR-071 | Medallar və ardıcıl günlər | C | Alqoritm | Hazır (core + gündəlik UI; son 100 test əsasında). Dalğa 3-də FR-090/FR-091 ilə əvəz olunur (server statistikası); UI keçidi B-dədir |
+
+### Statistika və nailiyyətlər (Dalğa 3, T7/T8; CONTRACTS-WAVE-3 3, 4)
+
+| ID | Tələb | P | Qəbul meyarı | Status |
+| --- | --- | --- | --- | --- |
+| FR-090 | Server statistikası: həll olunmuş sual, düz cavab, oxuma vaxtı (server vaxtı, sual başına ≤ 5 dəq), açılmış konspekt, bitmiş test, aktiv gün, cari və ən uzun seriya (Bakı günü, yalnız cavab) | M | Telefon hesablaması əvəz olunur; imtahanda düz sayı yalnız bitəndə; köhnə istifadəçilər geriyə doldurulur | Server hazır (S2: DB testi 20, `profile/get`); UI keçidi B-dədir (progress.ts silinəcək) |
+| FR-091 | Nailiyyətlər yalnız real məlumatdan: 50/200/500/1000/2500/5000 sual, 7/30/100 gün seriya, sınaq 80/90/100 % (≥ 20 sual), mövzunun tam bitməsi (≥ 10 sual) | S | Təkrarsız (DB unikal açarı); geriyə doldurulanlar bülletendə görünmür; `session/finish` qazanılanları qaytarır | Server hazır (S2); bülleten S4-də |
+| FR-092 | Öz profili: kart, statistika, nailiyyətlər (`profile/get`) | M | `correct_total` yalnız özünə; köhnə seriya göstərilmir | Server hazır (S2, yalnız özü); başqasının profili S3 |
 
 ### Ayarlar və profil (Dalğa 3, T9; CONTRACTS-WAVE-3)
 
@@ -143,6 +151,7 @@ Prioritet: M (Must), S (Should), C (Could).
 | SEC-010 | Girişsiz marşrutlar yalnız diaqnostika hovuzunu verir; bankın qalanı bağlı qalır | DB testi (RLS + RPC) | Hazır (DB testi 17) |
 | SEC-011 | Girişsiz marşrutlarda IP limiti (dəqiqədə 10, gündə 100), sui-istifadədə fail-closed | DB + vahid test | Hazır kodda; istehsalda IP başlığı yoxlanmayıb (R-16) |
 | SEC-012 | Avatar faylında metadata (EXIF/GPS/XMP) qalmır; fayl adı istifadəçini göstərmir; bucket siyahısı bağlıdır | Vitest (`jpeg.test.ts`), DB testi 19 | Hazır kodda (şəkil deşifrə olunmur; real Storage-də yoxlanmayıb) |
+| SEC-014 | İmtahan ortasında heç bir sayğac cavabın düzlüyünü göstərmir | DB testi 20 | Hazır (S2) |
 | SEC-013 | Yeni sosial cədvəllər klientə bağlıdır (RLS, siyasət yox), bütün yeni RPC-lər yalnız service_role | DB testi 19 | Hazır (S1 cədvəlləri) |
 | SEC-008 | Android ekran şəkli qadağası, iOS aşkarlama | expo-screen-capture | Qismən (kod var; native cihazda yoxlanmayıb) |
 | PRIV-001 | Minimal məlumat: ad, e-poçt və/və ya telefon | Sxem | Hazır |

@@ -41,7 +41,7 @@
 | `session/start` | `device, subject, mode: topic\|mixed\|mistakes\|exam, topicIds?, size?: 10\|20\|30\|50\|100` | `{session_id, total}` | Bir aktiv sessiya |
 | `question/next` | `device, session` | sual və ya `{done, time_up?}` | Gündəlik limit, sürət yoxlaması |
 | `answer` | `device, session, question, chosen: 0..5\|null, ms, chars` | `{accepted, done, correct?, correct_display?, explanation?, option_explanations?, law_ref?, trap?}` | İmtahanda yalnız `accepted, done` |
-| `session/finish` | `session` | nəticə (`already: true` təkrar çağırışda) | İdempotent |
+| `session/finish` | `session` | nəticə (`already: true` təkrar çağırışda) + Dalğa 3: `milestones: Milestone[]` | İdempotent. `milestones` = bu sessiya ərzində qazanılan nailiyyətlər (`created_at` sessiyanın başlanğıcı ilə bitməsi arasında, `backfill = false`), təkrar çağırışda da; köhnə klient sahəni nəzərə almır. Gündəliyə və `test_sessions.result`-a yazılmır |
 | `session/review` | `session` | `{watermark, items[]}` | Yalnız bitmiş sessiya, görülmüş suallar |
 | `progress` | yoxdur | `{topics[]: topic_id, subject_id, open, total, seen, correct, due}` | Yalnız saylar; tələbə tokendən götürülür |
 | `question/report` | `question, reason: wrong_answer\|typo\|unclear\|outdated\|other, note?` | `{ok}` | Yalnız tələbəyə göstərilmiş sual; gündə 30; təkrar göndəriş əvvəlkini yeniləyir |
@@ -96,6 +96,17 @@ Mənbə: `_shared/settings.ts`, RPC-lər `20261209000001_social_profile.sql`. Qa
 
 - **İstifadəçi adı qaydası:** `^[a-z0-9][a-z0-9._]{1,18}[a-z0-9]$`, ən azı bir hərf, ardıcıl iki `.`/`_` yox. İlk təyin limitsizdir; sonra hər təyin 14 gündə bir. Silmə həmişə mümkündür, amma tarixi yeniləyir ("sil + yenisini qoy" limitdən yan keçmir). Köhnə ad 30 gün başqasına verilmir (sahibi geri ala bilər). `username_next_change_at` = son dəyişmə + 14 gün (keçibsə `null`).
 - **Parol (H4, ADR 0012):** Edge marşrutu yoxdur; Supabase Auth çağırışları (`reauthenticate` → `updateUser({ password, nonce })`, `signInWithPassword`). Auth xəta kodları (`weak_password`, `same_password`, `reauthentication_not_valid`, `invalid_credentials`) GoTrue-dandır.
+
+### Profil və statistika (Dalğa 3, S2)
+
+| Marşrut | Gövdə | Cavab | Xəta / qeyd |
+| --- | --- | --- | --- |
+| `profile/get` | `no?: int 1..9 999 999 999` (yoxdursa özü) | `ProfileView` | S2-də yalnız özü: başqasının nömrəsi `404 not_found` (S3 görünmə matrisi ilə açır). Baxan tokendən; UUID cavabda yoxdur, kartda `avatar_url` |
+
+- `ProfileView` = `{ relation: 'self', card: UserCard, full: true, stats: Stats, milestones: Milestone[], friends_count: 0, friends_since: null }` (S2-də dost sayı həmişə 0; S3 dəyişir).
+- `UserCard` = `{ no, name, username, avatar_url, premium, role: 'teacher' | 'admin' | null, private }`; `name` boşdursa `Tələbə <no>`.
+- `Stats` = `{ answered_total, correct_total (yalnız özünə rəqəm), study_minutes = floor(study_ms / 60000), konspekt_opened, tests_finished, active_days, streak_current, streak_longest, last_active_day }`. `streak_current` oxunuşda: `last_active_day` dünəndən köhnədirsə `0`.
+- `Milestone` = `{ id, kind: 'solved' | 'streak' | 'exam' | 'topic_done', scope, level, payload, at }`. Payload: `solved {total}`, `streak {days}`, `exam {subject, subject_name, percent, total}`, `topic_done {topic_name, subject_name, total}`. Profildə bütün öz nailiyyətləri (geriyə doldurulanlar daxil), ən yenidən.
 
 ### Profil JSON sahələri (Dalğa 2)
 

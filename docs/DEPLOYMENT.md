@@ -145,6 +145,13 @@ cd apps/app && npx eas build --profile production --platform all
 5. **Moderasiya siyahısı (`moderation_terms`):** repoya yazılmır. Sahib 30–100 sözlük siyahı verəndə SQL Editor ilə: `insert into public.moderation_terms (term) values ('<söz>') on conflict do nothing;` (kiçik hərflə, 2..40 simvol). O vaxta qədər yalnız keçid süzgəci və qadağan istifadəçi adları işləyir.
 6. **Deploydan sonra yoxlama:** (a) bir hesabla `settings/get` → `200`, `is_private: false`, `show_in_feed: true`; (b) telefondan avatar yükləyin → cavabdakı `avatar_url` brauzerdə açılır, faylı endirib metadata yoxlayın (məs. `exiftool`: EXIF/GPS yoxdur); (c) `curl "$URL/storage/v1/object/list/avatars" -H "apikey: $ANON" -H "authorization: Bearer $ANON" -d '{"prefix":"a/"}'` boş siyahı və ya xəta qaytarmalıdır (siyahı bağlıdır); (d) eyni istifadəçi adını iki hesabla təyin edin → ikinci `409 username_taken`.
 
+## Dalğa 3, S2: statistika və nailiyyətlər (migrasiya `20261209000002`)
+
+1. **Sıra:** S1 migrasiyasından sonra (`_premium` ondadır), eyni `deploy-backend` qaçışında ola bilər. Migrasiya `submit_answer`, `finish_session`, `library_open`-u əvəz edir; köhnə klient üçün cavab forması eynidir (yalnız `session/finish`-ə `milestones` əlavə olunur).
+2. **Geriyə doldurma** migrasiyanın içindədir (bir tranzaksiya). Lokal ölçüm: 300 tələbə / 150 000 cavab ≈ 0.3 s; pilot bazası daha kiçikdir. Mövcud cədvəllər yalnız oxunur; yeni cədvəllərə FK yaradılarkən `profiles` və `library_items` qısa SHARE ROW EXCLUSIVE alır (`lock_timeout 5s`). Deploy anında köhnə funksiya ilə yazılan bir neçə cavab sayğaca düşməyə bilər (qəbul olunmuş qalıq).
+3. **Yoxlama (SQL Editor):** `select count(*) from public.profiles p left join public.user_stats s on s.user_id = p.id where s.user_id is null;` → 0; `select kind, count(*) from public.feed_events group by kind;` (hamısı `backfill = true` olmalıdır: `select count(*) from public.feed_events where not backfill;` deploydan dərhal sonra 0). Bir test bitirin → `session/finish` cavabında `milestones` massivi; `profile/get` → `stats.answered_total` artıb.
+4. **Rəqəmlər dəyişə bilər:** köhnə telefon hesablaması (test bitən günlər) ilə yeni server seriyası (cavab verilən günlər) fərqlidir; mənbə serverdir, uzlaşdırma yoxdur (kontrakt 4).
+
 ## 6. Geri qaytarma
 
 - Funksiyalar: əvvəlki commit-dən yenidən deploy.
