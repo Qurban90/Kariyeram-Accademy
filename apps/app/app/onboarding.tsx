@@ -7,6 +7,7 @@ import { t } from '../src/i18n/az'
 import { api, ApiFailure } from '../src/lib/api'
 import { useAuth } from '../src/lib/auth'
 import { crumb } from '../src/lib/diag'
+import { finishOnboarding } from '../src/lib/guest'
 import { space } from '../src/theme'
 
 export default function Onboarding() {
@@ -27,6 +28,8 @@ export default function Onboarding() {
       await api.consent(docs, n)
       crumb('consent_ok')
       await api.claimDevice().catch(() => {})
+      // Qonaq seçimləri və mini test cavabları hesaba yazılır (ən çoxu 10 san); nəticədən asılı olmayaraq davam edirik (xətada lokal məlumat qalır və sonra yenidən göndərilir).
+      await Promise.race([finishOnboarding(), new Promise<null>((resolve) => setTimeout(() => resolve(null), 10_000))])
       await refreshProfile()
       crumb('nav_hall')
       router.replace('/')

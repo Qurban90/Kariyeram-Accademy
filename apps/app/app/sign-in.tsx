@@ -3,6 +3,7 @@
  * Yeni istifadəçi avtomatik yaradılır; profil DB trigger-i ilə qurulur.
  */
 import { isEmail, normalizeAzPhone } from '@karyeram/core/src/phone.ts'
+import { useLocalSearchParams } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { Lockup } from '../src/components/Brand'
@@ -11,6 +12,7 @@ import { crumb } from '../src/lib/diag'
 import { t } from '../src/i18n/az'
 import { config } from '../src/config'
 import { api } from '../src/lib/api'
+import { markWelcomeSeen } from '../src/lib/guest'
 import { supabase } from '../src/lib/supabase'
 import { font, space } from '../src/theme'
 
@@ -29,6 +31,7 @@ function authErrorText(e: { status?: number; code?: string; message?: string }):
 }
 
 export default function SignIn() {
+  const { intent } = useLocalSearchParams<{ intent?: string }>()
   const [method, setMethod] = useState<Method>(config.authPhone ? 'phone' : 'email')
   const [phone, setPhone] = useState('')
   const [email, setEmail] = useState('')
@@ -82,6 +85,8 @@ export default function SignIn() {
     const { error: e } = await supabase.auth.verifyOtp(params)
     if (e) { crumb('otp_verify_fail', e.status ?? ''); setBusy(false); setError(authErrorText(e)); return }
     crumb('otp_verify_ok')
+    // Mövcud hesab çıxış etdikdən sonra qarşılama axınına düşməsin.
+    await markWelcomeSeen()
     // Açıq giriş aktı: bu cihazı aktiv et (köhnə cihaz audit ilə deaktiv olur). Razılıq yoxdursa onboarding-dən sonra təkrarlanır.
     await api.claimDevice().then(() => crumb('device_claim_ok'), () => crumb('device_claim_fail'))
     setBusy(false)
@@ -93,7 +98,7 @@ export default function SignIn() {
       <View style={{ flex: 1, gap: space.xl }}>
         <View style={{ gap: space.lg, paddingTop: space.md }}>
           <Lockup variant="row" />
-          <H style={st.headline}>{t.auth.tagline}</H>
+          <H style={st.headline}>{intent === 'save' ? t.auth.saveTagline : t.auth.tagline}</H>
         </View>
 
         <View style={{ flex: 1, justifyContent: 'flex-end', gap: space.lg }}>

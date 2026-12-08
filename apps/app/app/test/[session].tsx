@@ -4,16 +4,16 @@
  */
 import { router, useLocalSearchParams } from 'expo-router'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { AppState, Pressable, StyleSheet, View } from 'react-native'
+import { AppState, StyleSheet, View } from 'react-native'
+import { AnswerFeedback, AnswerOptions, makeQuestionStyles } from '../../src/components/QuestionParts'
 import { Text } from '../../src/components/Text'
 import { useScreenGuard } from '../../src/components/ScreenGuard'
-import { Badge, Bar, Button, Dock, ErrorBox, Field, Group, Icon, IconButton, Loading, P, RoomTheme, Screen, SelectRow, Sheet, usePalette, useSheet } from '../../src/components/ui'
+import { Badge, Bar, Button, Dock, ErrorBox, Field, Group, IconButton, Loading, P, RoomTheme, Screen, SelectRow, Sheet, usePalette, useSheet } from '../../src/components/ui'
 import { t } from '../../src/i18n/az'
 import { api, ApiFailure, type AnswerResult, type Question, type ReportReason } from '../../src/lib/api'
 import { tapResult, tapSelect } from '../../src/lib/haptics'
-import { font, radius, space, type Palette } from '../../src/theme'
+import { font, space, type Palette } from '../../src/theme'
 
-const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F']
 const REASONS: ReportReason[] = ['wrong_answer', 'typo', 'unclear', 'outdated', 'other']
 type Phase = 'loading' | 'asking' | 'sending' | 'feedback' | 'finishing' | 'blocked'
 
@@ -25,6 +25,7 @@ function mmss(s: number) {
 function TestRunnerInner() {
   const colors = usePalette()
   const st = useSheet(makeSt)
+  const qs = useSheet(makeQuestionStyles)
   const { session, subject, from } = useLocalSearchParams<{ session: string; subject?: string; from?: string }>()
   useScreenGuard('test')
   const [phase, setPhase] = useState<Phase>('loading')
@@ -174,51 +175,15 @@ function TestRunnerInner() {
           {exam && <Badge tone="gold" icon="timer" label={t.test.examNote} />}
         </View>
 
-        <Text style={st.stem} selectable={false} testID="stem">{q.stem}</Text>
+        <Text style={qs.stem} selectable={false} testID="stem">{q.stem}</Text>
 
-        <View style={{ gap: space.sm }} accessibilityRole="radiogroup">
-          {q.options.map((o, i) => {
-            const isChosen = chosen === i
-            // Nəticə rənglə yanaşı işarə və yazı ilə də göstərilir (WCAG 1.4.1: yalnız rəngə bağlı məlumat olmaz).
-            const right = !!showResult && i === fb!.correct_display
-            const wrong = !!showResult && isChosen && !right
-            let border: string = colors.line, bg: string = colors.surface
-            if (right) { border = colors.ok; bg = colors.okWash }
-            else if (wrong) { border = colors.bad; bg = colors.badWash }
-            else if (isChosen) { border = colors.gold; bg = colors.goldWash }
-            const oe = showResult ? fb!.option_explanations?.[i] : undefined
-            const verdict = right ? (isChosen ? `${t.test.rightAnswer}, ${t.test.yourAnswer.toLocaleLowerCase('az')}` : t.test.rightAnswer) : wrong ? t.test.yourAnswer : null
-            return (
-              <Pressable key={i} testID={`opt-${i}`} accessibilityRole="radio" aria-checked={isChosen} aria-disabled={phase !== 'asking'}
-                accessibilityLabel={verdict ? `${LETTERS[i]}. ${o}. ${verdict}` : `${LETTERS[i]}. ${o}`}
-                onPress={phase === 'asking' ? () => { if (chosen !== i) tapSelect(); setChosen(i) } : undefined}
-                style={[st.opt, { borderColor: border, backgroundColor: bg }, (right || wrong) && { borderWidth: 2 }]}>
-                {right || wrong ? (
-                  <View style={[st.letter, { backgroundColor: right ? colors.ok : colors.bad, borderColor: right ? colors.ok : colors.bad }]}>
-                    <Icon name={right ? 'check' : 'x'} size={18} color={colors.surfaceTop} strokeWidth={2.6} />
-                  </View>
-                ) : (
-                  <View style={[st.letter, isChosen && { backgroundColor: colors.gold, borderColor: colors.gold }]}><Text style={[st.letterTxt, isChosen && { color: colors.ink }]}>{LETTERS[i]}</Text></View>
-                )}
-                <View style={{ flex: 1, gap: 4 }}>
-                  <Text style={st.optTxt} selectable={false}>{right || wrong ? `${LETTERS[i]}. ${o}` : o}</Text>
-                  {verdict ? <Text testID={right ? 'verdict-right' : 'verdict-wrong'} style={[st.verdict, { color: right ? colors.ok : colors.bad }]}>{verdict}</Text> : null}
-                  {oe ? <Text style={st.optExp}>{oe}</Text> : null}
-                </View>
-              </Pressable>
-            )
-          })}
-        </View>
+        <AnswerOptions options={q.options} chosen={chosen} locked={phase !== 'asking'}
+          result={showResult && fb ? { correctIndex: fb.correct_display ?? -1, explanations: fb.option_explanations } : undefined}
+          onPick={(i) => { if (chosen !== i) tapSelect(); setChosen(i) }} />
 
-        {showResult && (
-          <View style={[st.feedback, { borderColor: fb!.correct ? colors.ok : colors.bad }]} accessibilityLiveRegion="polite" testID="feedback">
-            <Text style={[st.fbTitle, { color: fb!.correct ? colors.ok : chosen === null ? colors.warn : colors.bad }]}>
-              {fb!.correct ? t.test.correct : chosen === null ? t.test.blank : t.test.wrong}
-            </Text>
-            {fb!.explanation ? <P><Text style={{ fontWeight: '700' }}>{t.test.explanation}: </Text>{fb!.explanation}</P> : null}
-            {fb!.law_ref ? <P dim small>{t.test.lawRef}: {fb!.law_ref}</P> : null}
-          </View>
-        )}
+        {showResult && fb && typeof fb.correct === 'boolean' ? (
+          <AnswerFeedback correct={fb.correct} blank={chosen === null} explanation={fb.explanation ?? null} lawRef={fb.law_ref} />
+        ) : null}
 
         <ErrorBox message={err?.message} />
 
@@ -243,17 +208,8 @@ function TestRunnerInner() {
 
 const makeSt = (colors: Palette) => StyleSheet.create({
   timer: { color: colors.ivory, fontVariant: ['tabular-nums'], fontFamily: font.serif, fontSize: font.h3 + 1, paddingHorizontal: space.sm },
-  stem: { color: colors.ivory, fontSize: 19, lineHeight: 29, fontWeight: '500' },
-  opt: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md, minHeight: 56, padding: space.md + 2, borderRadius: radius.md + 2, borderWidth: 1 },
-  verdict: { fontSize: font.small, fontWeight: '700' },
   act: { minHeight: 54 },
   headRight: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
-  letter: { width: 32, height: 32, borderRadius: 16, borderWidth: 1, borderColor: colors.lineStrong, alignItems: 'center', justifyContent: 'center' },
-  letterTxt: { color: colors.ivoryDim, fontWeight: '600' },
-  optTxt: { color: colors.ivory, fontSize: font.body, lineHeight: 23, paddingTop: 4 },
-  optExp: { color: colors.ivoryDim, fontSize: font.small, lineHeight: 20 },
-  feedback: { borderWidth: 1, borderRadius: radius.lg, padding: space.lg, gap: space.sm, backgroundColor: colors.surface },
-  fbTitle: { fontSize: font.h2, fontFamily: font.serif },
 })
 
 /** Qapının arxası işıqlı sinifdir: bu ekran sinif palitrası ilə açılır. */

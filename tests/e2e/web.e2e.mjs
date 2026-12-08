@@ -4,7 +4,7 @@
  * İşə salma: bash tests/e2e/run.sh
  */
 import { execFileSync } from 'node:child_process'
-import { createReadStream, existsSync, mkdirSync, statSync } from 'node:fs'
+import { createReadStream, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { extname, join, resolve } from 'node:path'
 import { createRequire } from 'node:module'
@@ -23,6 +23,24 @@ const DB = process.env.DB_URL
 const PORT = 8099
 const PHONE_LOCAL = '050 000 00 03'
 const PHONE_DB = '994500000003'
+const APP_VERSION = JSON.parse(readFileSync(join(ROOT, 'apps/app/app.json'), 'utf8')).expo.version
+/** apps/app/.env faylındakı açar=dəyər sətirlərini obyektə yığır (tests/e2e/run.sh yazır). */
+function readAppEnv() {
+  const out = {}
+  const file = join(ROOT, 'apps/app/.env')
+  if (!existsSync(file)) return out
+  for (const raw of readFileSync(file, 'utf8').split(/\r?\n/)) {
+    const line = raw.trim()
+    if (!line || line.startsWith('#')) continue
+    const eq = line.indexOf('=')
+    if (eq <= 0) continue
+    const k = line.slice(0, eq).trim()
+    let v = line.slice(eq + 1).trim()
+    if (v.length >= 2 && ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'")))) v = v.slice(1, -1)
+    out[k] = v
+  }
+  return out
+}
 if (!DB) throw new Error('DB_URL tələb olunur (tests/e2e/run.sh)')
 if (!existsSync(join(DIST, 'index.html'))) throw new Error('apps/app/dist yoxdur: əvvəlcə expo export')
 mkdirSync(SHOTS, { recursive: true })
@@ -109,6 +127,13 @@ async function roomTab(which, pg = page) {
   await pg.locator(`[data-testid="room-tab-${which}"][aria-selected="true"]`).waitFor({ timeout: 10000 })
 }
 
+/** Bələdçi turu hər yeni hesab üçün Əsas ekran yüklənəndən ~0.5 san sonra bir dəfə açılır; onu bağlayır. */
+async function skipTour(pg) {
+  await pg.getByTestId('tour-skip').waitFor({ timeout: 20000 })
+  await pg.getByTestId('tour-skip').click()
+  await pg.getByTestId('tour-step').waitFor({ state: 'detached', timeout: 10000 })
+}
+
 /** UI ilə qeydiyyat: telefon OTP + razılıqlar. */
 async function signUp(pg, phone, name) {
   await pg.goto(`http://127.0.0.1:${PORT}/sign-in`)
@@ -120,15 +145,60 @@ async function signUp(pg, phone, name) {
   await pg.getByTestId('name').fill(name)
   for (const c of ['c-terms', 'c-privacy', 'c-age']) await pg.getByTestId(c).click()
   await pg.getByTestId('enter-school').click()
-  await pg.getByTestId('door-live').waitFor({ timeout: 20000 })
+  await pg.getByTestId('readiness').waitFor({ timeout: 20000 })
+  await skipTour(pg)
 }
 
 try {
-  await step('qonaq giriş səhifəsinə yönləndirilir', async () => {
+  await step('qonaq qarşılamaya, oradan girişə yönləndirilir', async () => {
     await page.goto(`http://127.0.0.1:${PORT}/`)
-    await page.waitForURL('**/sign-in', { timeout: 20000 })
+    await page.waitForURL('**/welcome', { timeout: 20000 })
+    await tid('welcome-goal-dq').waitFor()
+    await shot('00-qarsilama')
+    await tid('welcome-have-account').click()
+    await page.waitForURL('**/sign-in**', { timeout: 20000 })
     await tid('phone').waitFor()
     await shot('01-giris')
+  })
+
+  await step('qonaq: hook sualları → mini test → nəticə → giriş', async () => {
+    const gctx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'az-AZ' })
+    try {
+      const gp = await gctx.newPage()
+      await gp.goto(`http://127.0.0.1:${PORT}/`)
+      await gp.waitForURL('**/welcome', { timeout: 20000 })
+      await gp.getByTestId('welcome-goal-dq').waitFor({ timeout: 20000 })
+      await gp.getByTestId('welcome-goal-dq').click()
+      await gp.getByTestId('welcome-time-20').waitFor({ timeout: 10000 })
+      await gp.getByTestId('welcome-time-20').click()
+      await gp.getByTestId('welcome-level-some').waitFor({ timeout: 10000 })
+      await gp.getByTestId('welcome-level-some').click()
+      await gp.waitForURL('**/welcome/test', { timeout: 20000 })
+      await gp.locator('[data-testid="diag-stem"], [data-testid="diag-without-test"], [data-testid="guest-save"]').first().waitFor({ timeout: 20000 })
+      if (await gp.getByTestId('diag-stem').isVisible()) {
+        await gp.getByTestId('diag-opt-0').click()
+        await gp.getByTestId('diag-confirm').click()
+        await gp.getByTestId('diag-feedback').waitFor({ timeout: 20000 })
+        await gp.getByTestId('diag-skip').click()
+      } else if (await gp.getByTestId('diag-without-test').isVisible()) {
+        await gp.getByTestId('diag-without-test').click()
+      }
+      await gp.waitForURL('**/welcome/result**', { timeout: 20000 })
+      await gp.getByTestId('guest-save').waitFor({ timeout: 20000 })
+      const rawHooks = await gp.evaluate(() => localStorage.getItem('karyeram.hooks'))
+      expect(typeof rawHooks === 'string', 'karyeram.hooks localStorage-da tapılmadı')
+      const parsedHooks = JSON.parse(rawHooks)
+      expect(
+        parsedHooks?.goal === 'dq' && parsedHooks?.dailyMinutes === 20 && parsedHooks?.level === 'some',
+        `qonaq seçimləri uyğun deyil: ${rawHooks}`,
+      )
+      await gp.screenshot({ path: join(SHOTS, '01b-qonaq-netice.png') })
+      await gp.getByTestId('guest-save').click()
+      await gp.waitForURL('**/sign-in**', { timeout: 20000 })
+      await gp.getByTestId('phone').waitFor({ timeout: 20000 })
+    } finally {
+      await gctx.close()
+    }
   })
 
   await step('yanlış nömrə klientdə rədd olunur', async () => {
@@ -159,6 +229,10 @@ try {
     await shot('03-razilig')
     await tid('enter-school').click()
     await tid('door-informatika').waitFor({ timeout: 20000 })
+    await tid('tour-step').waitFor({ timeout: 20000 })
+    await shot('04a-tur')
+    expect((await tid('tour-step').innerText()).startsWith('1 / '), 'tur birinci addımdan başlamadı')
+    await skipTour(page)
     expect(sql(`select count(*) from public.consents c join auth.users u on u.id = c.user_id where u.phone = '${PHONE_DB}'`) === '3', 'razılıqlar yazılmadı')
     expect(sql(`select display_name from public.profiles p join auth.users u on u.id = p.id where u.phone = '${PHONE_DB}'`) === 'Test Tələbə', 'ad saxlanmadı')
     expect(sql(`select count(*) from public.devices d join auth.users u on u.id = d.student_id where u.phone = '${PHONE_DB}' and d.active`) === '1', 'cihaz aktiv edilmədi')
@@ -365,7 +439,7 @@ try {
       expect(marks === 1, 'seçilən variantda yazılı nəticə (verdict-right / verdict-wrong) yoxdur')
       expect(await tid('verdict-right').count() === 1, 'düzgün variant yazı ilə göstərilmir')
       if (i === 0) {
-        // Test ekranında su nişanı göstərilmir; yalnız görünən element sayılır: altda gizli qalan Paket tabının hesab sətrində də "№" var, o, su nişanı deyil.
+        // Test ekranında su nişanı göstərilmir; yalnız görünən elementlər sayılır ki, altda gizli qalan başqa ekranların mətni qarışmasın.
         expect(await page.getByText(/№ \d+/).filter({ visible: true }).count() === 0, 'test ekranında su nişanı görünür')
         await shot('06-test-izah')
         // Sual xətası bildirişi (FR-059): başlıqdakı bayraq düyməsi pəncərəni açır, səbəb seçilir, göndərilir, pəncərə bağlanır.
@@ -433,17 +507,34 @@ try {
     await page.getByText(/^Sual 2 \/ \d+$/).waitFor({ timeout: 15000 })
   })
 
-  await step('paket və kabinet: yanlış kod Paket tabında rədd olunur, Kabinetdə ixrac faylı endirilir', async () => {
+  await step('paket və kabinet: Paket tabında status və müqayisə (kod sahəsi yoxdur), Kabinet profil şəklindən açılır, ixrac faylı endirilir', async () => {
     await page.goto(`http://127.0.0.1:${PORT}/pack`)
-    await tid('code').fill('AAAA-BBBB-CCCC')
-    await tid('redeem').click()
-    await page.getByText('Kod yanlışdır.').waitFor({ timeout: 15000 })
+    await tid('pack-status').waitFor({ timeout: 15000 })
+    expect(await tid('code').count() === 0 && await tid('redeem').count() === 0 && await tid('go-profile').count() === 0, 'Paket tabında kod sahəsi və ya hesab sətri qalıb')
+    await tid('toggle-3d').waitFor()
     await shot('09b-paket')
-    await tid('go-profile').click() // Kabinet Paket tabındakı hesab sətrindən açılır
+    // Açılmış tab ekranları DOM-da qalır (avatar-button 4 dəfəyədək ola bilər); yalnız görünən profil şəkli kliklənir.
+    await tid('avatar-button').filter({ visible: true }).click()
     await page.waitForURL((u) => u.pathname === '/profile', { timeout: 10000 })
     const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }), tid('export').click()])
     expect(dl.suggestedFilename().startsWith('karyeram-melumatlarim-'), 'ixrac faylının adı')
     await shot('09-kabinet')
+  })
+
+  await step('tətbiq təlimatı Kabinetdən təkrar açılır, "Başla" ilə bitir və yenidən açılmır', async () => {
+    await tid('tour-replay').click()
+    await page.waitForURL((u) => u.pathname === '/', { timeout: 15000 })
+    await tid('tour-step').waitFor({ timeout: 20000 })
+    for (let i = 0; i < 5; i++) {
+      if (await tid('tour-step').count() === 0) break
+      await tid('tour-next').click()
+      await page.waitForTimeout(300)
+    }
+    await tid('tour-step').waitFor({ state: 'detached', timeout: 10000 })
+    await page.reload()
+    await tid('readiness').waitFor({ timeout: 20000 })
+    await page.waitForTimeout(1500)
+    expect(await tid('tour-step').count() === 0, 'tur ikinci dəfə avtomatik açıldı')
   })
 
   let liveId = ''
@@ -529,10 +620,28 @@ try {
 
   await step('tələbə müəllimin kodunu aktivləşdirir → ödənişli mövzu açılır', async () => {
     const sp = await ctx.newPage()
-    await sp.goto(`http://127.0.0.1:${PORT}/pack`) // kod forması Kabinetdən Paket tabına köçüb
-    await sp.getByTestId('code').fill(teacherCode.toLowerCase())
-    await sp.getByTestId('redeem').click()
-    await sp.getByText(/İnformatika fənninə giriş .* tarixinədək açıldı/).waitFor({ timeout: 15000 })
+    await sp.goto(`http://127.0.0.1:${PORT}/pack`)
+    await sp.getByTestId('pack-status').waitFor({ timeout: 15000 })
+    // Tətbiqdə kod sahəsi yoxdur (H2): tələbə müəllimin kodunu əvvəlki kimi serverin code/redeem marşrutu ilə aktivləşdirir.
+    const token = await sp.evaluate(() => JSON.parse(localStorage.getItem('karyeram.auth') ?? '{}').access_token)
+    expect(typeof token === 'string' && token.length > 20, 'tələbə tokeni tapılmadı')
+    const env = readAppEnv()
+    expect(env.EXPO_PUBLIC_SUPABASE_URL && env.EXPO_PUBLIC_SUPABASE_ANON_KEY, 'apps/app/.env məlumatları tapılmadı')
+    const r = await fetch(`${env.EXPO_PUBLIC_SUPABASE_URL.replace(/\/+$/, '')}/functions/v1/api/code/redeem`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${token}`,
+        apikey: env.EXPO_PUBLIC_SUPABASE_ANON_KEY,
+        'x-app-version': APP_VERSION,
+      },
+      body: JSON.stringify({ code: teacherCode.toLowerCase() }),
+    })
+    const body = await r.text()
+    expect(r.ok, 'kod aktivləşmədi: ' + r.status + ' ' + body)
+    const json = JSON.parse(body)
+    expect(json.subject_id === 'informatika', 'kod gözlənilən fənni açmadı: ' + body)
+    await sp.reload()
     await sp.getByTestId('sub-informatika').waitFor({ timeout: 15000 }) // aktiv paket siyahıda görünür
     await sp.goto(`http://127.0.0.1:${PORT}/room/informatika`)
     await roomTab('check', sp)
@@ -601,7 +710,7 @@ try {
     await p2.getByText(/Kod yanlışdır/).waitFor({ timeout: 15000 })
     await p2.getByTestId('mfa-code').fill(totp(secret))
     await p2.getByTestId('mfa-verify').click()
-    await p2.getByTestId('door-live').waitFor({ timeout: 20000 })
+    await p2.getByTestId('readiness').waitFor({ timeout: 20000 })
     await c2.close()
   })
 
@@ -768,7 +877,7 @@ try {
     await tid('otp').waitFor()
     await page.waitForTimeout(800)
     await tid('otp').fill(await mailCode(LINK_EMAIL)); await tid('verify').click()
-    await tid('door-live').waitFor({ timeout: 20000 }) // razılıqlar var: birbaşa məktəbə
+    await tid('readiness').waitFor({ timeout: 20000 }) // razılıqlar var: birbaşa məktəbə
   })
 
   await step('hesab silinir (SİL təsdiqi) və giriş səhifəsinə qayıdır', async () => {
