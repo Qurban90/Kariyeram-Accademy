@@ -29,9 +29,40 @@ export function withAvatarUrls<T>(v: T, publicUrl: (path: string) => string | nu
 
 const urls = <T>(v: T, store: AvatarStore | undefined): T => withAvatarUrls(v, (p) => (store ? store.publicUrl(p) : null))
 
+/** RPC çağırışı + xəta (`{error}` → ApiError) + `avatar_path` → `avatar_url`. Baxan/aktor həmişə tokendən (`user`). */
+const call = async (db: Db, store: AvatarStore | undefined, fn: string, args: Record<string, unknown>) =>
+  urls(unwrap(await db.rpc<Record<string, unknown>>(fn, args)), store)
+
 /**
- * profile/get (ProfileView). `no` yoxdursa özü. S2-də yalnız özü; başqasının nömrəsi `404 not_found` (S3 genişləndirir).
- * Baxan həmişə tokendəndir; daxili UUID cavabda yoxdur (kart `no` ilə).
+ * profile/get (ProfileView, 5.4 matrisi). `no` yoxdursa özü. Görünməyən (yoxdur, məni bloklayıb, razılıqsız) → 404.
+ * Daxili UUID cavabda yoxdur (kart `no` ilə).
  */
-export const profile = async (db: Db, store: AvatarStore | undefined, viewer: string, no: number | undefined) =>
-  urls(unwrap(await db.rpc<Record<string, unknown>>('profile_view', { p_viewer: viewer, p_no: no ?? null })), store)
+export const profile = (db: Db, store: AvatarStore | undefined, viewer: string, no: number | undefined) =>
+  call(db, store, 'profile_view', { p_viewer: viewer, p_no: no ?? null })
+
+/** profile/search: yalnız dəqiq `#nömrə` / `@ad` (normallaşdırma və `bad_q` DB-də); `{ result: kart | null }`. */
+export const search = (db: Db, store: AvatarStore | undefined, viewer: string, q: string) =>
+  call(db, store, 'profile_search', { p_viewer: viewer, p_q: q })
+
+export type FriendAction = 'request' | 'cancel' | 'remove'
+const FRIEND_RPC: Record<FriendAction, string> = { request: 'friend_request', cancel: 'friend_cancel', remove: 'friend_remove' }
+/** friend/request, friend/cancel, friend/remove → `{ relation }`. */
+export const friend = (db: Db, user: string, action: FriendAction, no: number) =>
+  call(db, undefined, FRIEND_RPC[action], { p_user: user, p_no: no })
+/** friend/respond → `{ relation }`; gələn sorğu yoxdursa 404. */
+export const respond = (db: Db, user: string, no: number, accept: boolean) =>
+  call(db, undefined, 'friend_respond', { p_user: user, p_no: no, p_accept: accept })
+
+/** friends/list: yalnız öz siyahım; kursor şəffaf deyil (pozuqdursa `bad_cursor`). */
+export const friends = (db: Db, store: AvatarStore | undefined, user: string, kind: string, cursor: string | undefined) =>
+  call(db, store, 'friends_list', { p_user: user, p_kind: kind, p_cursor: cursor ?? null })
+
+export const block = (db: Db, user: string, no: number, blocked: boolean) =>
+  call(db, undefined, 'block_set', { p_user: user, p_no: no, p_blocked: blocked })
+export const blocks = (db: Db, store: AvatarStore | undefined, user: string) => call(db, store, 'blocks_list', { p_user: user })
+
+export const notifications = (db: Db, store: AvatarStore | undefined, user: string, before: number | undefined) =>
+  call(db, store, 'notifications_list', { p_user: user, p_before: before ?? null })
+export const readNotifications = (db: Db, user: string, upTo: number | undefined) =>
+  call(db, undefined, 'notifications_read', { p_user: user, p_up_to: upTo ?? null })
+export const summary = (db: Db, user: string) => call(db, undefined, 'social_summary', { p_user: user })
