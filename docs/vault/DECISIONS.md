@@ -90,6 +90,7 @@ Sahib 2026-12-08-də "gözləmə, Dalğa 2 və 3-ü tamamla" dedi. Cavabı gəlm
 - **H5 · T10 (səsli dərslər) Dalğa 2–3-ə daxil deyil**; sahibin A/B seçimini gözləyir.
 - **H6 · Dalğa 3-ün native modulları** (kamera, mübadilə buferi, şəkil seçici, lokal bildiriş) çağırış anında və qorunaraq yüklənir (`src/lib/haptics.ts` nümunəsi); yeni APK və telefon yoxlaması olmadan "işləyir" deyilmir.
 - **H8 · "Turu təkrar izlə" server xətasını göstərmir.** `resetTour()` gözlənilir (yarış bağlanıb), amma server sorğusu uğursuz olsa tur yenə lokal açılır və xəta yazılmır. Səbəb: nəticə zərərsizdir (server bayrağı "bitib" qalır, başqa cihazda tur avtomatik açılmır). Səhv çıxsa: `resetTour` uğuru qaytarar, düymə xəta göstərər.
+- **H9 · Son yeddi xırda UI düzəlişini Claude işçisi yazır (2026-12-09).** Antigravity CLI Google girişini yenidən tələb etdi ("Authentication required"), bunu yalnız sahib edə bilər. Gözləməmək üçün yalnız bu hazır tapşırıqlı yeddi bənd (W3-PC-fix 7, 9–14) Claude Sonnet işçisinə verildi; qalan bütün UI kodu Gemini-nindir. Səbəb: sahibin "gözləmə, tamamla" göstərişi və Q1-dəki ehtiyat variant. Səhv çıxsa: bu iki commit geri alınır və sahib `agy`-yə daxil olandan sonra Gemini yenidən yazır.
 - **H7 · Commit-lər lokal qalır**; push, PR, istehsal migrasiyası, deploy və APK hər qapıda sahibdən soruşulur. Diaqnostika hovuzuna sualların işarələnməsi (istehsal məlumatı) sahibin icazəsi ilə.
 
 ## Orkestratorun təklifləri (sahib rədd etməyib)
