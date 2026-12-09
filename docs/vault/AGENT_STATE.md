@@ -73,9 +73,9 @@ Lint əmri repoda yoxdur (`package.json`): qapılarda "lint" əvəzinə tip yoxl
 | T4 | Hook sualları → girişsiz mini test → giriş | A + B | `#done` (kod və rəy); server deploy olunmayıb; alış hissəsi `#blocked` (mağaza hesabları) |
 | T5 | Sadələşdirmə, profil şəkli, Paket tabı, 3 addımlı tur | B + A | `#done` (kod və rəy); girişli ekranlar brauzerdə və telefonda yoxlanmayıb |
 | T6 | Ümumi sual sayının çıxarılması | B | `#done`: `apps/` altında `2220` axtarışı 0 |
-| T7 | Sosial bülleten (dostların nailiyyətləri, like, yorum, şikayət, bloklama) | A + B | `#p2` kontur |
-| T8 | Profil (yuxarı sol künc), dostluq sorğusu, QR, paket nişanı | A + B | `#p2` kontur |
-| T9 | Ayarlar | A + B | `#p2` kontur; giriş üsulları Q5 qiymətləndirməsini gözləyir |
+| T7 | Sosial bülleten (dostların nailiyyətləri, like, yorum, şikayət, bloklama) | A + B | `#done` (kod və rəy); deploy olunmayıb, telefonda yoxlanmayıb |
+| T8 | Profil (yuxarı sol künc), dostluq sorğusu, QR, paket nişanı | A + B | `#done` (kod və rəy); kamera və kopyalama yeni APK tələb edir |
+| T9 | Ayarlar (redaktə, bildiriş, məxfilik, parol, çıxış, hesab silmə, tur) | A + B | `#done` (kod və rəy); şəkil seçimi və xatırlatma yeni APK tələb edir; uzaq push və biometrik giriş sonraya |
 | T10 | Səsli dərslərin (dərs saytı) tətbiqə gətirilməsi | A + B | yeni (A2); kəşf gedir |
 
 ## Qapılar
@@ -85,7 +85,7 @@ Lint əmri repoda yoxdur (`package.json`): qapılarda "lint" əvəzinə tip yoxl
 | Gate 0 | Sahib planı və Q1–Q8-i təsdiqləyir | keçdi (2026-12-07; açıq qalan: A1b qiymət və hədlər) |
 | Gate 1 | Kod review, sadələşdirmə, təzə yoxlama çıxışı, T1 üçün telefon yoxlaması siyahısı | keçdi (2026-12-07, `19b5391`): typecheck 0, vahid 189/189, DB testləri 16 fayl, veb yığımı; yekun rəy və təkrar rəy "birləşdirməyə hazır". Açıq: telefon yoxlaması, E2E (Docker), push/deploy (sahibin icazəsi) |
 | Gate 2 | Dizayn tənqidi, əlçatanlıq, kod review, yoxlama | keçdi (2026-12-08); təfərrüat Dalğa 2 ledger-ində. Açıq: telefon və girişli ekranların yoxlanması, tam E2E, deploy (sahibin icazəsi, əvvəl server) |
-| Gate 3 | Təhlükəsizlik auditi, əlçatanlıq, QA, tam yoxlama, budaqların birləşdirilməsi | — |
+| Gate 3 | Təhlükəsizlik auditi, əlçatanlıq, QA, tam yoxlama, budaqların birləşdirilməsi | keçdi (2026-12-09, `dc0be70`), yoxlanmayanlar Dalğa 3 ledger-ində; push/PR/deploy sahibin icazəsini gözləyir |
 
 ## Jurnal
 
@@ -138,8 +138,8 @@ Kontrakt [[CONTRACTS-WAVE-3]] (bölmə 12: server dilimləri S0–S5), dizayn [[
 - [x] W3-P5 QR (B): asılılıqlar `31fa6d0`, `86b983f`; `af63c5b`, `8042c99`. W3-PB-fix (14 bənd): `4fc69eb`, `61051eb`
 - [x] W3-P6 Bülleten (B): `0fa0ef0`, `8197e81`, `d5489b5`, `a5991ba`
 - [x] W3-P7 Şikayət, `/account-delete` (B): `fe791a1`, `7f411fc`, E2E və xəta mətnləri `9e044b7`; 483 vahid, veb yığımı qurulur. Hesabat: scratchpad `w3-ui-batchC-report.md`; rəy gedir (paket `review-w3-ui-batchC.diff`). YENİ ANDROID YIĞIMI TƏLƏB OLUNUR (expo-camera, expo-clipboard, expo-image-picker, expo-image-manipulator, expo-notifications, qrcode); yığılmayıb və yoxlanmayıb
-- [ ] W3-R Tapşırıq rəyləri və düzəliş raundları
-- [ ] Gate 3: təhlükəsizlik auditi, əlçatanlıq, yekun rəy, tam yoxlama
+- [x] W3-R Rəylər: server 3 dilim rəyi + yekun audit + 3 təkrar rəy; UI 3 dəst rəyi + 2 təkrar rəy; bütün vacib tapıntılar bağlanıb
+- [x] Gate 3 (2026-12-09, `dc0be70`): typecheck 0; vahid 55 fayl / 582 test; DB testləri 38 fayl; E2E skripti sintaksis ok; veb yığımı; Android JS paketi (`qrcode` → `lib/browser.js`); `apps/` altında `2220` = 0; test ekranında `Watermark` = 0; native modulların statik importu = 0; brauzerdə `/welcome` və `/account-delete/` (deploy surət addımı lokal təkrarlandı). Yoxlanmayıb: girişli ekranlar, tam E2E və inteqrasiya (Docker), telefon və yeni APK, real Supabase (GoTrue, Storage, Edge)
 
 Dalğa 2 açıq qalan (2026-12-08): W2-A düzəliş raundu 2 gözləyir (təkrar rəy: gündəlik hədd sayğacında yarış, `capacity` jurnalsız, XFF son elementi və qeyri-qlobal ünvanlar, inteqrasiya testində duz) — W3-S0 bitən kimi A-ya verilir. UI dəst 1 rəyi: 3 vacib + 5 xırda → dəst 2 sürücüsünə W2-B7 kimi göndərilib.
 - 2026-12-08 · W2-A düzəliş raundu 2: backend `3c586f9..476fd31` (373 vahid, DB 18 fayl / 502 yoxlama); təkrar rəy gedir (paket: scratchpad `review-w2-backend-fix2.diff`).
@@ -169,3 +169,13 @@ Davam edəndə bu bölmədən başla. Heç nə itməyib; bütün iş lokal commi
 **Sahibdən gözlənən:** dəstək e-poçtu; qadağan sözlər siyahısı; diaqnostika hovuzu üçün suallar; GitHub-da `RATE_LIMIT_SALT`; paket qiyməti və müddəti; mağaza hesabları; T10 üçün A/B; Docker (E2E); yeni APK-nın telefonda yoxlanması.
 - 2026-12-09 · Davam: backend Gate 3 düzəlişləri (A, sessiya bərpa olundu). UI W3-PC-fix: 1–6, 8, 15 Gemini tərəfindən commit olunub (`0e26cbf`..`155121e`); Android JS paketi yığıldı, `qrcode` brauzer girişinə düşür (`lib/browser.js`). `agy` "Authentication required" verdi → qalan 7 bənd Claude Sonnet işçisinə verildi ([[DECISIONS]] H9). Sahib `agy`-yə yenidən daxil olmalıdır (gələcək UI işləri üçün).
 - 2026-12-09 · Backend Gate 3 düzəlişləri bitdi: `f60d9b0` (…09 işçi aal2), `227113d` (…10 limit sayğacları), `51d56fb` (…11 ad və keçid süzgəcləri), `4a5829f` (…12 `app_config` sütun icazələri), `668ae6e` (silmə təsdiqi `delete_unconfirmed`), `7538c8b` (sənədlər); 502 vahid, DB 37 fayl / 2087 yoxlama (iki qaçış). Hesabat: scratchpad `gate3-backend-fixes-report.md`; təkrar rəy gedir (paket `review-gate3-backend-fixes.diff`). UI: PC-fix tamamlandı (`0a5837b`, `8522219`, `1611d35`; 568 vahid), təkrar rəy 15/15; backend UI-ya birləşdirildi (`f7f2c63`); son iki bənd (`delete_unconfirmed` mətni, `useDiary` sahib süzgəci) Claude işçisindədir.
+
+## YEKUN VƏZİYYƏT (2026-12-09)
+
+Bütün 9 tapşırığın kodu yazılıb, rəydən keçib və `karyeram/roadmap-9`-da birləşdirilib (`dc0be70`; `main`-dən 162 commit irəlidə; push olunmayıb). "DAYANMA NÖQTƏSİ" bölməsi köhnəlib: orada yarımçıq göstərilən iki iş bitib.
+
+Son commit-lər: backend Gate 3 düzəlişləri `f60d9b0`..`7538c8b` (migrasiyalar …09–…12), keçid süzgəci `eeea5e4`, `0748582` (…13); UI yekun düzəlişlər `0e26cbf`..`1dcb2c7` (son 7 xırda bənd və 2 əlavə Claude Sonnet işçisi tərəfindən, [[DECISIONS]] H9).
+
+Deploy sırası (hər addım sahibin icazəsi ilə): 1) GitHub-da `RATE_LIMIT_SALT`; 2) PR → `main`; 3) `deploy-backend` (14 yeni migrasiya, quiet window); 4) deploydan sonra yoxlama siyahısı (`docs/DEPLOYMENT.md`): IP başlığı, açar formatı, parol ayarları, avatar qovluğu; 5) dəstək e-poçtu, qadağan sözlər, diaqnostika hovuzu sualları (SQL ilə, repoya yox); 6) `deploy-web`; 7) `android-apk` (yeni native modullar) və telefonda yoxlama.
+
+Növbəti işlər (bu yol xəritəsindən kənar və ya bloklanmış): mağaza alışı (hesablar açılandan sonra), T10 səsli dərslər (A/B seçimi), uzaq push (Firebase), biometrik giriş, admin moderasiya ekranı, Docker ilə tam E2E və `answer` p95 ölçümü.

@@ -6,7 +6,9 @@ Son yeniləmə: 2026-12-07. Dəyişməyən qaydalar `CLAUDE.md`-dədir; burada y
 
 Sahibin missiya sənədi ilə üç dalğalı iş gedir: plan, kontraktlar, qərarlar və vəziyyət `docs/vault/`-dadır (Obsidian qovluğu; əvvəl `AGENT_STATE.md` və `DECISIONS.md`-i oxu). İş bölümü: orkestrator (plan, rəy, qapılar), backend işçisi, UI işçisi (Antigravity/Gemini; yalnız öz worktree-sində yazır).
 
-**Dalğa 1 (kod `karyeram/roadmap-9` budağındadır; `main`-də deyil, deploy olunmayıb, telefonda yoxlanmayıb):**
+**Vəziyyət 2026-12-09:** Dalğa 1 `main`-dədir (PR #2, `50cc87f`). Dalğa 2 (motivasiya sualları, girişsiz mini test, profil şəkli, Paket tabı, 3 addımlı tur, sual sayı mətnləri) və Dalğa 3 (bülleten, dostluq, profil, QR, ayarlar, parol, hesab silmə, şikayət və moderasiya) `karyeram/roadmap-9`-dadır (`dc0be70`): push və deploy olunmayıb, telefonda yoxlanmayıb. Yoxlama: typecheck, vahid 582/582, DB testləri 38 fayl, veb yığımı, Android JS paketi; inteqrasiya və tam E2E işə salınmayıb. Dalğa 3 beş yeni native modul gətirir (kamera, mübadilə buferi, şəkil seçici, şəkil emalı, bildiriş): yeni APK lazımdır. Deploy sırası və açıq qalanlar: `docs/vault/AGENT_STATE.md`, "YEKUN VƏZİYYƏT"; deploydan əvvəl yoxlama siyahısı: `docs/DEPLOYMENT.md`; silinmədən sonra saxlanan məlumat: `docs/SECURITY.md` 4a.
+
+**Dalğa 1 (2026-12-07; `main`-ə birləşdirilib):**
 - T1: giriş və qeydiyyatda klaviatura sahələri örtmür (`Screen keyboard`, `src/components/KeyboardScroll.tsx`, `src/lib/keyboard.ts`). Yeni native kitabxana yoxdur.
 - T2: aktiv test ekranında su nişanı göstərilmir (sahibin qərarı, `docs/vault/DECISIONS.md` D-02); nəticə baxışında və konspektdə qalır. Vebdə test ekranının indi nə ekran qoruması, nə su nişanı var (`docs/SECURITY.md` R-09).
 - T3: "İnformatikada dərslər görünmür" kod xətası deyildi, konspekt şkafı boş idi (`docs/vault/BUGS-ROOT-CAUSE.md`). Fənn otağında boş və xəta vəziyyətləri düzəldi; toplu konspekt idxalı `npm run import:library` (`docs/DATABASE.md`, "Konspekt idxalı").
