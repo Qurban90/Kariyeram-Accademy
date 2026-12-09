@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 // api.ts və supabase.ts şəbəkə/native modulları yükləyir: saxta modullar.
 const m = vi.hoisted(() => ({ result: { data: null as unknown, error: null as unknown }, throws: false, selects: [] as string[] }))
 vi.mock('./api', () => ({ api: {} }))
+// queries.ts useAuth üçün auth.tsx-i (supabase, native) yükləyir; bu test hook çağırmır.
+vi.mock('./auth', () => ({ useAuth: () => ({ session: null }) }))
 vi.mock('./supabase', () => ({
   supabase: {
     from: (t: string) => ({

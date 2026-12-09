@@ -1,6 +1,7 @@
 /** Birbaşa (RLS ilə qorunan) oxumalar. Suallar burada YOXDUR: onlar yalnız Edge API-dən gəlir. */
 import { useQuery } from '@tanstack/react-query'
 import { api } from './api'
+import { useAuth } from './auth'
 import { supabase } from './supabase'
 
 export interface Subject { id: string; name: string; sort: number }
@@ -109,12 +110,18 @@ export const useLiveSessions = () => useQuery({
   ),
 })
 
-export const useDiary = () => useQuery({
-  queryKey: ['diary'],
-  queryFn: () => rows<DiaryEntry[]>(
-    supabase.from('diary_entries').select('id, kind, title, payload, created_at').order('created_at', { ascending: false }).limit(100),
-  ),
-})
+/** Şəxsi gündəlik: müəllim/admin aal2 sessiyasında RLS başqalarının sətirlərinə də icazə verir, ona görə sahib süzgəci məcburidir. */
+export const useDiary = () => {
+  const { session } = useAuth()
+  const uid = session?.user.id
+  return useQuery({
+    queryKey: ['diary', uid],
+    enabled: !!uid,
+    queryFn: () => rows<DiaryEntry[]>(
+      supabase.from('diary_entries').select('id, kind, title, payload, created_at').eq('student_id', uid ?? '').order('created_at', { ascending: false }).limit(100),
+    ),
+  })
+}
 
 export const useVenues = () => useQuery({
   queryKey: ['venues'],

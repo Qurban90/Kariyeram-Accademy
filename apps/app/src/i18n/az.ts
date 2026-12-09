@@ -101,6 +101,7 @@ export const errors: Record<string, string> = {
   bad_chars: 'Mətndə görünməz və ya idarəedici simvol var. Onu silib yenidən yaz.',
   bad_clientId: 'Şərh göndərilmədi. Səhifəni yeniləyib yenidən yaz.',
   last_admin: 'Sən yeganə adminsən. Hesabı silməzdən əvvəl başqa admin təyin et.',
+  delete_unconfirmed: 'Hesabın silindiyini təsdiqləyə bilmədik: bağlantı kəsildi. Bir az sonra yenidən daxil ol: hesab hələ varsa, silməni təkrarla.',
   delete_mfa_required: 'Hesabı silmək üçün iki mərhələli qoruma ilə yenidən daxil ol.',
 }
 
