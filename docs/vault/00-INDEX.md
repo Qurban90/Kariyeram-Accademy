@@ -25,8 +25,8 @@ Bu qovluq Obsidian-da "Open folder as vault" ilə açılır. Mənbə həmişə k
 | --- | --- | --- | --- |
 | Faza 0 | Kəşf, kontraktlar, plan | bitdi (2026-12-07) | Gate 0 keçdi |
 | Dalğa 1 `#p0` | T1 klaviatura, T2 su nişanı, T3 İnformatika dərsləri | bitdi (2026-12-07, `19b5391`); telefon yoxlaması gözlənir | Gate 1 keçdi |
-| Dalğa 2 `#p1` | T4 onboarding, T5 sadələşdirmə + tur, T6 sual sayı | bitdi (2026-12-08); dizayn [[DESIGN-WAVE-2]]; deploy olunmayıb | Gate 2 keçdi |
-| Dalğa 3 `#p2` | T7 bülleten, T8 profil + QR, T9 ayarlar | bitdi (2026-12-09); kontrakt [[CONTRACTS-WAVE-3]], dizayn [[DESIGN-WAVE-3]]; deploy olunmayıb, yeni APK lazımdır | Gate 3 keçdi |
+| Dalğa 2 `#p1` | T4 onboarding, T5 sadələşdirmə + tur, T6 sual sayı | bitdi (2026-12-08); dizayn [[DESIGN-WAVE-2]]; `main`-dədir (PR #3), deploy olunmayıb | Gate 2 keçdi |
+| Dalğa 3 `#p2` | T7 bülleten, T8 profil + QR, T9 ayarlar | bitdi (2026-12-09); kontrakt [[CONTRACTS-WAVE-3]], dizayn [[DESIGN-WAVE-3]]; `main`-dədir (PR #3), deploy olunmayıb, yeni APK lazımdır | Gate 3 keçdi |
 
 ## Stack (koddan təsdiqlənib, 2026-12-07)
 

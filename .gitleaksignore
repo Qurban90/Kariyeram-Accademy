@@ -1,3 +1,7 @@
 # gitleaks yanlış həyəcanları (false positive). Hər sətir gitleaks çıxışındakı "Fingerprint" dəyəridir.
 # RFC 6238 Əlavə B-dəki açıq test açarı ("12345678901234567890", base32). Real sirr deyil.
 343e5f052b3063ab98223db57b261e7b4a0a7250:tests/util/totp.test.mjs:generic-api-key:6
+# İnteqrasiya testində API marşrutunun adı ('staff/question/diagnostic'), `teacher.token` arqumentindən sonra gəlir.
+# Sirr deyil: marşrut adı docs/API.md-də açıqdır. Tam tarixçə skanı (deploy-backend, workflow_dispatch) bunu tutur.
+8202d818660956946c499ed506ee6d91bf998a13:tests/integration/api.int.test.ts:generic-api-key:395
+8202d818660956946c499ed506ee6d91bf998a13:tests/integration/api.int.test.ts:generic-api-key:399
