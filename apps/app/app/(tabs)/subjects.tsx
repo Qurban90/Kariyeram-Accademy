@@ -14,11 +14,11 @@ export default function Subjects() {
   useFocusEffect(useCallback(() => { void progress.refetch() }, [progress.refetch]))
   const per = useMemo(() => bySubject(progress.data ?? []), [progress.data])
 
-  if (subjects.isLoading || progress.isLoading) return <Screen tab><Loading /></Screen>
+  if (subjects.isLoading || progress.isLoading) return <Screen tab avatar title={t.subjects.title}><Loading /></Screen>
 
   return (
-    <Screen tab>
-      <H>{t.subjects.title}</H>
+    <Screen tab avatar title={t.subjects.title}>
+      <P dim small testID="bank-note">{t.subjects.bankNote}</P>
       <ErrorBox message={subjects.error ? (subjects.error as Error).message : progress.error ? (progress.error as Error).message : null}
         onRetry={() => { void subjects.refetch(); void progress.refetch() }} />
       {(subjects.data ?? []).map((s) => {
@@ -32,7 +32,7 @@ export default function Subjects() {
             </View>
             {has ? (
               <>
-                <Meter label={t.home.readiness} value={p!.percent} caption={t.subjects.answered(p!.seen, p!.total)} />
+                <Meter label={t.home.readiness} value={p!.percent} caption={t.subjects.answered(p!.seen, p!.correct)} />
                 <P dim small>{t.subjects.openTopics(p!.openTopics, p!.topics)}</P>
               </>
             ) : <P dim small>{t.subjects.soon}</P>}

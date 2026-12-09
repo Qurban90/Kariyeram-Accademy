@@ -172,7 +172,7 @@ function Check({ subject, access, onDock }: { subject: string; access: boolean; 
               {(topics.data ?? []).map((x) => {
                 const can = access || x.free
                 const p = stat.get(x.id)
-                const sub = !can ? t.room.locked : p && p.total > 0 ? t.learn.topicProgress(p.correct, p.total) : !access && x.free ? t.room.free : undefined
+                const sub = !can ? t.room.locked : p && p.seen > 0 ? t.learn.topicProgress(p.correct, p.seen) : !access && x.free ? t.room.free : undefined
                 return (
                   <SelectRow key={x.id} testID={`topic-${x.sort}`} disabled={!can || mode !== 'topic'} locked={!can} selected={mode === 'topic' && picked.has(x.id)}
                     title={x.name} sub={sub} onPress={() => toggle(x.id)} />

@@ -10,8 +10,10 @@ import {
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { t } from '../i18n/az'
+import { useTourTarget, type TourTarget } from '../lib/tour'
 import { StatusBar } from 'expo-status-bar'
 import { font, fx, fxOf, radius, roomColors, space, touch, type, type Palette } from '../theme'
+import { ProfileAvatar } from './Avatar'
 import { Icon, type IconName } from './Icon'
 import { KeyboardFocusContext, useKeyboardScroll } from './KeyboardScroll'
 import { Text } from './Text'
@@ -23,12 +25,16 @@ export { RoomTheme, usePalette, useSheet } from './Theme'
 
 /* ───────────────────────── Konteynerlər ───────────────────────── */
 
-export function Screen({ children, scroll = true, title, back, right, padded = true, glow, tab, dock, keyboard }: {
+export function Screen({ children, scroll = true, title, titleLabel, back, right, padded = true, glow, tab, avatar, dock, keyboard }: {
   children: ReactNode; scroll?: boolean; title?: string; back?: boolean | (() => void); right?: ReactNode; padded?: boolean
+  /** Başlığın ekran oxuyucusu üçün mətni (məs. "1 / 3" əvəzinə "Sual 1, cəmi 3"). */
+  titleLabel?: string
   /** Yuxarıdan düşən fənər işığı: giriş və məktəb zalı kimi "qarşılama" ekranları üçün. */
   glow?: boolean
   /** Tab ekranı: alt təhlükəsiz sahəni tab paneli tutur. */
   tab?: boolean
+  /** Tab ekranı: yuxarı solda profil şəkli və sabit başlıq sətri; yalnız `tab` ilə. */
+  avatar?: boolean
   /** Sürüşən məzmunun altında sabit qalan sahə: əsas əməl baş barmağın çatdığı yerdə durur (bax `StepDock`). */
   dock?: ReactNode
   /**
@@ -47,7 +53,13 @@ export function Screen({ children, scroll = true, title, back, right, padded = t
     <SafeAreaView style={s.screen} edges={tab ? ['top', 'left', 'right'] : ['top', 'left', 'right', 'bottom']}>
       <StatusBar style={colors === roomColors ? 'dark' : 'light'} />
       {glow ? <View style={s.lamp} /> : null}
-      {(title || back) && (
+      {avatar && tab ? (
+        <View style={s.tabHeader}>
+          <ProfileAvatar />
+          <Text accessibilityRole="header" numberOfLines={1} style={s.tabTitle}>{title}</Text>
+          {right}
+        </View>
+      ) : (title || back) && (
         <View style={s.header}>
           {back ? (
             <Pressable
@@ -58,7 +70,7 @@ export function Screen({ children, scroll = true, title, back, right, padded = t
               <Icon name="back" size={22} />
             </Pressable>
           ) : <View style={{ width: touch }} />}
-          <Text style={s.headerTitle} numberOfLines={1} accessibilityRole="header">{title}</Text>
+          <Text style={s.headerTitle} numberOfLines={1} accessibilityRole="header" accessibilityLabel={titleLabel}>{title}</Text>
           <View style={{ minWidth: touch, alignItems: 'flex-end' }}>{right}</View>
         </View>
       )}
@@ -181,6 +193,37 @@ export function SelectRow({ title, sub, selected, onPress, disabled, locked, tes
   )
 }
 
+/** Siyahıda açılıb-bağlanan ayar sətri: özü çəkilmiş keçidlə (bütün sətir toxunulur). */
+export function ToggleRow({ title, sub, value, onChange, busy, disabled, testID }: {
+  title: string; sub?: string; value: boolean; onChange(v: boolean): void; busy?: boolean; disabled?: boolean; testID?: string
+}) {
+  const colors = usePalette()
+  const s = useSheet(makeS)
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole="switch"
+      aria-checked={value}
+      aria-disabled={!!disabled}
+      aria-busy={!!busy}
+      accessibilityState={{ checked: value, disabled: !!disabled, busy: !!busy }}
+      accessibilityLabel={title}
+      accessibilityHint={sub}
+      disabled={!!disabled}
+      onPress={() => { if (!busy && !disabled) onChange(!value) }}
+      style={({ pressed }) => [s.row, disabled && { opacity: 0.5 }, pressed && !disabled && !busy && { backgroundColor: colors.surfaceHi }]}
+    >
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+        <Text style={s.rowTitle}>{title}</Text>
+        {sub ? <Text style={s.rowSub}>{sub}</Text> : null}
+      </View>
+      <View style={[s.toggleTrack, { backgroundColor: value ? colors.gold : colors.lineStrong, alignItems: busy ? 'center' : value ? 'flex-end' : 'flex-start' }]}>
+        {busy ? <ActivityIndicator size="small" color={colors.ivory} /> : <View style={s.toggleKnob} />}
+      </View>
+    </Pressable>
+  )
+}
+
 export function Divider() {
   const colors = usePalette()
   const s = useSheet(makeS)
@@ -222,10 +265,10 @@ export function H({ children, level = 1, style }: { children: ReactNode; level?:
   const s = useSheet(makeS)
   return <Text accessibilityRole="header" style={[level === 1 ? s.h1 : level === 2 ? s.h2 : s.h3, style]}>{children}</Text>
 }
-export function P({ children, dim, style, small }: { children: ReactNode; dim?: boolean; small?: boolean; style?: StyleProp<TextStyle> }) {
+export function P({ children, dim, style, small, testID }: { children: ReactNode; dim?: boolean; small?: boolean; style?: StyleProp<TextStyle>; testID?: string }) {
   const colors = usePalette()
   const s = useSheet(makeS)
-  return <Text style={[s.p, dim && { color: colors.ivoryDim }, small && s.pSmall, style]}>{children}</Text>
+  return <Text testID={testID} style={[s.p, dim && { color: colors.ivoryDim }, small && s.pSmall, style]}>{children}</Text>
 }
 
 /* ───────────────────────── Əməllər ───────────────────────── */
@@ -256,12 +299,28 @@ export function Button({ label, onPress, variant = 'primary', disabled, loading,
 }
 
 /** Yalnız ikonlu dairəvi düymə; `label` ekran oxuyucusu üçündür. */
-export function IconButton({ icon, label, onPress, testID, tone = 'plain' }: { icon: IconName; label: string; onPress: () => void; testID?: string; tone?: 'plain' | 'gold' }) {
+export function IconButton({ icon, label, onPress, disabled = false, testID, tone = 'plain' }: {
+  icon: IconName; label: string; onPress: () => void; disabled?: boolean; testID?: string; tone?: 'plain' | 'gold'
+}) {
   const colors = usePalette()
   const s = useSheet(makeS)
   return (
-    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={6}
-      style={({ pressed }) => [s.backBtn, tone === 'gold' && { borderColor: colors.goldLine, backgroundColor: colors.goldWash }, pressed && { backgroundColor: colors.surfaceHi }]}>
+    <Pressable
+      testID={testID}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      aria-disabled={disabled}
+      disabled={disabled}
+      onPress={disabled ? undefined : onPress}
+      hitSlop={6}
+      style={({ pressed }) => [
+        s.backBtn,
+        tone === 'gold' && { borderColor: colors.goldLine, backgroundColor: colors.goldWash },
+        disabled && { opacity: 0.4 },
+        pressed && !disabled && { backgroundColor: colors.surfaceHi },
+      ]}
+    >
       <Icon name={icon} size={20} color={tone === 'gold' ? colors.goldBright : colors.ivory} />
     </Pressable>
   )
@@ -448,15 +507,17 @@ export function Bar({ value, color }: { value: number; color?: string }) {
  * Ekranın tək əsas əməli: məzmunun altında, tab panelinin üstündə sabit durur. Qızılı düymə yalnız buradadır.
  * Telefonu bir əllə tutan tələbənin baş barmağı bura çatır; yuxarıdakı məzmun yalnız oxunur.
  */
-export function StepDock({ label, title, sub, action, onPress, loading, testID }: {
-  label: string; title: string; sub?: string; action: string; onPress: () => void; loading?: boolean; testID?: string
+export function StepDock({ title, sub, action, onPress, loading, testID, tourId }: {
+  title: string; sub?: string; action: string; onPress: () => void; loading?: boolean; testID?: string
+  /** Bələdçi turu üçün hədəf identifikatoru; xarici konteyneri qeydiyyata alır. */
+  tourId?: TourTarget
 }) {
+  const tourRef = useTourTarget(tourId ?? null)
   const s = useSheet(makeS)
   return (
-    <View style={s.dock}>
+    <View ref={tourRef} style={s.dock}>
       <View style={s.dockIn}>
         <View style={{ gap: 2 }}>
-          <Text style={s.dockLabel}>{label}</Text>
           <Text style={s.dockTitle} numberOfLines={2} accessibilityRole="header">{title}</Text>
           {sub ? <Text style={s.rowSub} numberOfLines={2}>{sub}</Text> : null}
         </View>
@@ -515,6 +576,8 @@ const makeS = (colors: Palette) => {
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.md, minHeight: 60, gap: space.sm },
   backBtn: { width: touch, height: touch, borderRadius: touch / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line },
   headerTitle: { flex: 1, color: colors.ivory, fontFamily: type.display, fontSize: 19, textAlign: 'center' },
+  tabHeader: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingTop: space.sm, minHeight: 60, maxWidth: 760, width: '100%', alignSelf: 'center' },
+  tabTitle: { flex: 1, color: colors.ivory, fontFamily: type.display, fontSize: 24, lineHeight: 30, letterSpacing: -0.2 },
   sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md, flexWrap: 'wrap' },
 
   card: { backgroundColor: colors.surface, boxShadow: f.cardShadow, borderRadius: radius.lg, padding: space.lg + 2, borderWidth: 1, borderColor: colors.line, gap: space.sm },
@@ -526,6 +589,8 @@ const makeS = (colors: Palette) => {
   rowIcon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.goldWash },
   rowTitle: { color: colors.ivory, fontSize: font.body, fontWeight: '600' },
   rowSub: { color: colors.ivoryDim, fontSize: font.small, lineHeight: 19 },
+  toggleTrack: { width: 44, height: 26, borderRadius: 13, padding: 3, justifyContent: 'center', flexShrink: 0 },
+  toggleKnob: { width: 20, height: 20, borderRadius: 10, backgroundColor: colors.ivory },
 
   scrim: { flex: 1, backgroundColor: colors.overlay },
   sheet: { backgroundColor: colors.surfaceTop, borderColor: colors.lineStrong, borderWidth: 1, padding: space.xl, gap: space.lg, maxHeight: '88%', boxShadow: f.lift },
@@ -574,7 +639,6 @@ const makeS = (colors: Palette) => {
   dock: { backgroundColor: colors.surfaceHi, borderTopWidth: 1, borderTopColor: colors.goldLine, paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: space.md },
   dockPlain: { backgroundColor: colors.surface, borderTopColor: colors.line },
   dockIn: { gap: space.md, maxWidth: 760 - space.lg * 2, width: '100%', alignSelf: 'center' },
-  dockLabel: { color: colors.goldBright, fontSize: font.small, fontWeight: '600' },
   dockTitle: { color: colors.ivory, fontFamily: type.display, fontSize: 21, lineHeight: 27, letterSpacing: -0.1 },
   dockBtn: { minHeight: 54 },
   meterHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: space.md },

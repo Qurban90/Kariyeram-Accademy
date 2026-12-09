@@ -21,6 +21,10 @@ const body = {
   mailer_templates_email_change_content: emailChange,
   mfa_totp_enroll_enabled: true,
   mfa_totp_verify_enabled: true,
+  // Dalğa 3 (H4, ADR 0012): ixtiyari parol. Açar adları Management API arayışından (v1-update-auth-service-config) götürülüb; real layihədə hələ yoxlanmayıb: deploydan sonra GET ilə müqayisə (docs/DEPLOYMENT.md).
+  password_min_length: 8,
+  password_required_characters: 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ:0123456789',
+  security_update_password_require_reauthentication: true,
 }
 if (SITE_URL) body.site_url = SITE_URL
 if (SMTP_HOST && SMTP_USER && SMTP_PASS) {

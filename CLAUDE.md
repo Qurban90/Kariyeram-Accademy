@@ -2,7 +2,7 @@
 
 Azərbaycan dilində imtahan hazırlığı tətbiqi (dövlət qulluğu və magistratura). Telefon və veb. V1-in işi (buraxılış: 1 yanvar 2027) özünü öyrənmədir: dərs və konspekt → test → dərhal izah → FSRS təkrar → vaxtlı sınaq. Oxu zalı (LiveKit ilə canlı dərs) işləyir, amma V2-nin mövzusudur.
 
-Cari vəziyyət, növbəti işlər və açıq problemlər: `docs/AI_HANDOFF.md`. İşə başlamazdan əvvəl onu oxu, işi bitirəndə yenilə.
+Cari vəziyyət, növbəti işlər və açıq problemlər: `docs/AI_HANDOFF.md`. İşə başlamazdan əvvəl onu oxu, işi bitirəndə yenilə. 9 tapşırıqlı yol xəritəsinin planı, kontraktları, qərarları və icra vəziyyəti: `docs/vault/` (əvvəl `AGENT_STATE.md` və `DECISIONS.md`).
 
 ## Sahib ilə ünsiyyət
 
@@ -64,7 +64,7 @@ npm run db:test
 
 ## Naviqasiya və 3D məktəb turu (ADR 0009)
 
-- Tətbiq dörd tabla açılır (`apps/app/app/(tabs)/`): Əsas, Fənlər, Təkrar, Paket. Beşdən çox tab olmaz; hər tabda ikon və bir sözlük etiket var (`src/components/TabBar.tsx`).
+- Tətbiq dörd tabla açılır (`apps/app/app/(tabs)/`): Əsas, Fənlər, Təkrar, Paket; yol xəritəsinin Dalğa 3-ü beşinci tabı (Bülleten) əlavə edir. Beşdən çox tab olmaz; hər tabda ikon və bir sözlük etiket var (`src/components/TabBar.tsx`). Profil tab deyil: tab ekranlarının yuxarı sol küncündəki profil şəklindən açılır (`Screen avatar`).
 - Hər ekranda bir əsas əməl var və o, altda sabit durur (`StepDock`, `Dock`). "Növbəti addım"ı saf funksiya seçir (`src/lib/learning.ts`); rəqəmlər `progress` marşrutundan gəlir.
 - 3D məktəb gündəlik axında deyil: yalnız vebdə, Paket tabındakı "3D məktəb turu" sətrindən açılır (`app/school.tsx`). Rejim seans daxilindədir (`src/lib/view3d.ts`), saxlanmır. Kod: `apps/app/src/school3d/` (`walk.ts` saf məntiq, `Corridor3D`/`SchoolCorridor` dəhliz, `Room3D` oturulan məkan, `walls.tsx`, `WalkPad`, `Hud`).
 - **Telefonda (native) 3D söndürülüb** (`view3dSupported`): Android-də 3D modulu yüklənəndə tətbiq `undefined is not a function` ilə çökür (cihaz izi ilə sübut olunub). 3D kitabxanasını (`three`, `@react-three/fiber`) birbaşa və ya dolayı yükləyən faylı ekran faylına statik `import` etmə: yalnız `lazy(() => import(...))`. Səbəbi tapıb real telefonda yoxlamadan native 3D-ni geri qaytarma.
@@ -81,10 +81,10 @@ Bu qaydalar səthi, şablon ekranların qarşısını alır. Yeni ekran və ya k
 4. **Nəticə yalnız rənglə verilmir.** Düz və səhv cavab işarə və yazı ilə də göstərilir ("Düzgün cavab", "Sənin cavabın").
 5. **Hər sualın izahı var.** Cavabdan dərhal sonra izah, varsa qanun maddəsi və variantların izahı göstərilir.
 6. **Öyrənmə tətbiqin içindədir.** Dərs və konspekt yerinə "zəng et" kartı qoyulmur; əlaqə yalnız əlavə dəstəkdir.
-7. **Girişdən ilk suala bir dəqiqədən az.** Məcburi animasiya, tur və ya əlavə addım qoyulmur.
+7. **Girişdən ilk suala bir dəqiqədən az.** Məcburi animasiya, tur və ya əlavə addım qoyulmur. İlk açılışdakı motivasiya sualları, girişsiz mini test və 3 addımlı tur (sahibin qərarı, 2026-12-07) hər addımda "Keç" ilə atlanır; ilk sual qeydiyyatdan əvvəl gəlir.
 8. **Kart içində kart, qradiyent bəzək və neon rəng yoxdur.** Sıx siyahı `Group` + `ListRow` ilə, incə xətlərlə ayrılır.
 9. **Toxunma hədəfi:** ən azı 44 px; əsas düymə və cavab variantı 54–56, tab 48-dən az olmur.
-10. **Tətbiqdə qiymət, satış düyməsi və kənar ödəniş keçidi yoxdur** (mağaza qaydaları): giriş kodla açılır. Sahib başqa ödəniş modeli seçməyincə bunu dəyişmə.
+10. **Ödəniş yalnız mağazanın öz sistemi ilə olacaq** (Google Play Billing, Apple In-App Purchase; ADR 0010, sahibin qərarı 2026-12-07). Mağaza alışı qurulana qədər tətbiqdə qiymət və alış düyməsi göstərilmir; kənar ödəniş keçidi heç vaxt qoyulmur. Tələbə üçün kod yazma sahəsi çıxarılıb (server marşrutu və müəllim otağındakı kod alətləri qalır). Pulsuz istifadə qalır, paket tam giriş verir.
 11. **Android-də yoxlanmamış veb effekti əsas axına qoyma.** Yeni native kitabxananı çağırış anında və qorunaraq yüklə (nümunə: `src/lib/haptics.ts`).
 
 ## Dizayn sistemi (dəyişmə, genişləndir)

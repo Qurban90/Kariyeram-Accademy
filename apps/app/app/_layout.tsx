@@ -11,7 +11,7 @@ import { HankenGrotesk_700Bold } from '@expo-google-fonts/hanken-grotesk/700Bold
 import { useFonts } from 'expo-font'
 import { Stack, router, useSegments, type ErrorBoundaryProps } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { View } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { Button, ErrorBox, H, Loading, P, Screen } from '../src/components/ui'
@@ -20,14 +20,21 @@ import { AuthProvider, useAuth } from '../src/lib/auth'
 import { checkAppConfig, useAppStatus } from '../src/lib/appStatus'
 import { MfaChallenge, useMfaState } from '../src/components/Mfa'
 import { crumb, installCrashCapture, useCrash } from '../src/lib/diag'
+import { WELCOME_KEY, markWelcomeSeen } from '../src/lib/guest'
 import { setNavSegment } from '../src/lib/nav'
+import { signOutEverywhere } from '../src/lib/settings'
+import { secureStorage } from '../src/lib/storage'
 import { colors } from '../src/theme'
 
 // Tutulmayan JS xətası tətbiqi bağlamasın: qeydə alınır və xəta ekranı göstərilir (yalnız native).
 installCrashCapture()
 crumb('app_start')
 
-const PUBLIC = new Set(['sign-in'])
+const PUBLIC = new Set(['sign-in', 'welcome'])
+// Hər kəsə açıq səhifələr (girişli və girişsiz): Google Play tələbi ilə hesab silmə səhifəsi.
+const OPEN = new Set(['account-delete'])
+// Kök naviqasiya yığınının ortaq parametrləri (başlıqsız, tünd fon, sağdan keçid).
+const STACK_OPTIONS = { headerShown: false, contentStyle: { backgroundColor: colors.board }, animation: 'slide_from_right' } as const
 
 /** Marşrut qoruyucusu: sessiya → razılıq → məktəb. */
 function Gate() {
@@ -38,6 +45,7 @@ function Gate() {
   const first = segments[0] ?? ''
   setNavSegment(first)
   const app = useAppStatus()
+  const [welcomeSeen, setWelcomeSeen] = useState<boolean | null>(null)
   useEffect(() => {
     void checkAppConfig()
     // Uzun açıq qalan tətbiq texniki işin bitdiyini və ya yeni minimum versiyanı görsün.
@@ -50,10 +58,28 @@ function Gate() {
   useEffect(() => { if (profile) crumb('profile_ok', `onboarded=${profile.onboarded_at ? 1 : 0} role=${profile.role}`) }, [profile?.id, !!profile?.onboarded_at])
   useEffect(() => { if (profileError) crumb('profile_fail') }, [profileError])
 
+  // Qarşılama ekranının əvvəl görünüb-görünmədiyini oxuyur; yaddaş xətasında girişə yönləndirir.
   useEffect(() => {
     if (!ready) return
+    let alive = true
+    secureStorage.getItem(WELCOME_KEY).then(
+      (v) => { if (alive) setWelcomeSeen(v === '1') },
+      () => { if (alive) setWelcomeSeen(true) },
+    )
+    return () => { alive = false }
+  }, [ready, !!session])
+
+  // Mövcud hesab (razılıq verilib) qarşılamanı heç vaxt görməməlidir: köhnə sessiyası olan pilot istifadəçisində də bayraq yazılır.
+  useEffect(() => {
+    if (!session || !profile?.onboarded_at || welcomeSeen === true) return
+    void markWelcomeSeen()
+    setWelcomeSeen(true)
+  }, [!!session, !!profile?.onboarded_at, welcomeSeen])
+
+  useEffect(() => {
+    if (!ready || OPEN.has(first)) return
     let want: string | null = null
-    if (!session) { if (!PUBLIC.has(first)) want = '/sign-in' }
+    if (!session) { if (welcomeSeen !== null && !PUBLIC.has(first)) want = welcomeSeen ? '/sign-in' : '/welcome' }
     else if (profile && !profile.onboarded_at) { if (first !== 'onboarding') want = '/onboarding' }
     else if (profile && PUBLIC.has(first)) want = '/'
     if (!want) return
@@ -63,7 +89,10 @@ function Gate() {
       try { router.replace(want!) } catch { /* naviqasiya xətası tətbiqi bağlamasın */ }
     }, 30)
     return () => clearTimeout(id)
-  }, [ready, session, profile, first])
+  }, [ready, session, profile, first, welcomeSeen])
+
+  // Google Play: hesab silmə səhifəsi texniki iş, yeniləmə tələbi, MFA təsdiqi və profil yüklənməsindən asılı olmayaraq açılır; səhifə giriş tələb edən sorğu göndərmir.
+  if (OPEN.has(first)) return <Stack screenOptions={STACK_OPTIONS} />
 
   // Admin texniki iş rejimində də daxil olur (rejimi Admin otağından söndürmək üçün); yeniləmə tələbi hamıya aiddir.
   if (app.kind === 'upgrade_required' || (app.kind === 'maintenance' && profile?.role !== 'admin')) {
@@ -78,7 +107,7 @@ function Gate() {
   }
   if (!ready) return <Loading />
   if (session && mfa.ready && mfa.needsStepUp) {
-    return <MfaChallenge onDone={() => { void mfa.recheck() }} onSignOut={() => { void signOut().then(() => router.replace('/sign-in')) }} />
+    return <MfaChallenge onDone={() => { void mfa.recheck() }} onSignOut={() => { void signOutEverywhere('local').catch(() => signOut().catch(() => {})).then(() => router.replace('/sign-in')) }} />
   }
   if (session && !profile) {
     return (
@@ -87,13 +116,14 @@ function Gate() {
       </Screen>
     )
   }
+  if (!session && welcomeSeen === null) return <Loading />
   // Marşrut hədəflə uyğun deyilsə Stack qurulmur: səhv ekranın bir anlıq açılıb bağlanması (və Android-də
   // screens fragment çöküşü) baş vermir. Yönləndirmə yuxarıdaki effect-dədir.
   const routeOk = !session
     ? PUBLIC.has(first)
     : !!profile && (!profile.onboarded_at ? first === 'onboarding' : !PUBLIC.has(first))
   if (!routeOk) return <Loading />
-  return <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.board }, animation: 'slide_from_right' }} />
+  return <Stack screenOptions={STACK_OPTIONS} />
 }
 
 /**

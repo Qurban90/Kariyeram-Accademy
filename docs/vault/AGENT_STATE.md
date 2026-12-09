@@ -70,12 +70,12 @@ Lint əmri repoda yoxdur (`package.json`): qapılarda "lint" əvəzinə tip yoxl
 | T1 | Qeydiyyatda klaviatura inputları örtür | B | `#done` (kod və rəy); telefonda yoxlama gözlənir |
 | T2 | Aktiv testdə su nişanı gizlənir | B (+ A: `SECURITY.md`) | `#done`; E2E işə salınmayıb; vebdə risk R-09 (sahibin seçimi gözlənir) |
 | T3 | İnformatika dərsləri | A (yükləmə aləti) + B (boş vəziyyət) + orkestrator (real konspektlərin yüklənməsi, Q7) | `#done`: 16 PDF istehsalda; tətbiqdə açılması sahibin hesabı ilə yoxlanmayıb; səsli dərslər T10 |
-| T4 | Hook sualları → girişsiz mini test → giriş → Paket | A + B | `#p1` kontrakt qaralaması; alış hissəsi `#blocked` (mağaza hesabları) |
-| T5 | Sadələşdirmə + 3 addımlı tur | B + A | `#p1` kontrakt qaralaması |
-| T6 | Ümumi sual sayının çıxarılması | B | `#p1` planlaşdırılıb (D-03) |
-| T7 | Sosial bülleten (dostların nailiyyətləri, like, yorum, şikayət, bloklama) | A + B | `#p2` kontur |
-| T8 | Profil (yuxarı sol künc), dostluq sorğusu, QR, paket nişanı | A + B | `#p2` kontur |
-| T9 | Ayarlar | A + B | `#p2` kontur; giriş üsulları Q5 qiymətləndirməsini gözləyir |
+| T4 | Hook sualları → girişsiz mini test → giriş | A + B | `#done` (kod və rəy); server deploy olunmayıb; alış hissəsi `#blocked` (mağaza hesabları) |
+| T5 | Sadələşdirmə, profil şəkli, Paket tabı, 3 addımlı tur | B + A | `#done` (kod və rəy); girişli ekranlar brauzerdə və telefonda yoxlanmayıb |
+| T6 | Ümumi sual sayının çıxarılması | B | `#done`: `apps/` altında `2220` axtarışı 0 |
+| T7 | Sosial bülleten (dostların nailiyyətləri, like, yorum, şikayət, bloklama) | A + B | `#done` (kod və rəy); deploy olunmayıb, telefonda yoxlanmayıb |
+| T8 | Profil (yuxarı sol künc), dostluq sorğusu, QR, paket nişanı | A + B | `#done` (kod və rəy); kamera və kopyalama yeni APK tələb edir |
+| T9 | Ayarlar (redaktə, bildiriş, məxfilik, parol, çıxış, hesab silmə, tur) | A + B | `#done` (kod və rəy); şəkil seçimi və xatırlatma yeni APK tələb edir; uzaq push və biometrik giriş sonraya |
 | T10 | Səsli dərslərin (dərs saytı) tətbiqə gətirilməsi | A + B | yeni (A2); kəşf gedir |
 
 ## Qapılar
@@ -84,8 +84,8 @@ Lint əmri repoda yoxdur (`package.json`): qapılarda "lint" əvəzinə tip yoxl
 | --- | --- | --- |
 | Gate 0 | Sahib planı və Q1–Q8-i təsdiqləyir | keçdi (2026-12-07; açıq qalan: A1b qiymət və hədlər) |
 | Gate 1 | Kod review, sadələşdirmə, təzə yoxlama çıxışı, T1 üçün telefon yoxlaması siyahısı | keçdi (2026-12-07, `19b5391`): typecheck 0, vahid 189/189, DB testləri 16 fayl, veb yığımı; yekun rəy və təkrar rəy "birləşdirməyə hazır". Açıq: telefon yoxlaması, E2E (Docker), push/deploy (sahibin icazəsi) |
-| Gate 2 | Dizayn tənqidi, əlçatanlıq, kod review, yoxlama | — |
-| Gate 3 | Təhlükəsizlik auditi, əlçatanlıq, QA, tam yoxlama, budaqların birləşdirilməsi | — |
+| Gate 2 | Dizayn tənqidi, əlçatanlıq, kod review, yoxlama | keçdi (2026-12-08); təfərrüat Dalğa 2 ledger-ində. Açıq: telefon və girişli ekranların yoxlanması, tam E2E, deploy (sahibin icazəsi, əvvəl server) |
+| Gate 3 | Təhlükəsizlik auditi, əlçatanlıq, QA, tam yoxlama, budaqların birləşdirilməsi | keçdi (2026-12-09, `dc0be70`), yoxlanmayanlar Dalğa 3 ledger-ində; push/PR/deploy sahibin icazəsini gözləyir |
 
 ## Jurnal
 
@@ -97,3 +97,86 @@ Lint əmri repoda yoxdur (`package.json`): qapılarda "lint" əvəzinə tip yoxl
 - 2026-12-07 · Gate 1 (davam edir): iki budaq münaqişəsiz birləşdirildi (`7c85eb0`, backend worktree-də). Birləşmiş kod: typecheck 0, vahid 178/178, DB testləri keçdi, veb yığımı quruldu; giriş ekranı vebdə 390×844 və 360×640-da yoxlandı. Yekun budaq rəyi: kritik yoxdur, "düzəlişlərlə hazır" (SECURITY R-09 və STRIDE sətri, ScreenGuard şərhi, AI_HANDOFF); düzəlişlər işçilərə qaytarıldı. Rəy raundları: T1 3, T3 UI 2, T3 backend 3.
 - 2026-12-07 · T10 kəşfi (səsli dərslər): [[DECISIONS#A2]]. Sahibin seçimi gözlənir (A: saytda qalır, B: tətbiqin içinə köçür).
 - 2026-12-07 · Gate 1 bağlandı. Üç budaq `19b5391`-dədir (`karyeram/roadmap-9`, `-backend`, `-ui`); `main`-dən 33 commit irəlidə, push olunmayıb. Yekun düzəliş dalğası: SECURITY R-09 Orta → Kritik (vebdə test ekranı qorumasız), `%PDF-` yoxlaması, `16_library_import.test.sql` (17 yoxlama), `roomState.ts` + 7 test, `Sheet` konteksti. Növbəti: Dalğa 2-nin dizayn təklifi (hook sualları, tur, tablar, profil şəkli) və kontraktın dondurulması.
+- 2026-12-08 · Sahibin icazəsi ilə `karyeram/roadmap-9` GitHub-a göndərildi (`18bf837`); sahib PR #2-ni açdı (`main` ← `karyeram/roadmap-9`). CI: 6/6 yoxlama keçdi (`test`, `secrets`, `e2e-smoke`, push və pull_request üçün). Qeyd: `e2e-smoke` yalnız E2E skriptinin sintaksisini və Chromium-un açılmasını yoxlayır; tam veb E2E (su nişanı yoxlaması daxil) hələ heç yerdə işə salınmayıb (Docker lazımdır). Göndərməzdən əvvəl lokal tarixçə yenidən yazıldı (açıq repoda üçüncü şəxsin adı qalmasın), ona görə bu jurnalda əvvəl yazılmış commit nömrələri (`989ec95`, `c5463fc`, `19b5391` və s.) artıq mövcud deyil: məzmun eynidir, cari uc `18bf837`-dir. Birləşdirməni sahib edir; sonra `deploy-web` və `android-apk` (`main`-dən, sahibin icazəsi ilə). Server deploy-u lazım deyil (migrasiya və funksiya dəyişikliyi yoxdur).
+- 2026-12-08 · PR #2 `main`-ə birləşdirildi (`50cc87f`); budaqlar onunla sinxronlaşdırıldı. Sahib: "gözləmə, Dalğa 2 və 3-ü tamamla". Hökmlər [[DECISIONS]] H1–H7. Dalğa 2 kontraktı donduruldu ([[CONTRACTS#Dalğa 2]]).
+
+## Dalğa 2 icra ardıcıllığı (ledger)
+
+Hər addım bitəndə commit nömrəsi ilə işarələnir; sessiya yaddaşı itərsə buradan və `git log`-dan davam et.
+
+- [x] W2-0 Klient kontraktı (A): `380a277`..`da65cc3` (backend budağı; UI budağına birləşdirilib). 235/235 vahid test. Təhvil qeydi: scratchpad `w2-contract-api.md`
+- [x] W2-D Dizayn sənədi: [[DESIGN-WAVE-2]] (`8df4212`)
+- [x] W2-A Server (A): backend budağı `dbc867d..e26d91c`; 260/260 vahid, DB 17 fayl / 484 yoxlama. Rəy: "düzəlişlərlə hazır" (S1 IP başlığı, S2 IPv6 /64 + saxlama, S3 duz, S4 təkrar cəhd, M1 lock_timeout, Q1) → düzəliş raundu 1 A-dadır
+- [x] W2-B1 T6 mətnlər (B): `95f37ed`
+- [x] W2-B2 T4 qarşılama və hook sualları (B): `37d220c`
+- [x] W2-B3 T4 girişsiz mini test və nəticə, sinxronizasiya (B): `c4db639`, `cbb324a`; 246/246. Rəy gedir (paket: scratchpad `review-w2-ui-batch1.diff`)
+- [x] W2-B4 Profil şəkli, Paket tabı, Əsas ekran (B): `8ec46a6`, `658b915`, `868cc48`
+- [x] W2-B5 Tur (B): `6e8872b`
+- [x] W2-B6 Sinxronizasiyanın təkrar cəhdi (B): `4ae3329`; W2-B7 dəst 1 rəy düzəlişləri: `6e37702`, `c568744`; 273/273. Dəst 2 rəyi gedir (paket: scratchpad `review-w2-ui-batch2.diff`)
+- [x] W2-R Rəylər: server 1 rəy + 3 təkrar rəy (limit), UI dəst 1 və dəst 2 rəyləri + 1 təkrar rəy; açıq qalan yalnız xırda qeydlərdir
+- [x] Gate 2 (2026-12-08): birləşmiş vəziyyət (`karyeram/roadmap-9-gate`, backend `1bcb29a` + ui `b589ecf`): typecheck 0, vahid 462/462, DB testləri keçdi, E2E skripti sintaksis ok, veb yığımı; brauzerdə 390×844 və 360×640: `/welcome` → suallar → `/welcome/test` (server yoxdur: qonaq xəta mətni, "Testsiz davam et") → `/welcome/result` → `/sign-in?intent=save`; təkrar açılışda `/sign-in`. Yoxlanmayıb: girişli ekranlar (profil şəkli, Paket, tur), tam E2E, telefon. `karyeram/roadmap-9` bu vəziyyətə keçirildi (Dalğa 3-ün bitmiş hissələri ilə birlikdə)
+
+İcrada (2026-12-08): W2-A server (Opus, backend worktree; hesabat scratchpad `w2-server-report.md`), W2-B1..B3 (UI sürücüsü + Gemini, ui worktree; hesabat scratchpad `w2-ui-batch1-report.md`), Dalğa 3 kontraktı (`docs/vault/CONTRACTS-WAVE-3.md`, Opus memar). Sürücü təlimatı: scratchpad `b-driver.md`. Scratchpad qovluğu: `AppData/Local/Temp/claude/s/906379914939/scratchpad/`. Qeyd: əsas qovluqda commit yalnız yol göstərilməklə edilir və `git status` çıxışı həmişə süzülür.
+
+Dalğa 3 hazırlığı (2026-12-08): kontrakt [[CONTRACTS-WAVE-3]] donduruldu (`9388a26`); dizayn sənədi `DESIGN-WAVE-3.md` yazılır.
+
+## Dalğa 3 icra ardıcıllığı (ledger)
+
+Kontrakt [[CONTRACTS-WAVE-3]] (bölmə 12: server dilimləri S0–S5), dizayn [[DESIGN-WAVE-3]] (iş paketləri P0–P7). UI paketləri uyğun server dilimindən asılı deyil: klient kontraktına (S0) qarşı yazılır.
+
+- [x] W3-S0 Klient kontraktı (A): backend budağı `3b038e9..c09536b`; 368 vahid test; təhvil qeydi scratchpad `w3-contract-api.md`
+- [x] W3-S1 Profil və ayarlar (A): backend `637cb6c..be8bf4f`
+- [x] W3-S2 Statistika və nailiyyət (A): backend `..b2381ef`; 411 vahid, DB 20 fayl / 776 yoxlama. Hesabat: scratchpad `w3-server-s1s2-report.md`. Rəy gedir (paket `review-w3-s1s2.diff`). Açıq: `answer` baza səviyyəsində +0,045 ms (≈ +15 %), HTTP ölçümü aparılmayıb; parol üçün kod yalnız 24 saatdan köhnə sessiyada tələb olunur
+- [x] W3-S3 Dostluq və bildiriş (A): backend `b1b43ef`, `7c901ce`, `a4c8dea`; S1–S2 rəy düzəlişləri `b7ce546`, `b605563`, `01e89ea`, `ddc685c` (migrasiya `…04_review_s1s2`)
+- [x] W3-S4 Bülleten (A): backend `d90d35b`, `7757547`, `b6b627d` (migrasiya `…05_feed`); 426 vahid, DB 25 fayl / 1260 yoxlama. Hesabat: scratchpad `w3-server-s3s4-report.md`; rəy gedir (paket `review-w3-s3s4.diff`)
+- [x] W3-S5 Moderasiya və həyat dövrü, hesab silmə (A): backend `2b67a86`, `fe44a14`; S3–S4 rəy düzəlişləri `ad21be8` (migrasiya `…07`), sənədlər `341810e`, `1be8a21`; 445 vahid, DB 30 fayl / 1565 yoxlama. Hesabat: scratchpad `w3-server-s5-report.md`; təhlükəsizlik rəyi gedir (paket `review-w3-s5.diff`)
+- [x] W3-P0 Təməl komponentlər, `native.ts` (B): `31e0b40`, `b589ecf`, `216a585`
+- [x] W3-P1 Ayarlar qabığı, profilin bölünməsi (B): `61418bc`, `7290de4`
+- [x] W3-P2 Ad, istifadəçi adı, şəkil, parol (B): `104803c`, `857d419`, `0478195`; 425 vahid. Hesabat: scratchpad `w3-ui-batchA-report.md`; rəy gedir (paket `review-w3-ui-batchA.diff`)
+- [x] W3-P3 Öz profil və statistika (B): `942dc93`, `f061a9f`, `c24b646`; qonaq testi `resetDiag` `8cae798`; W3-PA-fix (14 bənd) `2e7ad65`
+- [x] W3-P4 Başqasının profili, axtarış, sorğular, dostlar, bloklama (B): `ba5720f`, `a015802`, `e895e07`, `16d1651`; 476 vahid. Hesabat: scratchpad `w3-ui-batchB-report.md`; rəy gedir (paket `review-w3-ui-batchB.diff`)
+- [x] W3-P5 QR (B): asılılıqlar `31fa6d0`, `86b983f`; `af63c5b`, `8042c99`. W3-PB-fix (14 bənd): `4fc69eb`, `61051eb`
+- [x] W3-P6 Bülleten (B): `0fa0ef0`, `8197e81`, `d5489b5`, `a5991ba`
+- [x] W3-P7 Şikayət, `/account-delete` (B): `fe791a1`, `7f411fc`, E2E və xəta mətnləri `9e044b7`; 483 vahid, veb yığımı qurulur. Hesabat: scratchpad `w3-ui-batchC-report.md`; rəy gedir (paket `review-w3-ui-batchC.diff`). YENİ ANDROID YIĞIMI TƏLƏB OLUNUR (expo-camera, expo-clipboard, expo-image-picker, expo-image-manipulator, expo-notifications, qrcode); yığılmayıb və yoxlanmayıb
+- [x] W3-R Rəylər: server 3 dilim rəyi + yekun audit + 3 təkrar rəy; UI 3 dəst rəyi + 2 təkrar rəy; bütün vacib tapıntılar bağlanıb
+- [x] Gate 3 (2026-12-09, `dc0be70`): typecheck 0; vahid 55 fayl / 582 test; DB testləri 38 fayl; E2E skripti sintaksis ok; veb yığımı; Android JS paketi (`qrcode` → `lib/browser.js`); `apps/` altında `2220` = 0; test ekranında `Watermark` = 0; native modulların statik importu = 0; brauzerdə `/welcome` və `/account-delete/` (deploy surət addımı lokal təkrarlandı). Yoxlanmayıb: girişli ekranlar, tam E2E və inteqrasiya (Docker), telefon və yeni APK, real Supabase (GoTrue, Storage, Edge)
+
+Dalğa 2 açıq qalan (2026-12-08): W2-A düzəliş raundu 2 gözləyir (təkrar rəy: gündəlik hədd sayğacında yarış, `capacity` jurnalsız, XFF son elementi və qeyri-qlobal ünvanlar, inteqrasiya testində duz) — W3-S0 bitən kimi A-ya verilir. UI dəst 1 rəyi: 3 vacib + 5 xırda → dəst 2 sürücüsünə W2-B7 kimi göndərilib.
+- 2026-12-08 · W2-A düzəliş raundu 2: backend `3c586f9..476fd31` (373 vahid, DB 18 fayl / 502 yoxlama); təkrar rəy gedir (paket: scratchpad `review-w2-backend-fix2.diff`).
+- 2026-12-08 · UI budağına backend birləşdirildi (`3753cf9`: typecheck 0, 412 vahid test). W2-A limit: təkrar rəy 2 bir bloklayan tapdı (IP mənbəyi kaskadı) → düzəliş raundu 3 W3-S1 sessiyasına əlavə olundu. Açıq: `guest.ts`-ə `resetDiag` ixracı lazımdır (UI indi müvəqqəti həll işlədir). İcrada: W3 server S1+S2 (A), W3 UI dəst A = P0–P2 (sürücü + Gemini; hesabat scratchpad `w3-ui-batchA-report.md`), W2 UI dəst 2 rəyi.
+- 2026-12-08 · Dalğa 2 son düzəlişlər: UI W2-B8 `c4b73f9`, `a7e77db`; limit raund 3 `2147357`, `c23bed2`. Təkrar rəy: limit "birləşdirməyə hazır"; UI-da 8 bənddən 7-si düzəlib, biri hökmlə qəbul olundu ([[DECISIONS]] H8), qalanı xırda. Gate 2 yoxlaması ayrıca worktree-də gedir (`kariyeram-wt/gate`, budaq `karyeram/roadmap-9-gate` = backend + ui + vault). Dalğa 3: server S1 `637cb6c..be8bf4f` commit olunub (S2 gedir), UI P0a `31e0b40`.
+- 2026-12-08 · UI budağına backend yenidən birləşdirildi (`3c3ab47`: typecheck 0, 470 vahid). W3 server S1–S2 rəyi: S2 kod üzrə hazır, S1 üçün 3 vacib düzəliş (adda admin təqlidi, istifadəçi adı yoxlamasına limit, parol siyasətinin deploy skripti) → S3–S4 sessiyasına əlavə olundu. Quraşdırılmalı native paketlər (P5-də): `expo-image-picker`, `expo-image-manipulator`, `expo-notifications`, `expo-clipboard`, `expo-camera`.
+- 2026-12-08 · W3 UI dəst A rəyi: kritik yoxdur, 5 vacib + 9 xırda → dəst B sürücüsünə W3-PA-fix kimi göndərildi. Yeni xəta kodu `name_mixed_script` (mətn UI-ya verilməlidir).
+- 2026-12-08 · W3 server S3–S4 rəyi: 3 vacib (bloklama ilə sorğu gözləməsinin sıfırlanması, ad yoxlamasının hələ keçilməsi → icazə siyahısı, şərhlərdə gizli simvollar) + xırdalar → S5 sessiyasına əlavə olundu. Hökm: dayandırılmış hesab axtarışda görünmür və yeni sorğu almır.
+- 2026-12-08 · W3 UI dəst B rəyi: kritik yoxdur, 4 vacib (profil serversiz boş qalır, 30 san köhnə məlumat, yüklənərkən "0", gündəlik mətni) + 10 xırda → dəst C sürücüsünə W3-PB-fix kimi göndərildi. Server S5 sapmaları: silinmiş istifadəçi adının sha256 heşi 30 gün saxlanır (rəyçi qiymətləndirir), canlı çat mesajları da silinir, `content_reports` açarı dəyişib.
+- 2026-12-08 · W3 server S5 təhlükəsizlik rəyi: kritik yoxdur; 2 bloklayan (kirillə rol adları, silinmədən sonra açıqlanmamış izlər) + 7 əlavə → yekun düzəliş raundu bitdi: backend `3e5a1b8` (migrasiya `…08`), `bb035ed` (`deploy-web.yml`: `/account-delete` 200), `ea682d5` (sənədlər; saxlama cədvəli SECURITY.md 4a). 445 vahid, DB 33 fayl / 1787 yoxlama. Hesabat: scratchpad `w3-server-final-fixes-report.md`. Bu raundun təkrar rəyi Gate 3-ün yekun təhlükəsizlik rəyinə daxil ediləcək. Sahibdən lazım: dəstək e-poçtu, qadağan sözlər siyahısı, `RATE_LIMIT_SALT`.
+- 2026-12-08 · Bütün UI paketləri (P0–P7) və bütün server dilimləri (S0–S5) yazılıb. İcrada: UI dəst C rəyi; klient qatına kiçik əlavələr (A: `useSupportEmail`, silmədə 401, `useSocialSummary` geri çəkilmə, bildiriş oxundu, hesaba bağlı tur bayrağı, `resetTourStrict`, `passwordRules`). Sonra: birləşdirmə, Gate 3.
+
+## DAYANMA NÖQTƏSİ (2026-12-08 axşam; sahibin istəyi ilə işçilər dayandırıldı, limitlər yenilənsin)
+
+Davam edəndə bu bölmədən başla. Heç nə itməyib; bütün iş lokal commit-lərdədir, push/deploy olunmayıb.
+
+**Budaqlar:** `karyeram/roadmap-9` (inteqrasiya, Gate 2 vəziyyəti + vault) · `karyeram/roadmap-9-backend` HEAD `f60d9b0` · `karyeram/roadmap-9-ui` HEAD `155121e` (backend `46ab81b` daxildir) · `karyeram/roadmap-9-gate` (Gate 2 snapshot-u, `kariyeram-wt/gate`, node_modules köhnədir: yeni paketlər üçün `npm ci` lazımdır).
+
+**Yazılıb və rəydən keçib:** Dalğa 2 tam (Gate 2 keçib). Dalğa 3: server S0–S5 + bütün rəy düzəlişləri (`46ab81b`-ə qədər), UI P0–P7 + PA/PB düzəlişləri.
+
+**Yarımçıq qalan iki iş:**
+1. **Backend, Gate 3 təhlükəsizlik düzəlişləri** (brief: yekun audit; hesabat faylı hələ yazılmayıb: scratchpad `gate3-backend-fixes-report.md`). Bitib: bənd 1 (işçi aal1 ilə başqasının profil/gündəlik/canlı dərs sətirlərini oxuya bilmir) = `f60d9b0`. Yarımçıq, COMMIT OLUNMAYIB (backend worktree-də izlənməyən fayllar): `supabase/migrations/20261209000010_user_rate_scope.sql`, `supabase/tests/35_user_rate_scope.test.sql` (bənd 2: qonaq və istifadəçi limit sayğaclarının ayrılması; test qaçışı yarıda kəsilib, yoxlanmayıb). Qalan: bənd 3 (l→i, siyahılar), 4 (Azərbaycan kirili hərfləri), 5 (aralı keçidlər), 6 (`app_config` sütun icazələri), 7 (`retry.ts` yanlış "silindi"), 8 (sənədlər R-17, R-30, deploy siyahısı). Sonra kiçik təkrar rəy.
+2. **UI, yekun düzəlişlər W3-PC-fix** (15 bənd; brief sürücüyə verilmişdi, hesabat: scratchpad `w3-ui-final-fixes-report.md`, yarımçıq ola bilər). Bitib və commit olunub: 1–2 (`0e26cbf`), 8 və 15 (`73e08d5`), 3 və 5 (`e2b5fb5`), 4 və 6 (`155121e`). Qalan: 7 (istifadəsiz tur açarları), 9 (`resetTourStrict`), 10 (`passwordRules`), 11 (`mfa_required` mətni), 12 (xəta mətnləri), 13 (ad xətası sahənin altında), 14 (statistika xətası mətni) + sonda `npx expo export --platform android` ilə `qrcode` paketinin Android paketində yığılmasının yoxlanması. Gemini-nin limiti təxminən 22:31-də yenilənir.
+
+**Sonra Gate 3:** backend → ui birləşdirmə; gate worktree-də `npm ci`, typecheck, vahid, DB testləri, veb yığımı, Android JS paketi; brauzerdə `/welcome`, `/account-delete`; yekun UI rəyi (PC-fix); `karyeram/roadmap-9`-a keçid; yekun hesabat (missiyanın 6 bölməli formatı); sahibdən push/PR/deploy icazəsi.
+
+**Sahibdən gözlənən:** dəstək e-poçtu; qadağan sözlər siyahısı; diaqnostika hovuzu üçün suallar; GitHub-da `RATE_LIMIT_SALT`; paket qiyməti və müddəti; mağaza hesabları; T10 üçün A/B; Docker (E2E); yeni APK-nın telefonda yoxlanması.
+- 2026-12-09 · Davam: backend Gate 3 düzəlişləri (A, sessiya bərpa olundu). UI W3-PC-fix: 1–6, 8, 15 Gemini tərəfindən commit olunub (`0e26cbf`..`155121e`); Android JS paketi yığıldı, `qrcode` brauzer girişinə düşür (`lib/browser.js`). `agy` "Authentication required" verdi → qalan 7 bənd Claude Sonnet işçisinə verildi ([[DECISIONS]] H9). Sahib `agy`-yə yenidən daxil olmalıdır (gələcək UI işləri üçün).
+- 2026-12-09 · Backend Gate 3 düzəlişləri bitdi: `f60d9b0` (…09 işçi aal2), `227113d` (…10 limit sayğacları), `51d56fb` (…11 ad və keçid süzgəcləri), `4a5829f` (…12 `app_config` sütun icazələri), `668ae6e` (silmə təsdiqi `delete_unconfirmed`), `7538c8b` (sənədlər); 502 vahid, DB 37 fayl / 2087 yoxlama (iki qaçış). Hesabat: scratchpad `gate3-backend-fixes-report.md`; təkrar rəy gedir (paket `review-gate3-backend-fixes.diff`). UI: PC-fix tamamlandı (`0a5837b`, `8522219`, `1611d35`; 568 vahid), təkrar rəy 15/15; backend UI-ya birləşdirildi (`f7f2c63`); son iki bənd (`delete_unconfirmed` mətni, `useDiary` sahib süzgəci) Claude işçisindədir.
+
+## YEKUN VƏZİYYƏT (2026-12-09)
+
+Bütün 9 tapşırığın kodu yazılıb, rəydən keçib və `karyeram/roadmap-9`-da birləşdirilib (`dc0be70`; `main`-dən 162 commit irəlidə; push olunmayıb). "DAYANMA NÖQTƏSİ" bölməsi köhnəlib: orada yarımçıq göstərilən iki iş bitib.
+
+Son commit-lər: backend Gate 3 düzəlişləri `f60d9b0`..`7538c8b` (migrasiyalar …09–…12), keçid süzgəci `eeea5e4`, `0748582` (…13); UI yekun düzəlişlər `0e26cbf`..`1dcb2c7` (son 7 xırda bənd və 2 əlavə Claude Sonnet işçisi tərəfindən, [[DECISIONS]] H9).
+
+Deploy sırası (hər addım sahibin icazəsi ilə): 1) GitHub-da `RATE_LIMIT_SALT`; 2) PR → `main`; 3) `deploy-backend` (14 yeni migrasiya, quiet window); 4) deploydan sonra yoxlama siyahısı (`docs/DEPLOYMENT.md`): IP başlığı, açar formatı, parol ayarları, avatar qovluğu; 5) dəstək e-poçtu, qadağan sözlər, diaqnostika hovuzu sualları (SQL ilə, repoya yox); 6) `deploy-web`; 7) `android-apk` (yeni native modullar) və telefonda yoxlama.
+
+Növbəti işlər (bu yol xəritəsindən kənar və ya bloklanmış): mağaza alışı (hesablar açılandan sonra), T10 səsli dərslər (A/B seçimi), uzaq push (Firebase), biometrik giriş, admin moderasiya ekranı, Docker ilə tam E2E və `answer` p95 ölçümü.
+- 2026-12-09 · Sahibin icazəsi ilə `karyeram/roadmap-9` GitHub-a göndərildi (`276cfe7`). CI (push): `test`, `secrets`, `e2e-smoke` keçdi; 14 yeni migrasiya və paralel bağlantılı (dblink) DB testləri GitHub-un postgres:16 mühitində ilk dəfə işlədi. PR-ı sahib açır (daxili brauzer GitHub-a daxil deyil). Deploy olunmayıb.

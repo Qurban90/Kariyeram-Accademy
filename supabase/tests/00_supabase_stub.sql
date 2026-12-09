@@ -3,6 +3,8 @@
 create schema if not exists auth;
 create schema if not exists extensions;
 create table if not exists auth.users (id uuid primary key, email text, phone text, raw_user_meta_data jsonb not null default '{}'::jsonb);
+-- Dalğa 3 (account_security): parolun olub-olmadığı. Supabase-də sütun var; OTP istifadəçisində boş və ya NULL-dur.
+alter table auth.users add column if not exists encrypted_password text;
 create or replace function auth.uid() returns uuid language sql stable as $$
   select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
 $$;
@@ -23,6 +25,8 @@ create table if not exists storage.buckets (
 create table if not exists storage.objects (
   id uuid primary key default gen_random_uuid(), bucket_id text references storage.buckets (id), name text, metadata jsonb,
   unique (bucket_id, name));
+-- Dalğa 3, S5 (avatar_orphans): Supabase-də storage.objects.created_at var (defolt now()).
+alter table storage.objects add column if not exists created_at timestamptz not null default now();
 create schema if not exists tests;
 grant usage on schema tests to public;
 create or replace function tests.ok(cond boolean, msg text) returns void language plpgsql as $$

@@ -19,10 +19,10 @@ function sql(q: string): string {
   return execFileSync('psql', [DB, '-v', 'ON_ERROR_STOP=1', '-At', '-c', q], { encoding: 'utf8' }).trim().split('\n')[0]!.trim()
 }
 
-async function http(path: string, init: { method?: string; token?: string; body?: unknown } = {}) {
+async function http(path: string, init: { method?: string; token?: string; body?: unknown; headers?: Record<string, string> } = {}) {
   const r = await fetch(`${URL_}${path}`, {
     method: init.method ?? 'POST',
-    headers: { apikey: ANON, 'content-type': 'application/json', ...(init.token ? { authorization: `Bearer ${init.token}` } : {}) },
+    headers: { apikey: ANON, 'content-type': 'application/json', ...(init.token ? { authorization: `Bearer ${init.token}` } : {}), ...init.headers },
     body: init.body === undefined ? undefined : JSON.stringify(init.body),
   })
   const text = await r.text()
@@ -379,5 +379,157 @@ describe('müəllim/admin iki mərhələli qoruma (real GoTrue TOTP)', () => {
     const c = await http(`/auth/v1/factors/${up.factor}/challenge`, { token: up.token, body: {} })
     const bad = await http(`/auth/v1/factors/${up.factor}/verify`, { token: up.token, body: { challenge_id: c.json.id, code: totp(up.secret) === '000000' ? '111111' : '000000' } })
     expect(bad.status).toBeGreaterThanOrEqual(400)
+  })
+})
+
+describe('Dalğa 2: diaqnostika hovuzu, qonaq → qeydiyyat → sinxronizasiya, tur', () => {
+  const q1 = sql(`select md5('itest1')::uuid`)
+  const q16 = sql(`select md5('itest16')::uuid`)
+  const q2 = sql(`select md5('itest2')::uuid`)
+  // Lokal stekdə müştəri IP-si 172.x/127.x olur (qlobal deyil → 503 ip_unavailable). Funksiya defolt olaraq yalnız
+  // cf-connecting-ip-yə güvənir (CLIENT_IP_HEADER və TRUSTED_PROXY_HOPS lokal .env.local-da yoxdur), ona görə test
+  // həmin başlığı qlobal sənəd-xarici ünvanla göndərir. Hər işə salmada fərqli ünvan: köhnə sayğaclarla qarışmasın.
+  const ip = `81.17.${Date.now() % 250}.${Math.floor(Date.now() / 256) % 250}`
+  const pub = (route: string, body: unknown = {}, from = ip) => http(`/functions/v1/api/${route}`, { token: ANON, body, headers: { 'cf-connecting-ip': from } })
+  let teacher = { token: '', id: '' }
+
+  it('müəllim hovuzu marşrutla idarə edir; tələbə bacarmır', async () => {
+    teacher = await emailLogin(`itest-diag-t-${run}@karyeram.test`)
+    await api(teacher.token, 'account/consent', { docs: DOCS })
+    const asStudent = await api(teacher.token, 'staff/question/diagnostic', { question: q1, on: true })
+    expect(asStudent.json.error).toBe('forbidden')
+    sql(`update public.profiles set role = 'teacher' where id = '${teacher.id}'`)
+    for (const q of [q1, q16]) {
+      const r = await api(teacher.token, 'staff/question/diagnostic', { question: q, on: true })
+      expect(r.status, JSON.stringify(r.json)).toBe(200)
+      expect(r.json.diagnostic).toBe(true)
+    }
+    expect(sql(`select count(*) from public.audit_events where student_id = '${teacher.id}' and kind = 'question_diagnostic'`)).not.toBe('0')
+  })
+
+  it('girişsiz: anon açarla sual və cavab; açar və izah yalnız cavabdan sonra', async () => {
+    sql('delete from public.public_rate_hits')
+    const r = await pub('public/diagnostic')
+    expect(r.status, JSON.stringify(r.json)).toBe(200)
+    const item = r.json.items.find((x: { subject: string }) => x.subject === 'itest')
+    expect([q1, q16]).toContain(item.question)
+    expect(item.subject_name).toBe('İnformatika (test)')
+    expect(JSON.stringify(r.json)).not.toMatch(/answer|correct|İzah/)
+    const a = await pub('public/diagnostic/answer', { question: q1, chosen: 1 })
+    expect(a.json).toEqual({ correct: true, correct_index: 1, explanation: 'İzah 1' })
+    const miss = await pub('public/diagnostic/answer', { question: q2, chosen: 0 })
+    expect(miss.status).toBe(404)
+    expect(miss.json.error).toBe('not_found')
+    // Girişli marşrut anon açarla açılmır (anon JWT istifadəçi deyil).
+    expect((await pub('progress')).status).toBe(401)
+  })
+
+  it('IP limiti: dəqiqədə 10-dan sonra 429; bazada yalnız heş', async () => {
+    sql('delete from public.public_rate_hits')
+    try {
+      for (let i = 0; i < 10; i++) expect((await pub('public/diagnostic')).status).toBe(200)
+      const r = await pub('public/diagnostic')
+      expect(r.status).toBe(429)
+      expect(r.json.error).toBe('rate_limited')
+      // Başqa mənbə eyni anda keçir; zədəli və ya xüsusi ünvan IP sayılmır.
+      expect((await pub('public/diagnostic', {}, '94.20.1.2')).status).toBe(200)
+      expect((await pub('public/diagnostic', {}, '10.0.0.1')).json.error).toBe('ip_unavailable')
+      expect(sql(`select count(*) from public.public_rate_hits where key !~ '^[0-9a-f]{64}$'`)).toBe('0')
+    } finally {
+      sql('delete from public.public_rate_hits')
+    }
+  })
+
+  it('qeydiyyat → razılıq → onboarding/complete (idempotent) → tur', async () => {
+    const s = await emailLogin(`itest-guest-${run}@karyeram.test`)
+    const hooks = { goal: 'dq', dailyMinutes: 20, level: 'some' }
+    const diagnostic = [{ question: q1, chosen: 1, ms: 3000 }]
+    const early = await api(s.token, 'onboarding/complete', { hooks, diagnostic })
+    expect(early.status).toBe(403)
+    expect(early.json.error).toBe('consent_required')
+    await api(s.token, 'account/consent', { docs: DOCS })
+    const bad = await api(s.token, 'onboarding/complete', { hooks, diagnostic: [{ question: q2, chosen: 0, ms: 1 }] })
+    expect(bad.status).toBe(400)
+    expect(bad.json.error).toBe('bad_diagnostic')
+
+    const ok = await api(s.token, 'onboarding/complete', { hooks, diagnostic })
+    expect(ok.status, JSON.stringify(ok.json)).toBe(200)
+    expect(ok.json.diagnostic).toEqual({ total: 1, correct: 1, bySubject: [{ subject: 'itest', correct: true }] })
+    const again = await api(s.token, 'onboarding/complete', { hooks: null, diagnostic: null })
+    expect(again.json).toEqual(ok.json)
+
+    const p = await http(`/rest/v1/profiles?select=onboarding_done_at,study_prefs,diagnostic_result,tour_done_at&id=eq.${s.id}`, { method: 'GET', token: s.token })
+    expect(p.json[0]).toMatchObject({ study_prefs: hooks, diagnostic_result: ok.json.diagnostic, tour_done_at: null })
+    expect(p.json[0].onboarding_done_at).toBeTruthy()
+    expect(sql(`select count(*) from public.test_sessions where student_id = '${s.id}'`)).toBe('0')
+    expect(sql(`select count(*) from public.srs_cards where student_id = '${s.id}'`)).toBe('0')
+
+    const done = await api(s.token, 'account/tour', { done: true })
+    expect(done.json.tour_done_at).toBeTruthy()
+    expect((await api(s.token, 'account/tour', { done: false })).json).toEqual({ tour_done_at: null })
+  })
+})
+
+describe('Dalğa 3, S5: şikayət, moderasiya, hesab silmə (avatar faylı və sosial izlər)', () => {
+  // Sintetik JPEG (packages/core/src/jpeg.test.ts ilə eyni struktur): 256×256, EXIF ilə; server EXIF-i atır.
+  const seg = (m: number, body: number[]) => [0xff, m, ((body.length + 2) >> 8) & 255, (body.length + 2) & 255, ...body]
+  const jpegB64 = () => Buffer.from([0xff, 0xd8, ...seg(0xe1, [0x45, 0x78, 0x69, 0x66, 0, 0, 1, 2, 3]), ...seg(0xdb, [0, ...Array(64).fill(1)]),
+    ...seg(0xc0, [8, 1, 0, 1, 0, 3, 1, 0x11, 0, 2, 0x11, 0, 3, 0x11, 0]), ...seg(0xc4, [0, 1, ...Array(15).fill(0), 0]),
+    ...seg(0xda, [3, 1, 0, 2, 0x11, 3, 0x11, 0, 63, 0]), 0x12, 0x34, 0xff, 0xd9]).toString('base64')
+
+  it('iki dost → şərh → şikayət → admin gizlədir → silmə avatar faylını və sosial sətirləri təmizləyir', async () => {
+    const a = await emailLogin(`itest-s5a-${run}@karyeram.test`)
+    const b = await emailLogin(`itest-s5b-${run}@karyeram.test`)
+    for (const u of [a, b]) expect((await api(u.token, 'account/consent', { docs: DOCS })).status).toBe(200)
+    const noA = Number(sql(`select student_no from public.profiles where id = '${a.id}'`))
+    const noB = Number(sql(`select student_no from public.profiles where id = '${b.id}'`))
+    expect((await api(a.token, 'friend/request', { no: noB })).json.relation).toBe('outgoing')
+    expect((await api(b.token, 'friend/respond', { no: noA, accept: true })).json.relation).toBe('friend')
+    const ev = Number(sql(`insert into public.feed_events (user_id, kind, scope, level, payload) values ('${a.id}', 'solved', '', 50, '{"total":50}') returning id`))
+    const cm = await api(b.token, 'feed/comment', { event: ev, body: '[DEMO] inteqrasiya şərhi', clientId: randomUUID() })
+    expect(cm.status, JSON.stringify(cm.json)).toBe(200)
+    expect((await api(a.token, 'feed/like', { event: ev, liked: true })).json.error).toBe('self_target')
+
+    // Şikayət: cavab həmişə {ok}; özünə self_target; görünməyən not_found.
+    expect((await api(a.token, 'report', { kind: 'comment', target: cm.json.id, reason: 'harassment', note: '[DEMO]' })).json).toEqual({ ok: true })
+    expect((await api(a.token, 'report', { kind: 'profile', target: noA, reason: 'spam' })).json.error).toBe('self_target')
+    expect((await api(a.token, 'report', { kind: 'comment', target: 999999999, reason: 'spam' })).status).toBe(404)
+    const list = await api(a.token, 'feed/comments', { event: ev })
+    expect(list.json.items.map((x: { id: number }) => x.id), 'şikayətçi şərhi görmür').not.toContain(cm.json.id)
+
+    // Admin (aal2) siyahı və gizlətmə; aal1 və tələbə bağlıdır.
+    const admin0 = await emailLogin(`itest-s5adm-${run}@karyeram.test`)
+    sql(`update public.profiles set role = 'admin' where id = '${admin0.id}'`)
+    expect((await api(admin0.token, 'admin/moderation/list', {})).json.error).toBe('mfa_required')
+    expect((await api(b.token, 'admin/moderation/list', {})).status).toBe(403)
+    const adm = (await mfaUp(admin0.token)).token
+    const reps = await api(adm, 'admin/moderation/list', {})
+    const rep = reps.json.reports.find((x: { comment_id: number }) => x.comment_id === cm.json.id)
+    expect(rep, JSON.stringify(reps.json)).toMatchObject({ kind: 'comment', reason: 'harassment', status: 'open', reporter_no: noA })
+    expect((await api(adm, 'admin/moderation/act', { report: rep.id, action: 'hide' })).json).toEqual({ resolved: 1 })
+    expect(sql(`select hidden_at is not null from public.feed_comments where id = ${cm.json.id}`)).toBe('t')
+
+    // A avatar yükləyir, sonra hesabını silir.
+    const av = await api(a.token, 'settings/avatar', { image: jpegB64() })
+    expect(av.status, JSON.stringify(av.json)).toBe(200)
+    const path = sql(`select avatar_path from public.profiles where id = '${a.id}'`)
+    expect(sql(`select count(*) from storage.objects where bucket_id = 'avatars' and name = '${path}'`)).toBe('1')
+    await api(a.token, 'settings/profile', { username: `s5del${run}`.slice(0, 20) })
+    const d = await api(a.token, 'account/delete', { confirm: 'SİL' })
+    expect(d.json, JSON.stringify(d.json)).toEqual({ deleted: true })
+    expect(sql(`select count(*) from storage.objects where bucket_id = 'avatars' and name = '${path}'`), 'avatar faylı Storage-dan silindi').toBe('0')
+    expect((await fetch(av.json.avatar_url)).status, 'ictimai ünvan artıq açılmır').toBeGreaterThanOrEqual(400)
+    for (const t of ['feed_events', 'feed_likes', 'feed_comments', 'user_stats']) {
+      expect(sql(`select count(*) from public.${t} where user_id = '${a.id}'`), t).toBe('0')
+    }
+    expect(sql(`select count(*) from public.friendships where '${a.id}' in (user_a, user_b)`)).toBe('0')
+    expect(sql(`select count(*) from public.notifications where '${a.id}' in (user_id, actor_id)`)).toBe('0')
+    expect(sql(`select count(*) from public.content_reports where reporter_id is null and comment_id = ${cm.json.id}`), 'şikayət anonim qalır').toBe('1')
+    const eb = await api(b.token, 'account/export')
+    expect(JSON.stringify(eb.json)).not.toContain(a.id)
+    expect((await api(b.token, 'profile/get', {})).json.friends_count).toBe(0)
+    // Ad 30 gün başqasına verilmir; köhnə token işləmir.
+    expect((await api(b.token, 'settings/profile', { username: `s5del${run}`.slice(0, 20) })).json.error).toBe('username_reserved')
+    expect((await api(a.token, 'settings/get')).status).toBe(401)
   })
 })
