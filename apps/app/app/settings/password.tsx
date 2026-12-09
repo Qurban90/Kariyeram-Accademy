@@ -9,7 +9,7 @@ import {
 import { t } from '../../src/i18n/az'
 import { ApiFailure } from '../../src/lib/api'
 import { errorMessage } from '../../src/lib/errorMsg'
-import { checkPassword, requestReauth, setPassword, settingsApi } from '../../src/lib/settings'
+import { checkPassword, passwordRules, requestReauth, setPassword, settingsApi } from '../../src/lib/settings'
 import { font, space, type Palette } from '../../src/theme'
 
 type Phase = 'intro' | 'code' | 'done'
@@ -77,9 +77,10 @@ export default function PasswordSettings() {
   const titleHas = hadPassword ?? sec.data?.has_password ?? false
   const contact = sec.data?.email ?? sec.data?.phone ?? ''
 
-  // Qaydalar məlumat qatındakı `checkPassword` yoxlamasını eynilə əks etdirir.
+  // Qaydalar məlumat qatındakı `passwordRules` funksiyasından gəlir (`checkPassword` də ondan qurulub).
+  const pr = passwordRules(pw)
   const rules = [
-    { label: t.pw.ruleLen, ok: [...pw].length >= 8 },
+    { label: t.pw.ruleLen, ok: pr.length },
     { label: t.pw.ruleLetter, ok: /\p{L}/u.test(pw) },
     { label: t.pw.ruleDigit, ok: /\p{N}/u.test(pw) },
   ]

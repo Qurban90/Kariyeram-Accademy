@@ -2,13 +2,13 @@
 import { router } from 'expo-router'
 import { useRef, useState } from 'react'
 import { ActivityIndicator } from 'react-native'
-import { Group, ListRow, P, Screen, Section, usePalette } from '../../src/components/ui'
+import { ErrorBox, Group, ListRow, P, Screen, Section, usePalette } from '../../src/components/ui'
 import { config } from '../../src/config'
 import { t } from '../../src/i18n/az'
 import { useAuth } from '../../src/lib/auth'
 import { useSettings } from '../../src/lib/settings'
 import { requestTourReplay } from '../../src/lib/tour'
-import { resetTour } from '../../src/lib/tourState'
+import { resetTourStrict } from '../../src/lib/tourState'
 
 export default function Settings() {
   const { profile } = useAuth()
@@ -16,6 +16,7 @@ export default function Settings() {
   const s = useSettings()
   const [tourBusy, setTourBusy] = useState(false)
   const tourBusyRef = useRef(false)
+  const [tourErr, setTourErr] = useState<string | null>(null)
 
   const staff = profile?.role === 'teacher' || profile?.role === 'admin'
   const privacySub = s.isLoading
@@ -31,10 +32,13 @@ export default function Settings() {
     if (tourBusyRef.current) return
     tourBusyRef.current = true
     setTourBusy(true)
+    setTourErr(null)
     try {
-      await resetTour()
+      await resetTourStrict()
       requestTourReplay()
       router.navigate('/')
+    } catch {
+      setTourErr(t.settings.tourFailed)
     } finally {
       tourBusyRef.current = false
       setTourBusy(false)
@@ -114,6 +118,7 @@ export default function Settings() {
             right={tourBusy ? <ActivityIndicator color={colors.gold} /> : undefined}
           />
         </Group>
+        <ErrorBox message={tourErr} />
       </Section>
 
       <P dim small>{t.settings.version(config.appVersion)}</P>

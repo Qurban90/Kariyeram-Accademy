@@ -311,9 +311,9 @@ export default function ProfileSettings() {
     } catch (e) {
       if (!aliveRef.current) return
       if (e instanceof ApiFailure) {
-        if (e.code === 'bad_displayName' || e.code === 'name_reserved') {
+        if (e.code === 'bad_displayName' || e.code === 'name_reserved' || e.code === 'name_mixed_script') {
           setNameErr(e.message)
-        } else if (e.code === 'content_blocked') {
+        } else if (e.code === 'content_blocked' || e.code === 'bad_chars') {
           if (sentName) setNameErr(e.message)
           else setUserErr(e.message)
         } else if (

@@ -6,8 +6,8 @@ import { ActivityIndicator } from 'react-native'
 import { LinkIdentity } from '../../src/components/LinkIdentity'
 import { MfaSetup } from '../../src/components/Mfa'
 import { Button, ErrorBox, Field, Group, ListRow, P, Screen, Section, Sheet, usePalette } from '../../src/components/ui'
-import { t } from '../../src/i18n/az'
-import { api } from '../../src/lib/api'
+import { errorText, t } from '../../src/i18n/az'
+import { ApiFailure, api } from '../../src/lib/api'
 import { useAuth } from '../../src/lib/auth'
 import { fmtDate } from '../../src/lib/dates'
 import { saveJson } from '../../src/lib/download'
@@ -91,7 +91,7 @@ export default function AccountSettings() {
       await api.deleteAccount('SİL')
     } catch (e) {
       deleteBusyRef.current = false
-      setDeleteErr(errorMessage(e))
+      setDeleteErr(e instanceof ApiFailure && e.code === 'mfa_required' ? errorText('delete_mfa_required') : errorMessage(e))
       setBusy(null)
       return
     }
