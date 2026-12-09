@@ -3,9 +3,9 @@ import { useQueryClient, type InfiniteData } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { AccessibilityInfo } from 'react-native'
 import { t } from '../i18n/az'
-import { pruneCommentsAuthor, pruneFeedActor } from '../lib/blockPrune'
+import { pruneCommentsAuthor, pruneFeedActor, pruneNotificationsActor } from '../lib/blockPrune'
 import { errorMessage } from '../lib/errorMsg'
-import { invalidateAfter, social, socialKeys, type CommentPage, type FeedPage, type UserCard } from '../lib/social'
+import { invalidateAfter, social, socialKeys, type CommentPage, type FeedPage, type NotificationPage, type UserCard } from '../lib/social'
 import { Button, ErrorBox, P, Sheet } from './ui'
 
 export function BlockSheet({
@@ -53,8 +53,15 @@ export function BlockSheet({
       await social.block(card.no, true)
       onBlocked?.()
       // Bloklanan istifadəçinin kartları və şərhləri dərhal yox olur; yenilənmə uğursuz olsa da geri qayıtmırlar.
+      // Uçuşda olan yükləmə budanmış keşi köhnə cavabla üstələməsin deyə əvvəlcə ləğv edilir.
+      await Promise.all([
+        qc.cancelQueries({ queryKey: socialKeys.feed() }),
+        qc.cancelQueries({ queryKey: ['comments'] }),
+        qc.cancelQueries({ queryKey: socialKeys.notifications() }),
+      ])
       qc.setQueryData<InfiniteData<FeedPage, unknown>>(socialKeys.feed(), (d) => pruneFeedActor(d, card.no))
       qc.setQueriesData<InfiniteData<CommentPage, unknown>>({ queryKey: ['comments'] }, (d) => pruneCommentsAuthor(d, card.no))
+      qc.setQueryData<InfiniteData<NotificationPage, unknown>>(socialKeys.notifications(), (d) => pruneNotificationsActor(d, card.no))
       await invalidateAfter(qc, { kind: 'block', no: card.no })
       await qc.invalidateQueries({ queryKey: ['search'] })
       AccessibilityInfo.announceForAccessibility(t.abuse.blockedA11y)

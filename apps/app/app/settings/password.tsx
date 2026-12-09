@@ -81,8 +81,8 @@ export default function PasswordSettings() {
   const pr = passwordRules(pw)
   const rules = [
     { label: t.pw.ruleLen, ok: pr.length },
-    { label: t.pw.ruleLetter, ok: /\p{L}/u.test(pw) },
-    { label: t.pw.ruleDigit, ok: /\p{N}/u.test(pw) },
+    { label: t.pw.ruleLetter, ok: pr.letter },
+    { label: t.pw.ruleDigit, ok: pr.digit },
   ]
   const pwOk = checkPassword(pw) === null
   const mismatch = pw2.length > 0 && pw2 !== pw

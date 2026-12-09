@@ -9,7 +9,7 @@ import { useSupportEmail } from '../src/lib/queries'
 import { font, space, type Palette } from '../src/theme'
 
 export default function AccountDelete() {
-  const { session, profile } = useAuth()
+  const { ready, session, profile } = useAuth()
   const s = useSheet(makeS)
   const serverEmail = useSupportEmail()
   const supportEmail = serverEmail ?? (config.supportEmail.trim() || null)
@@ -18,6 +18,7 @@ export default function AccountDelete() {
     <Screen
       title={t.delPage.title}
       dock={
+        ready ? (
         <Dock>
           {session ? (
             <Button
@@ -35,6 +36,7 @@ export default function AccountDelete() {
             />
           )}
         </Dock>
+        ) : undefined
       }
     >
       <P>{t.delPage.lead}</P>
