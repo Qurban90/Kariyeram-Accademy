@@ -56,7 +56,7 @@ Mağazasız sınaq, 10-a yaxın tələbə. Giriş yalnız e-poçtla. Addımlar v
 | Android APK | **Yeni yığım (2026-12-02, `android-apk` #10, `main` `16a8ffe`, `pilot`, 13 dəq.)**: "pilot" buraxılışındakı `karyeram-accademy-pilot.apk` (79 MB) 2026-12-01 22:27 UTC-də əvəz olunub. Debug imza ilə (release açar sirləri yoxdur): yalnız sınaq üçün, mağazaya yararsız. Bu yığımda telefonda 3D söndürülüb və 3D kodu tənbəl yüklənir. **Telefonda hələ yoxlanmayıb**: sahib quraşdırıb yoxlamalıdır (köhnə tətbiqin üstünə yazılmasa, əvvəlcə köhnəni silmək). Əvvəlki fayl (`7d0351e`) 3D düyməsində çökürdü |
 | İlk admin | Sahibin hesabı (tələbə № 1) SQL ilə admin edilib. Admin otağı TOTP tələb edir: sahib Kabinetdən iki mərhələli qorumanı qoşmalıdır |
 | LiveKit | Sirlər funksiyalara yazılıb; real dərs sınanmayıb. Webhook LiveKit panelində hələ təyin olunmayıb (davamiyyət üçün) |
-| `APP_ORIGINS` | Dəyişən təyin olunmayıbsa CORS hər mənbəyə açıqdır (R-08); deploy jurnalındakı xəbərdarlığa bax |
+| `APP_ORIGINS` | Dəyişən təyin olunmayıbsa CORS başlığı göndərilmir: brauzerdə veb tətbiqin Edge API sorğuları bloklanır (native işləyir). Veb üçün məcburidir: `https://qurban90.github.io` (2026-12-09-da canlıda tapıldı) |
 
 İlk deployda çıxan və düzəldilən xətalar: `adaptive-icon.png` yox idi; Supabase tokeninin formatı (`sbp_` ilə başlamalıdır); Supabase CLI 3-də `db push` üçün `--remote` lazımdır.
 

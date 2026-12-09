@@ -99,7 +99,7 @@ jobs:
           else
             echo "::warning::LiveKit sirləri yoxdur: canlı dərs işləməyəcək, qalan hər şey işləyir."
           fi
-          [[ -n "$APP_ORIGINS" ]] && echo "APP_ORIGINS=$APP_ORIGINS" >> /tmp/fn.env || echo "::warning::APP_ORIGINS təyin olunmayıb: CORS hər mənbəyə açıqdır (risk R-08)."
+          [[ -n "$APP_ORIGINS" ]] && echo "APP_ORIGINS=$APP_ORIGINS" >> /tmp/fn.env || echo "::warning::APP_ORIGINS təyin olunmayıb: CORS başlığı göndərilmir, brauzerdə veb tətbiqin API sorğuları bloklanır (native işləyir). Settings → Variables → APP_ORIGINS = veb mənbəyi (məs. https://qurban90.github.io)."
           if [[ -s /tmp/fn.env ]]; then npx supabase secrets set --env-file /tmp/fn.env; fi
           rm -f /tmp/fn.env
       - name: Funksiyalar
