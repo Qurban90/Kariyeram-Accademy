@@ -451,6 +451,7 @@ export const t = {
     } as Record<string, string>,
   },
   profile: {
+    statsFailed: 'Statistikanı yükləmək alınmadı. Yenidən cəhd et.',
     title: 'Profil', role: { student: 'Tələbə', teacher: 'Müəllim', admin: 'Admin' } as Record<string, string>,
     export: 'Məlumatlarımı yüklə (JSON)', exportDone: 'Məlumatlar hazırlandı.',
     marketing: 'Xəbər bülleteni', recording: 'Dərs yazısına razılıq',

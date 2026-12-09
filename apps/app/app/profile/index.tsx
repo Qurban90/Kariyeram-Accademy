@@ -10,7 +10,6 @@ import {
 import { t } from '../../src/i18n/az'
 import { useAuth } from '../../src/lib/auth'
 import { fmtDate, fmtInt, fmtStudy } from '../../src/lib/dates'
-import { errorMessage } from '../../src/lib/errorMsg'
 import { msTitle } from '../../src/lib/milestones'
 import { isPremium } from '../../src/lib/premium'
 import { useEnrollments } from '../../src/lib/queries'
@@ -188,7 +187,6 @@ export default function Profile() {
     me.data?.card ?? (profile ? selfCardFromAuth(profile, isPremium(enr.data, new Date()), avatarUrl(profile.avatar_path ?? null)) : null)
   const incoming = summary.data?.incoming ?? 0
   const isPrivate = settings.data?.is_private === true
-  const profileErr = me.error ? errorMessage(me.error) || t.system.profileFailed : t.system.profileFailed
 
   return (
     <Screen
@@ -201,7 +199,7 @@ export default function Profile() {
       {me.isLoading ? (
         card ? <Loading /> : null
       ) : me.error || !me.data ? (
-        <ErrorBox message={profileErr} onRetry={() => { void me.refetch() }} />
+        <ErrorBox message={t.profile.statsFailed} onRetry={() => { void me.refetch() }} />
       ) : (
         <ProfileStats
           data={me.data}

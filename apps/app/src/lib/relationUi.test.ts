@@ -8,6 +8,8 @@ const { FakeFailure, call } = vi.hoisted(() => {
   return { FakeFailure, call: vi.fn() }
 })
 vi.mock('./api', () => ({ ApiFailure: FakeFailure, call: (...a: unknown[]) => call(...a) }))
+// social.ts auth.tsx-i (supabase) yükləyir; useAuth yalnız hook daxilindədir, bu test onları çağırmır.
+vi.mock('./auth', () => ({ useAuth: () => ({ session: null, profile: null }) }))
 vi.mock('react-native', () => ({
   AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) },
   Platform: { OS: 'ios' },
