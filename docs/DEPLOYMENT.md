@@ -208,6 +208,22 @@ S2 isti yolu (`_stats_on_answer`) DB səviyyəsində ölçülüb (DATABASE.md: R
 3. **Yoxlama (SQL Editor):** `select public._display_name_check(null, 'Модератор');` → `name_reserved`; `select public._text_ok('evil[.]com');` → `link_not_allowed`; `select public._text_ok('Sağ ol.Təbriklər, saat 10.30');` → `null`; `select count(*) from public.username_released;` dəyişmir (köhnə sətir yoxdur: …06 istehsala bu migrasiya ilə birlikdə gedir).
 4. **Veb:** `deploy-web` (yuxarıdakı S5 bəndi 6) `/account-delete` üçün 200.
 
+## Buraxılış qapısı (Gate 3) düzəlişləri (migrasiyalar `20261209000009`–`20261209000012`)
+
+1. **Sıra:** `…08`-dən sonra, eyni `deploy-backend` qaçışında: `…09` (müəllim/admin aal1 ilə başqasının sətrini oxumur: 6 məhdudlaşdırıcı RLS siyasəti + 2 köməkçi), `…10` (istifadəçi limit açarları qonaq həddini yemir: `_user_rate_take`), `…11` (ad və keçid süzgəci), `…12` (`app_config` sütun icazələri). Yalnız siyasət, funksiya və icazə (cədvəl yenidən yazılmır; `…09` siyasət yaradarkən hər cədvələ qısa kilid, `lock_timeout 5s`; aşılsa sakit vaxtda təkrar, fayl təkrar tətbiq oluna bilir). `api` funksiyası yenidən yerləşdirilir (401 cavabında `reason: user_not_found`, kod dəyişmir). Yeni sirr yoxdur.
+2. **Davranış dəyişiklikləri:** (a) müəllim/admin TOTP qoşmadan (aal1, `staff_mfa_required` açıq) PostgREST-dən yalnız öz profilini, öz gündəliyini və canlı dərsdə öz/iştirak etdiyi sessiyanı görür; müəllim/admin otağı Edge-dən işləyir (təsirsiz). (b) "ADMlN", "Сапорт", "Helpdesk", "root1", "r00t" kimi adlar rədd; Azərbaycan kiril hərfli adlar ("Әли Мәммәдов") artıq qəbul olunur. (c) şərhdə "evil .com", "evil. com", "evil,com", "evil.c0m" keçid sayılır; "Mr.Ali", "Ok.Sabah" kimi yazılış artıq keçid sayılmır. (d) `app_config`-dən klient yalnız lazım olan sütunları oxuyur (`select *` anon üçün rədd).
+3. **Deploy anında DOĞRU olmalı olanlar (auditorun siyahısı; hər biri deploydan əvvəl və ya dərhal sonra yoxlanır, bu mühitdə yoxlanmayıb):**
+   - [ ] `RATE_LIMIT_SALT` təyin olunub və **≥ 32 simvoldur** (Dalğa 2, addım 3). Yoxdursa `public/*` 503.
+   - [ ] Platforma `cf-connecting-ip`-ni **özü qoyur** (klientin dəyərini əvəz edir); əks halda `CLIENT_IP_HEADER` / `TRUSTED_PROXY_HOPS` qurulub. Saxtalaşdırma testi (Dalğa 2, addım 3) keçib.
+   - [ ] Anon açar JWT-dir (`eyJ...`), ona görə `[functions.api] verify_jwt = true` `public/*` sorğularını buraxır. Yeni formatlı publishable açar (`sb_publishable_...`) JWT DEYİL: onunla girişsiz marşrutlar şlüzdə 401 ala bilər (yoxlanmayıb; Dalğa 2, addım 2).
+   - [ ] Üç Auth parol ayarı qüvvəyə minib (S3–S4 rəyi, addım 3: GET müqayisəsi) və **anonim girişlər (anonymous sign-ins) söndürülüb** qalır.
+   - [ ] `APP_ORIGINS` təyin olunub (veb ünvanı; R-08).
+   - [ ] `avatars` bucket-i üçün `storage.objects`-də **heç bir siyasət yoxdur** (siyahı bağlıdır): `select policyname from pg_policies where schemaname = 'storage' and tablename = 'objects';` — `avatars`-a aid sətir olmamalıdır.
+   - [ ] `app_config.support_email` təyin olunub (R-32).
+   - [ ] Yoxlama (`…12`): anon açarla `curl "$URL/rest/v1/app_config?select=updated_by" -H "apikey: $ANON"` → `401/403` (permission denied); `?select=min_version,maintenance,message` → `200`.
+   - [ ] Yoxlama (`…09`): TOTP qoşulmamış müəllim test hesabı ilə (`staff_mfa_required` açıq) `/rest/v1/profiles?select=id` → yalnız bir sətir (özü).
+4. **İxtiyari sərtləşdirmə (sənədləşdirilib, edilməyib):** `private.perm_secret` iki işə bağlıdır: variant sırası (`_perm`) və silinmiş istifadəçi adlarının HMAC-ı (`_name_hash`). Sirri dəyişmək (rotasiya) eyni anda (a) aktiv sessiyaların variant sırasını dəyişir və (b) 30 günlük ad saxlamalarını qüvvədən salır (köhnə HMAC-lar artıq uyğun gəlmir: silinmiş adı dərhal tutmaq olar). Növbəti iş: hər iş üçün törəmə alt açar (məs. `hmac(secret, 'name-hold')`) — indi tətbiq olunmur. Rotasiya lazım olsa: sakit vaxtda, aktiv testlər bitəndən sonra, və `username_released` cədvəlini yeni HMAC ilə yenidən doldurmaq mümkün olmadığını (ad saxlanmır) qəbul edərək.
+
 ## 6. Geri qaytarma
 
 - Funksiyalar: əvvəlki commit-dən yenidən deploy.
