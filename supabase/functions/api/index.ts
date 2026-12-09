@@ -8,7 +8,7 @@ import { dispatch, type Ctx } from '../_shared/router.ts'
 import { suspendedGate } from '../_shared/admin.ts'
 import { cachedConfig, configGate } from '../_shared/config.ts'
 import { mfaGate } from '../_shared/mfa.ts'
-import { deleteAuthUser, getAppConfig, getUser, restAvatars, restDb, restStorage, setAuthBan } from '../_shared/supabase.ts'
+import { deleteAuthUser, getAppConfig, lookupUser, restAvatars, restDb, restStorage, setAuthBan } from '../_shared/supabase.ts'
 import { bodyLimitFor, corsHeaders, readBody } from '../_shared/http.ts'
 import { handlePublic, isPublicRoute, MAX_BODY_PUBLIC } from '../_shared/public.ts'
 
@@ -80,8 +80,10 @@ Deno.serve(async (req) => {
 
   const jwt = req.headers.get('authorization')?.replace(/^Bearer /, '')
   if (!jwt) return reply({ error: 'unauthorized' }, 401)
-  const user = await getUser(supa, jwt)
-  if (!user) return reply({ error: 'unauthorized' }, 401)
+  const { user, gone } = await lookupUser(supa, jwt)
+  // `reason: user_not_found`: imza düzgündür, istifadəçi yoxdur (hesab silinib). Klient yalnız hesab silmənin itən cavabını
+  // təsdiqləmək üçün işlədir; kod (`unauthorized`) dəyişmir.
+  if (!user) return reply(gone ? { error: 'unauthorized', reason: 'user_not_found' } : { error: 'unauthorized' }, 401)
   const userId = user.id
   // Admin tərəfindən dayandırılmış hesab: yalnız ixrac və silinmə (DB də öz yoxlamasını edir, bu birinci qatdır).
   if (suspendedGate(route, user.bannedUntil)) return reply({ error: 'suspended', requestId: rid }, 403)

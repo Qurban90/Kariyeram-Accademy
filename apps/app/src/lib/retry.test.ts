@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DELETE_ATTEMPTS, attemptsFor, deleteAccountStep, isRetriable } from './retry'
+import { DELETE_ATTEMPTS, attemptsFor, authGoneEvidence, deleteAccountStep, isRetriable } from './retry'
 
 describe('avtomatik təkrar: neçə cəhd', () => {
   it('girişsiz cavab yoxlaması təkrar olunmur (hər cəhd IP limitindən yeyir)', () => {
@@ -71,12 +71,29 @@ describe('hesab silmə: cavabın mənası (deleteAccountStep)', () => {
   })
   it('ilk cəhddə 401 (həqiqətən girişsiz): xəta', () => {
     expect(deleteAccountStep(unauth, false, 0)).toEqual({ outcome: 'fail', maybeDeleted: false })
+    expect(deleteAccountStep({ ...unauth, userGone: false }, false, 0)).toEqual({ outcome: 'fail', maybeDeleted: false })
   })
-  it('əvvəlki cəhd serverə çatmış ola bilər, sonra 401: silinib sayılır', () => {
-    expect(deleteAccountStep(unauth, true, 1)).toEqual({ outcome: 'done', maybeDeleted: false })
-    // UI-nın əl ilə təkrarı (yeni çağırış, cəhd 0) da eyni: iz modul səviyyəsində saxlanır.
-    expect(deleteAccountStep(unauth, true, 0)).toEqual({ outcome: 'done', maybeDeleted: false })
-    expect(deleteAccountStep({ code: 'internal', status: 401 }, true, 0).outcome).toBe('done')
+  it('Gate 3: əvvəlki cəhd çatmış ola bilər, sonra sübutsuz 401 (məs. token yenilənməsi şəbəkədən düşüb): uğur DEYİL, unknown', () => {
+    expect(deleteAccountStep(unauth, true, 1)).toEqual({ outcome: 'unknown', maybeDeleted: true })
+    // UI-nın əl ilə təkrarı (yeni çağırış, cəhd 0) da eyni; iz qalır ki, sonrakı sübutlu 401 done olsun.
+    expect(deleteAccountStep(unauth, true, 0)).toEqual({ outcome: 'unknown', maybeDeleted: true })
+    expect(deleteAccountStep({ code: 'internal', status: 401 }, true, 0).outcome).toBe('unknown')
+    expect(deleteAccountStep({ ...unauth, userGone: false }, true, 2)).toEqual({ outcome: 'unknown', maybeDeleted: true })
+  })
+  it('Gate 3: sübutlu 401 (API user_not_found + yenilənmə 4xx ilə rədd): hesab yoxdur → done', () => {
+    const gone = { ...unauth, userGone: true }
+    expect(deleteAccountStep(gone, true, 1)).toEqual({ outcome: 'done', maybeDeleted: false })
+    expect(deleteAccountStep(gone, true, 0)).toEqual({ outcome: 'done', maybeDeleted: false })
+    // İz olmasa da (səhifə yenilənib) hesabın yoxluğu sübutdur: silmə istəyi yerinə yetib.
+    expect(deleteAccountStep(gone, false, 0)).toEqual({ outcome: 'done', maybeDeleted: false })
+  })
+  it('Gate 3: itən cavab → unknown → sübutlu təkrar → done (ardıcıllıq)', () => {
+    let s = deleteAccountStep({ code: 'network', status: 0 }, false, 0)
+    expect(s).toEqual({ outcome: 'retry', maybeDeleted: true })
+    s = deleteAccountStep(unauth, s.maybeDeleted, 1)
+    expect(s).toEqual({ outcome: 'unknown', maybeDeleted: true })
+    s = deleteAccountStep({ ...unauth, userGone: true }, s.maybeDeleted, 0)
+    expect(s).toEqual({ outcome: 'done', maybeDeleted: false })
   })
   it('şəbəkə, vaxt aşımı, 5xx: cavab bəlkə itib → iz qalır, cəhd varsa təkrar', () => {
     expect(deleteAccountStep(net, false, 0)).toEqual({ outcome: 'retry', maybeDeleted: true })
@@ -91,5 +108,24 @@ describe('hesab silmə: cavabın mənası (deleteAccountStep)', () => {
   })
   it('cəhd sayı', () => {
     expect(DELETE_ATTEMPTS).toBe(3)
+  })
+})
+
+describe('Gate 3: 401-dən sonra hesabın yoxluğuna sübut (authGoneEvidence)', () => {
+  it('API user_not_found + yenilənmə GoTrue tərəfindən rədd → sübut', () => {
+    expect(authGoneEvidence('user_not_found', { code: 'refresh_token_not_found', status: 400 })).toBe(true)
+    expect(authGoneEvidence('user_not_found', { code: 'user_not_found', status: 403 })).toBe(true)
+    expect(authGoneEvidence('user_not_found', { code: 'session_not_found', status: 403 })).toBe(true)
+  })
+  it('yenilənmə şəbəkədən düşüb, lokal sessiya yoxdur və ya xəta yoxdur → sübut yoxdur', () => {
+    expect(authGoneEvidence('user_not_found', null)).toBe(false)
+    expect(authGoneEvidence('user_not_found', undefined)).toBe(false)
+    expect(authGoneEvidence('user_not_found', { status: 0 })).toBe(false)
+    expect(authGoneEvidence('user_not_found', { code: undefined, status: 400 })).toBe(false)  // AuthSessionMissingError
+    expect(authGoneEvidence('user_not_found', { code: 'unexpected_failure', status: 500 })).toBe(false)
+  })
+  it('API səbəbi başqadır (token müddəti, imza, ləğv olunmuş sessiya) → sübut yoxdur', () => {
+    expect(authGoneEvidence(undefined, { code: 'refresh_token_not_found', status: 400 })).toBe(false)
+    expect(authGoneEvidence('bad_jwt', { code: 'refresh_token_not_found', status: 400 })).toBe(false)
   })
 })
