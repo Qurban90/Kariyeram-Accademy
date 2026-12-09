@@ -43,8 +43,9 @@ Prioritet: M (Must), S (Should), C (Could).
 | FR-003 | Hesaba ikinci identifikator (telefon/e-poçt) bağlamaq | S | Təsdiqdən sonra hər ikisi ilə giriş | Hazır (e-poçt və telefon bağlama, kodla təsdiq; E2E: bağlanmış e-poçtla giriş) |
 | FR-004 | Qeydiyyatda şərtlər və məxfilik siyasətinə razılıq, yaş təsdiqi (18+) | M | Razılıq versiyası və vaxtı bazada | Hazır (DB + UI); hüquqi mətnlər yazılmayıb (R-02) |
 | FR-005 | Profil avtomatik yaradılır, tələbə nömrəsi (su nişanı) verilir | M | auth istifadəçisi yarananda profil var | Hazır |
-| FR-006 | Hesab silmə (real backend prosesi) | M | Şəxsi məlumat silinir/anonimləşir, audit qalır | Hazır (DB + API + UI, E2E) |
-| FR-007 | Məlumat ixracı (JSON) | S | Tələbə öz məlumatını yükləyir | Hazır (DB + API + UI, E2E) |
+| FR-006 | Hesab silmə (real backend prosesi) | M | Şəxsi məlumat silinir/anonimləşir, audit qalır. Dalğa 3 (S5): bütün sosial izlər, avatar faylı, istifadəçi adı (30 gün hash), canlı dərs çatı, limit açarları; başqalarının sayğacları və dost sayı düzəlir; Storage xətası silməni dayandırmır | Hazır (DB + API + UI, E2E); S5 server hazır (DB testləri 27, 28, vahid testlər; inteqrasiya yazılıb, işə salınmayıb) |
+| FR-007 | Məlumat ixracı (JSON) | S | Tələbə öz məlumatını yükləyir. v2 (S5): statistika, nailiyyətlər, dostlar, bloklarım, like-larım, şərhlərim, şikayətlərim (snapshot yox), bildirişlər (90 gün), konspekt oxuları; başqasının şəxsi məlumatı yox | Hazır (DB + API + UI, E2E); v2 server hazır (DB testi 27) |
+| FR-108 | Veb hesab silmə ünvanı (Google Play): `<veb>/account-delete` girişsiz açılır (HTTP 200), tətbiq adı, addımlar, nə silinir/qalır, dəstək e-poçtu (`app_config.support_email`, girişsiz oxunur), "Daxil ol və sil" → OTP → `account/delete` | M | Birbaşa açılış 200 statusu; e-poçt konfiqurasiyadan, kodda ünvan yoxdur | Server hissəsi hazır (S5: `support_email`); ekran B-dədir; `deploy-web.yml` nüsxəsi orkestratorda (DEPLOYMENT.md) |
 | FR-008 | Tək aktiv cihaz, cihaz dəyişimi audit | M | Köhnə cihaz bloklanır | Hazır (DB + UI) |
 | FR-009 | Bütün cihazlardan çıxış | S | Sessiyalar ləğv | Hazır (refresh tokenlər serverdə ləğv, E2E) |
 | FR-010 | Qeydiyyatdan əvvəl motivasiya sualları (hədəf, gündəlik vaxt, səviyyə) və hər fəndən 1 suallıq girişsiz səviyyə testi; qeydiyyat və razılıqdan sonra bir çağırışla hesaba yazılır | M | Atlana bilir; server cavabları özü yoxlayır; idempotent; şəbəkə xətasında itki yoxdur; mövcud istifadəçi təkrar keçmir | Server hazır (DB + API, DB və vahid testlər; inteqrasiya testi yazılıb, işə salınmayıb); klient məlumat qatı hazır; ekranlar Dalğa 2 UI işində |
@@ -99,13 +100,43 @@ Prioritet: M (Must), S (Should), C (Could).
 | ID | Tələb | P | Qəbul meyarı | Status |
 | --- | --- | --- | --- | --- |
 | FR-070 | Şərəf lövhəsi (həftəlik, fənn üzrə) | S | Wilson aşağı sərhədi, min 30 cavab; yalnız razılıq verənlər, qısa ad, ID yoxdur | Hazır (DB + API + UI, E2E) |
-| FR-071 | Medallar və ardıcıl günlər | C | Alqoritm | Hazır (core + gündəlik UI; son 100 test əsasında) |
+| FR-071 | Medallar və ardıcıl günlər | C | Alqoritm | Hazır (core + gündəlik UI; son 100 test əsasında). Dalğa 3-də FR-090/FR-091 ilə əvəz olunur (server statistikası); UI keçidi B-dədir |
+
+### Statistika və nailiyyətlər (Dalğa 3, T7/T8; CONTRACTS-WAVE-3 3, 4)
+
+| ID | Tələb | P | Qəbul meyarı | Status |
+| --- | --- | --- | --- | --- |
+| FR-090 | Server statistikası: həll olunmuş sual, düz cavab, oxuma vaxtı (server vaxtı, sual başına ≤ 5 dəq), açılmış konspekt, bitmiş test, aktiv gün, cari və ən uzun seriya (Bakı günü, yalnız cavab) | M | Telefon hesablaması əvəz olunur; imtahanda düz sayı yalnız bitəndə; köhnə istifadəçilər geriyə doldurulur | Server hazır (S2: DB testi 20, `profile/get`); UI keçidi B-dədir (progress.ts silinəcək) |
+| FR-091 | Nailiyyətlər yalnız real məlumatdan: 50/200/500/1000/2500/5000 sual, 7/30/100 gün seriya, sınaq 80/90/100 % (≥ 20 sual), mövzunun tam bitməsi (≥ 10 sual) | S | Təkrarsız (DB unikal açarı); geriyə doldurulanlar bülletendə görünmür; `session/finish` qazanılanları qaytarır | Server hazır (S2); bülleten S4-də |
+| FR-092 | Öz profili: kart, statistika, nailiyyətlər (`profile/get`) | M | `correct_total` yalnız özünə; köhnə seriya göstərilmir | Server hazır (S2, yalnız özü); başqasının profili S3 |
+
+### Bülleten (Dalğa 3, T7; CONTRACTS-WAVE-3 5.3, 5.4)
+
+| ID | Tələb | P | Qəbul meyarı | Status |
+| --- | --- | --- | --- | --- |
+| FR-105 | Dostların və öz nailiyyətlərinin bülleteni, ən yenidən, sonsuz sürüşmə | M | Yalnız dostlar + özü; `show_in_feed`, moderasiya, `backfill`, blok tətbiq olunur; 20-lik açar dəstli səhifə, gizli hadisə `next`-i açmır | Server hazır (S4: DB testi 24); UI B-dədir |
+| FR-106 | "Təbrik et" (like): idempotent, həqiqi say | M | İstənilən vəziyyət, öz hadisəsinə yox, paralel sayğac düzdür, bildiriş birləşir | Server hazır (S4: DB testləri 24, 25) |
+| FR-107 | Şərh yazmaq, oxumaq, yalnız özününkünü silmək | M | 1..300, keçid/termin süzgəci, 5/dəq, `clientId` idempotent, başqasınınkı `forbidden`, bloklananın şərhi görünmür. S3–S4 rəyi: idarə/bidi/sıfır enli simvol `bad_chars`, süzgəc NFKC + oxşar hərf skeletində, `clientId` başqa hadisə ilə `bad_clientId` | Server hazır (S4: DB testləri 24, 25; rəy: 29, 30) |
+| FR-109 | Şikayət: şərh, hadisə, profil (səbəb, qeyd) | M | Görünməyən hədəf `404`, özünə `self_target`, təkrar yeni sətir yaratmır, dəqiqədə 5, gündə 20; şikayətçi şərhi/hadisəni dərhal görmür; cavab nəticəni açmır | Server hazır (S5: DB testləri 26, 28, vahid); UI B-dədir |
+| FR-110 | 3 şikayətlə avtomatik gizlətmə (şərh, hadisə) | M | 3 fərqli hesaba alınan şikayətçi (≥ 72 saat, rədd tarixçəsi < 3); admin qərarından sonra təkrar yox; istifadəçiyə 24 saatda ≤ 3; profil/hesab heç vaxt; paralel şikayətdə hədd bir dəfə | Server hazır (S5: DB testləri 26, 28) |
+| FR-111 | Admin moderasiyası (App Store 1.2): siyahı, gizlət/bərpa/rədd, avatar/ad/istifadəçi adı sıfırlama | M | Yalnız admin + `aal2`; eyni hədəfin açıq şikayətləri bağlanır; audit `moderation`; başqa adminin profilinə toxunulmur | Server hazır (S5: DB testi 26, vahid); admin UI bu dalğada yoxdur (əməliyyat qaydası DEPLOYMENT.md) |
+| FR-112 | Məlumat ixracı v3 (öz məlumatının tamlığı) | M | + SRS kartları, sual xətası bildirişləri, öz çat mesajları, köhnə istifadəçi adları; hər bölmə ≤ 2000 sətir (ən yenidən), kəsilənlər `truncated`-da; sual mətni və cavab açarı yoxdur, başqasının UUID-si yoxdur | Server hazır (son rəy: DB testi 32) |
+
+### Dostluq, axtarış, blok, bildiriş (Dalğa 3, T8; CONTRACTS-WAVE-3 5.3, 5.4)
+
+| ID | Tələb | P | Qəbul meyarı | Status |
+| --- | --- | --- | --- | --- |
+| FR-100 | Başqasının profili görünmə matrisi ilə (özü, dost, açıq, qapalı, bloklanan, görünməyən) | M | 5.4-ün hər sətri; qapalıda qısa ad və `null` statistika; görünməyən hər üç halda eyni `404` | Server hazır (S3: DB testi 21); UI B-dədir |
+| FR-101 | Dəqiq axtarış: `#nömrə` və ya `@ad` | M | Prefiks yoxdur, 0 və ya 1 kart; `bad_q`; dəqiqədə 10, gündə 200 | Server hazır (S3) |
+| FR-102 | İki tərəfli dostluq: sorğu, ləğv, qəbul, rədd, silmə; dostlar, gələn və göndərilən siyahıları | M | Qarşılıqlı sorğu = dostluq; rədddən 30 gün cooldown; ≤ 1000 dost, ≤ 100 cavabsız, gündə 50 sorğu; 50-lik kursorlu siyahı | Server hazır (S3: DB testləri 21, 22) |
+| FR-103 | Bloklama və blok siyahısı | M | Blok dostluğu, sorğuları, bildirişləri silir; qarşılıqlı görünmə bağlanır; blokdan çıxmaq dostluğu bərpa etmir | Server hazır (S3; like/şərh təmizliyi S4) |
+| FR-104 | Tətbiqdaxili bildirişlər və tab nişanı (`social/summary`) | S | Dostluq sorğusu və qəbulu; alanın ayarı tətbiq olunur; oxunma (hamısı / `upTo`) | Server hazır (S3, S4: like birləşir, şərhdə preview); uzaq push Q6 (sonra) |
 
 ### Ayarlar və profil (Dalğa 3, T9; CONTRACTS-WAVE-3)
 
 | ID | Tələb | P | Qəbul meyarı | Status |
 | --- | --- | --- | --- | --- |
-| FR-095 | Ad (`display_name`) və unikal istifadəçi adı (`@ad`) | M | Ad 2..80, tələbədə rəsmi söz (`karyeram/admin/moderator`) və termin süzgəci; istifadəçi adı 3..20 kiçik latın, rəqəm, `.`/`_`, ən az bir hərf; qadağan siyahı; 14 gündə bir dəyişmə; köhnə ad 30 gün saxlanır; ad dəqiqədə 3, gündə 5 | Server hazır (S1: DB testi 19 + API vahid testləri); UI B-dədir; inteqrasiya işə salınmayıb |
+| FR-095 | Ad (`display_name`) və unikal istifadəçi adı (`@ad`) | M | Ad 2..80, tələbədə rəsmi söz (`karyeram/admin/moderator`) və termin süzgəci; istifadəçi adı 3..20 kiçik latın, rəqəm, `.`/`_`, ən az bir hərf; qadağan siyahı; 14 gündə bir dəyişmə; köhnə ad 30 gün saxlanır; ad dəqiqədə 3, gündə 5 | Server hazır (S1: DB testi 19 + API vahid testləri; rəy düzəlişi DB testi 23: görünməz simvol, oxşar hərf/leet skeleti, qarışıq əlifba `name_mixed_script`, istifadəçi adı cəhdi 10/dəq, 50/gün; razılıq ekranı və qeydiyyat da yoxlanır); UI B-dədir; inteqrasiya işə salınmayıb |
 | FR-096 | Avatar: şəkil seçimi, serverdə yoxlama və metadata silinməsi | S | JPEG ≤ 256 KB, 128..1024 px, kvadrata yaxın; EXIF/GPS/XMP/COM serverdə atılır; təsadüfi ad; ictimai ünvan; köhnə fayl silinir; dəqiqədə 2, gündə 10 | Server hazır (vahid testlər; real Storage-də yükləmə işə salınmayıb); UI və native modul (`expo-image-picker`) B/orkestrator |
 | FR-097 | Məxfilik: qapalı profil, nailiyyətlərin bülletendə görünməsi | M | Defolt açıq (Q4), mövcud hesablar da; dəyişiklik dərhal | Ayar serverdə hazır (S1); tətbiqi (görünmə matrisi) S3/S4-də |
 | FR-098 | Bildiriş ayarları serverdə (like, şərh, dostluq sorğusu, seriya xatırlatması, saat 0..23) | S | Naməlum açar atılır, tip yoxlanır, birləşdirmə | Server hazır (S1); lokal xatırlatma klientdədir (telefonda yoxlanmayıb) |
@@ -143,7 +174,15 @@ Prioritet: M (Must), S (Should), C (Could).
 | SEC-010 | Girişsiz marşrutlar yalnız diaqnostika hovuzunu verir; bankın qalanı bağlı qalır | DB testi (RLS + RPC) | Hazır (DB testi 17) |
 | SEC-011 | Girişsiz marşrutlarda IP limiti (dəqiqədə 10, gündə 100), sui-istifadədə fail-closed | DB + vahid test | Hazır kodda; istehsalda IP başlığı yoxlanmayıb (R-16) |
 | SEC-012 | Avatar faylında metadata (EXIF/GPS/XMP) qalmır; fayl adı istifadəçini göstərmir; bucket siyahısı bağlıdır | Vitest (`jpeg.test.ts`), DB testi 19 | Hazır kodda (şəkil deşifrə olunmur; real Storage-də yoxlanmayıb) |
+| SEC-014 | İmtahan ortasında heç bir sayğac cavabın düzlüyünü göstərmir | DB testi 20 | Hazır (S2) |
 | SEC-013 | Yeni sosial cədvəllər klientə bağlıdır (RLS, siyasət yox), bütün yeni RPC-lər yalnız service_role | DB testi 19 | Hazır (S1 cədvəlləri) |
+| SEC-015 | Sosial cavablarda daxili UUID yoxdur; blok iki istiqamətdə görünməni, axtarışı, sorğunu və bildirişi bağlayır; dostluq yazıları yarışsızdır | DB testləri 21, 22 | Hazır (S3) |
+| SEC-017 | Moderasiyadan sui-istifadə: razılaşmış kiçik qrup istifadəçini susdura bilmir (yalnız şərh/hadisə, hesab yaşı, rədd tarixçəsi, admin qərarı, 24 saat həddi); şikayət hədəfin varlığını açmır | DB testləri 26, 28 | Hazır (S5) |
+| SEC-018 | Hesab silmə tamlığı: silinən istifadəçiyə istinad edən hər cədvəl silinir və ya anonimləşir (matris DATABASE.md), başqalarının sayğacları/dost sayı/ixracı təmizdir; Storage xətası silməni bloklamır, yetim fayl süpürülür; MFA qoşmuş hesab `aal2` ilə, yeganə admin silinmir | DB testləri 27, 28, vahid | Hazır (S5); GoTrue sessiya silinməsi və real Storage işə salınmayıb |
+| SEC-019 | Ad icazə siyahısı (NFKC) və şərh simvol qaydası: görünməz/bidi/oxşar hərflə təqlid və süzgəcdən yan keçmə bağlıdır; blok yarışı və blokla cooldown sıfırlanması yoxdur | DB testləri 23, 29, 30 | Hazır (S3–S4 rəyi) |
+| SEC-020 | Silinmiş hesabın şəxsi izi qalmır: istifadəçi haqqında audit mətni `[silinib]`, silinən adminin `detail.by` null, `live_events` identity yox, şikayət qeydi null, istifadəçi adı yalnız server sirri ilə HMAC (30 gün); qalanlar SECURITY.md 4a cədvəlindədir və ümumi sütun skanının icazə siyahısı ilə eynidir; iki admin eyni anda silə bilmir (biri `last_admin`) | DB testləri 32, 33, 27 | Hazır (son rəy) |
+| SEC-021 | Təqlid və süzgəc: kiril yazılışlı rəsmi ad (fonetik transliterasiya), söz sərhədində rol sözləri; şərhdə struktur keçid süzgəci (istənilən `host.tld`, nöqtə variantları, "dot/nöqtə") və diakritiksiz/bölünmüş/kiril termin yazılışı | DB testi 31 | Hazır (son rəy); qalıqlar R-30 |
+| SEC-016 | Bülletendə IDOR yoxdur (başqasının şərhini silmək, görünməyən hadisəyə like/şərh), sayğaclar paralel yazıda düzdür, səhifələmə gizli hadisəni sızdırmır | DB testləri 24, 25 | Hazır (S4) |
 | SEC-008 | Android ekran şəkli qadağası, iOS aşkarlama | expo-screen-capture | Qismən (kod var; native cihazda yoxlanmayıb) |
 | PRIV-001 | Minimal məlumat: ad, e-poçt və/və ya telefon | Sxem | Hazır |
 | PRIV-002 | Silinmə və ixrac | DB testi | Hazır |

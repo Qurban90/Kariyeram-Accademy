@@ -21,6 +21,8 @@ export const config = {
   /** Müəllimin əlaqə nömrəsi (material və kurs üçün). */
   contactPhone: process.env.EXPO_PUBLIC_CONTACT_PHONE ?? '0103758593',
   contactPhoneDisplay: process.env.EXPO_PUBLIC_CONTACT_PHONE_DISPLAY ?? '010 375 85 93',
+  /** Dəstək e-poçtu (hesab silmə səhifəsində göstərilir). Boşdursa sətir gizlənir. */
+  supportEmail: (process.env.EXPO_PUBLIC_SUPPORT_EMAIL ?? '').trim(),
 } as const
 
 export const configError = !url || !anonKey

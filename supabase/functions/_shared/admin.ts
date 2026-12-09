@@ -3,10 +3,12 @@
  * Sıra: əvvəl DB (həqiqət mənbəyi, bütün RPC-lər onu yoxlayır), sonra GoTrue qadağası (yeni giriş və token yeniləmə bağlanır).
  * GoTrue uğursuz olsa, DB dayandırması yenə qüvvədədir; cavabda authBan=false qaytarılır ki, admin bilsin.
  */
-import type { AdminDeps } from './account.ts'
-import { unwrap } from './errors.ts'
+import { sweepAvatarOrphans, type AdminDeps } from './account.ts'
+import { ApiError, unwrap } from './errors.ts'
 import type { Db } from './handlers.ts'
 import type { LiveDeps } from './live.ts'
+import { withAvatarUrls } from './social.ts'
+import type { AvatarStore } from './supabase.ts'
 
 type Log = (msg: string, data: Record<string, unknown>) => void
 const noop: Log = () => {}
@@ -50,6 +52,39 @@ export const audit = async (db: Db, admin: string, f: { kind?: string; target?: 
   unwrap(await db.rpc<Record<string, unknown>>('admin_audit', {
     p_admin: admin, p_kind: f.kind ?? null, p_target: f.target ?? null, p_before: f.before ?? null, p_limit: 50,
   }))
+
+// ---- Dalğa 3, S5: moderasiya (CONTRACTS-WAVE-3 5.3 "Admin · moderasiya"; admin + aal2: mfaGate) ----
+
+export const MODERATION_ACTIONS = ['hide', 'unhide', 'dismiss', 'clear_avatar', 'reset_username', 'reset_name'] as const
+export type ModerationAction = (typeof MODERATION_ACTIONS)[number]
+
+/** admin/moderation/list: 50-lik, id desc; hədəfin avatar yolu ictimai ünvana çevrilir. */
+export const moderationList = async (db: Db, store: AvatarStore | undefined, admin: string, status: 'open' | 'closed' | undefined, before: number | undefined) =>
+  withAvatarUrls(unwrap(await db.rpc<Record<string, unknown>>('admin_moderation_list', {
+    p_admin: admin, p_status: status ?? 'open', p_before: before ?? null,
+  })), (p) => (store ? store.publicUrl(p) : null))
+
+/**
+ * admin/moderation/act → `{ resolved }`. Eyni hədəfin açıq şikayətləri bağlanır, audit DB-dədir. clear_avatar: DB yolu
+ * təmizləyir (həlledici), köhnə fayl Storage-dan silinir (uğursuzluq: jurnal; yetim fayl süpürülür).
+ */
+export async function moderationAct(db: Db, store: AvatarStore | undefined, admin: string, report: number, action: ModerationAction, log: Log = noop) {
+  const raw = await db.rpc<Record<string, unknown> | null>('admin_moderation_act', { p_admin: admin, p_report: report, p_action: action })
+  if (!raw || typeof raw !== 'object') throw new ApiError('internal', 500)
+  const r = unwrap(raw)
+  if (typeof r.old_path === 'string') {
+    if (!store) log('avatar_orphan', { why: 'storage_not_configured' })
+    else await store.remove(r.old_path).catch((e) => log('avatar_remove_failed', { why: 'moderation', err: String(e).slice(0, 200) }))
+  }
+  return { resolved: typeof r.resolved === 'number' ? r.resolved : 0 }
+}
+
+/** admin/maintenance/avatars (kontraktdan əlavə): yetim avatar fayllarını əl ilə süpürmək. Yalnız admin. */
+export async function sweepAvatars(db: Db, store: AvatarStore | undefined, admin: string, log: Log = noop) {
+  if (!(await db.rpc<boolean>('is_admin', { p: admin }))) throw new ApiError('forbidden', 403)
+  if (!store) throw new ApiError('storage_not_configured', 503)
+  return sweepAvatarOrphans(db, store, log, 200)
+}
 
 /**
  * Dayandırılmış (GoTrue-da qadağan olunmuş) istifadəçi yalnız öz məlumat hüquqlarından istifadə edə bilər:

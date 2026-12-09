@@ -1,13 +1,15 @@
 /** Razılıqlar (FR-004, PRIV-003): şərtlər, məxfilik, 18+ məcburi; marketinq və dərs yazısı istəyə bağlı. Versiya serverdə qeyd olunur. */
 import { router } from 'expo-router'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { View } from 'react-native'
 import { Button, Check, ErrorBox, Field, H, P, Screen } from '../src/components/ui'
 import { t } from '../src/i18n/az'
 import { api, ApiFailure } from '../src/lib/api'
 import { useAuth } from '../src/lib/auth'
 import { crumb } from '../src/lib/diag'
+import { errorMessage } from '../src/lib/errorMsg'
 import { finishOnboarding } from '../src/lib/guest'
+import { signOutEverywhere } from '../src/lib/settings'
 import { space } from '../src/theme'
 
 export default function Onboarding() {
@@ -17,6 +19,27 @@ export default function Onboarding() {
   const [opt, setOpt] = useState({ marketing: false, recording: false })
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const signingOutRef = useRef(false)
+
+  // Çıxış: ayarlar ekranındakı kimi lokal məlumatları da təmizləyir; təkrar toxunuşa qarşı ref ilə qorunur.
+  const handleSignOut = async () => {
+    if (signingOutRef.current) return
+    signingOutRef.current = true
+    setErr(null)
+    try {
+      try {
+        await signOutEverywhere('local')
+      } catch {
+        try {
+          await signOut()
+        } catch (e2) {
+          setErr(errorMessage(e2))
+        }
+      }
+    } finally {
+      signingOutRef.current = false
+    }
+  }
 
   const submit = async () => {
     const n = name.trim().replace(/\s+/g, ' ')
@@ -56,7 +79,7 @@ export default function Onboarding() {
       <P dim small>{t.onboarding.minorNote}</P>
       <ErrorBox message={err} />
       <Button testID="enter-school" label={t.onboarding.submit} onPress={submit} loading={busy} />
-      <Button variant="quiet" label={t.profile.signOut} onPress={signOut} />
+      <Button variant="quiet" label={t.profile.signOut} onPress={() => { void handleSignOut() }} />
     </Screen>
   )
 }

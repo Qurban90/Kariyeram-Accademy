@@ -1,5 +1,5 @@
 /**
- * Alt naviqasiya (dörd tab): hər tabda ikon və bir sözlük etiket. Hündürlük 66 + təhlükəsiz sahə,
+ * Alt naviqasiya (beş tab): hər tabda ikon və bir sözlük etiket. Hündürlük 66 + təhlükəsiz sahə,
  * hər hədəf ən azı 48×48. Seçilmiş tab rənglə yanaşı fon lövhəsi və qalın yazı ilə fərqlənir.
  */
 import type { BottomTabBarProps } from 'expo-router/js-tabs'
@@ -7,6 +7,7 @@ import { Pressable, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { t } from '../i18n/az'
 import { useProgress } from '../lib/queries'
+import { useSocialSummary } from '../lib/social'
 import { useTourTarget } from '../lib/tour'
 import { font, radius, space, type Palette } from '../theme'
 import { Icon, type IconName } from './Icon'
@@ -17,6 +18,7 @@ const TABS: Record<string, { icon: IconName; label: string }> = {
   index: { icon: 'home', label: t.tabs.home },
   subjects: { icon: 'book', label: t.tabs.subjects },
   review: { icon: 'repeat', label: t.tabs.review },
+  feed: { icon: 'feed', label: t.tabs.feed },
   pack: { icon: 'key', label: t.tabs.pack },
 }
 
@@ -25,8 +27,11 @@ export function TabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
   const s = useSheet(makeS)
   const insets = useSafeAreaInsets()
   const progress = useProgress()
+  const summary = useSocialSummary()
   const subjectsRef = useTourTarget('subjects')
+  const feedRef = useTourTarget('feed')
   const due = (progress.data ?? []).reduce((a, r) => a + (r.open ? r.due : 0), 0)
+  const unread = summary.data?.unread ?? 0
 
   return (
     <View style={[s.bar, { paddingBottom: insets.bottom }]}>
@@ -35,20 +40,23 @@ export function TabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
           const tab = TABS[route.name]
           if (!tab) return null
           const on = state.index === i
-          const count = route.name === 'review' && due > 0 ? due : 0
+          const count = route.name === 'review' && due > 0 ? due : route.name === 'feed' && unread > 0 ? unread : 0
+          const a11yLabel = route.name === 'feed'
+            ? (count ? t.tabs.feedA11y(count) : t.tabs.feed)
+            : (count ? `${tab.label}, ${t.review.queueRow(count)}` : tab.label)
           const onPress = () => {
             const e = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true })
             if (!on && !e.defaultPrevented) navigateToTab(route.key)
           }
           return (
-            <Pressable key={route.key} ref={route.name === 'subjects' ? subjectsRef : undefined} testID={`tab-${route.name}`} accessibilityRole="tab" aria-selected={on}
-              accessibilityLabel={count ? `${tab.label}, ${t.review.queueRow(count)}` : tab.label}
+            <Pressable key={route.key} ref={route.name === 'subjects' ? subjectsRef : route.name === 'feed' ? feedRef : undefined} testID={`tab-${route.name}`} accessibilityRole="tab" aria-selected={on}
+              accessibilityLabel={a11yLabel}
               onPress={onPress} style={s.item}>
               <View style={[s.pill, on && s.pillOn]}>
                 <Icon name={tab.icon} size={22} color={on ? colors.goldBright : colors.ivoryDim} strokeWidth={on ? 2 : 1.75} />
                 {count ? <View style={s.count}><Text style={s.countTxt}>{count > 99 ? '99+' : count}</Text></View> : null}
               </View>
-              <Text style={[s.label, on && s.labelOn]} numberOfLines={1}>{tab.label}</Text>
+              <Text style={[s.label, on && s.labelOn]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>{tab.label}</Text>
             </Pressable>
           )
         })}

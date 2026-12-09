@@ -1,14 +1,15 @@
 /**
- * Profil şəkli düyməsi və aktiv paket nişanı. Tab ekranlarının yuxarı sol küncündə göstərilir
- * və toxunulduqda profil ekranını açır. `ui.tsx`-dən asılı deyil (`ui.tsx` bu faylı idxal edir).
+ * Profil şəkli düyməsi və aktiv paket nişanı. Tab ekranlarının yuxarı sol küncündə və sosial siyahılarda
+ * göstərilir. `ui.tsx`-dən asılı deyil (`ui.tsx` bu faylı idxal edir).
  */
 import { router } from 'expo-router'
-import type { ComponentRef } from 'react'
-import { Pressable, StyleSheet, View } from 'react-native'
+import { useEffect, useState, type ComponentRef } from 'react'
+import { Image, Pressable, StyleSheet, View } from 'react-native'
 import { t } from '../i18n/az'
 import { useAuth } from '../lib/auth'
 import { isPremium } from '../lib/premium'
 import { useEnrollments } from '../lib/queries'
+import { avatarUrl } from '../lib/settings'
 import { useTourTarget } from '../lib/tour'
 import { type, type Palette } from '../theme'
 import { Icon } from './Icon'
@@ -33,18 +34,61 @@ export function PremiumMark() {
   )
 }
 
-/** İstifadəçinin baş hərfini (və ya boşdursa istifadəçi ikonunu) göstərən dairəvi profil düyməsi. */
-export function Avatar({ name, premium, onPress, testID, label, targetRef }: {
+/** İstifadəçinin şəklini və ya baş hərfini (boşdursa istifadəçi ikonunu) göstərən dairəvi profil nişanı. */
+export function Avatar({ name, premium, onPress, testID, label, targetRef, uri = null, size = 44 }: {
   name: string
   premium: boolean
-  onPress(): void
+  onPress?: () => void
   testID?: string
-  label: string
+  label?: string
   targetRef?: (n: ComponentRef<typeof View> | null) => void | (() => void)
+  uri?: string | null
+  size?: 32 | 40 | 44 | 72 | 96
 }) {
   const s = useSheet(makeStyles)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    setFailed(false)
+  }, [uri])
+
   const trimmed = name.trim()
   const initial = trimmed ? trimmed.charAt(0).toLocaleUpperCase('az') : ''
+  const r = size / 2
+  const circle = { width: size, height: size, borderRadius: r }
+  const content = (
+    <>
+      {uri && !failed ? (
+        <View style={[s.clip, { borderRadius: r }]}>
+          <Image
+            source={{ uri }}
+            style={{ width: size, height: size, borderRadius: r }}
+            resizeMode="cover"
+            accessibilityIgnoresInvertColors
+            onError={() => setFailed(true)}
+          />
+        </View>
+      ) : initial ? (
+        <Text style={[s.letter, { fontSize: Math.round(size * 0.43) }]}>{initial}</Text>
+      ) : (
+        <Icon name="user" size={Math.round(size * 0.45)} />
+      )}
+      {premium && size >= 44 ? <PremiumMark /> : null}
+    </>
+  )
+
+  if (!onPress) {
+    return (
+      <View
+        ref={targetRef}
+        testID={testID}
+        accessible={false}
+        style={[s.avatar, circle, premium && s.avatarPremium]}
+      >
+        {content}
+      </View>
+    )
+  }
+
   return (
     <Pressable
       ref={targetRef}
@@ -53,10 +97,9 @@ export function Avatar({ name, premium, onPress, testID, label, targetRef }: {
       accessibilityLabel={label}
       hitSlop={4}
       onPress={onPress}
-      style={({ pressed }) => [s.avatar, premium && s.avatarPremium, pressed && s.avatarPressed]}
+      style={({ pressed }) => [s.avatar, circle, premium && s.avatarPremium, pressed && s.avatarPressed]}
     >
-      {initial ? <Text style={s.letter}>{initial}</Text> : <Icon name="user" size={20} />}
-      {premium ? <PremiumMark /> : null}
+      {content}
     </Pressable>
   )
 }
@@ -73,6 +116,7 @@ export function ProfileAvatar() {
     <Avatar
       name={name}
       premium={premium}
+      uri={avatarUrl(profile?.avatar_path ?? null)}
       onPress={() => router.push('/profile')}
       testID="avatar-button"
       targetRef={targetRef}
@@ -98,6 +142,16 @@ const makeStyles = (colors: Palette) => StyleSheet.create({
   },
   avatarPressed: {
     backgroundColor: colors.surfaceTop,
+  },
+  clip: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   letter: {
     fontFamily: type.display,

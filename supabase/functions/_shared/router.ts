@@ -31,6 +31,11 @@ type Handler = (ctx: Ctx, body: Record<string, unknown>) => Promise<unknown>
 
 const MODES = ['topic', 'mixed', 'mistakes', 'exam'] as const
 const REPORT_REASONS = ['wrong_answer', 'typo', 'unclear', 'outdated', 'other'] as const
+const FRIEND_KINDS = ['friends', 'incoming', 'outgoing'] as const
+/** Başqa istifadəçi: yalnız tələbə nömrəsi (1..9 999 999 999), UUID qəbul olunmur. */
+const no = (b: Record<string, unknown>) => int(b, 'no', 1, 9_999_999_999)!
+/** Hadisə / şərh id-si: 1..Number.MAX_SAFE_INTEGER. */
+const id = (b: Record<string, unknown>, k: string) => int(b, k, 1, Number.MAX_SAFE_INTEGER)!
 
 export const routes: Record<string, Handler> = {
   // Hesab
@@ -40,8 +45,9 @@ export const routes: Record<string, Handler> = {
     return account.consent(c.db, c.userId, docs as string[], str(b, 'displayName', 2, 80, true))
   },
   'account/revoke': (c, b) => account.revoke(c.db, c.userId, oneOf(b, 'doc', ['marketing', 'recording'])!),
-  'account/export': (c) => account.exportData(c.db, c.userId),
-  'account/delete': (c, b) => account.deleteAccount(c.db, c.admin, c.userId, str(b, 'confirm', 1, 10)!),
+  'account/export': (c) => account.exportData(c.db, c.userId, c.avatars),
+  // Silmə (9.3): DB hazırlığı → avatar faylı → LiveKit → GoTrue → yetim süpürgə (account.ts deleteAccount).
+  'account/delete': (c, b) => account.deleteAccount(c.db, c.admin, c.userId, str(b, 'confirm', 1, 10)!, { avatars: c.avatars, live: c.live, log: c.log }),
   // Dalğa 2: qonaq məlumatının hesaba yazılması (razılıqdan sonra; idempotent, server cavabları özü yoxlayır) və tur statusu
   'onboarding/complete': async (c, b) => unwrap(await c.db.rpc<Record<string, unknown>>('complete_onboarding', {
     p_user: c.userId, p_hooks: parseHooks(b.hooks), p_diagnostic: parseDiagnostic(b.diagnostic),
@@ -52,6 +58,30 @@ export const routes: Record<string, Handler> = {
   'settings/get': (c) => settings.get(c.db, c.avatars, c.userId),
   // Dalğa 3 · profil (T8). S2: yalnız özü; `no` = student_no (UUID qəbul olunmur və qaytarılmır).
   'profile/get': (c, b) => social.profile(c.db, c.avatars, c.userId, int(b, 'no', 1, 9_999_999_999, true)),
+  // Dalğa 3 · dostluq, axtarış, blok, bildiriş (T8, S3). Hədəf yalnız `no` (student_no); aktor tokendən.
+  'profile/search': (c, b) => social.search(c.db, c.avatars, c.userId, str(b, 'q', 1, 32)!),
+  'friend/request': (c, b) => social.friend(c.db, c.userId, 'request', no(b)),
+  'friend/cancel': (c, b) => social.friend(c.db, c.userId, 'cancel', no(b)),
+  'friend/remove': (c, b) => social.friend(c.db, c.userId, 'remove', no(b)),
+  'friend/respond': (c, b) => social.respond(c.db, c.userId, no(b), bool(b, 'accept')!),
+  'friends/list': (c, b) => social.friends(c.db, c.avatars, c.userId, oneOf(b, 'kind', FRIEND_KINDS)!, str(b, 'cursor', 1, 40, true)),
+  'block': (c, b) => social.block(c.db, c.userId, no(b), bool(b, 'blocked')!),
+  'blocks/list': (c) => social.blocks(c.db, c.avatars, c.userId),
+  'notifications/list': (c, b) => social.notifications(c.db, c.avatars, c.userId, int(b, 'before', 1, Number.MAX_SAFE_INTEGER, true)),
+  'notifications/read': (c, b) => social.readNotifications(c.db, c.userId, int(b, 'upTo', 1, Number.MAX_SAFE_INTEGER, true)),
+  'social/summary': (c) => social.summary(c.db, c.userId),
+  // Dalğa 3 · bülleten (T7, S4). Görünmə, limit, süzgəc DB-də; hadisə və şərh id-si tam ədəd.
+  'feed/list': (c, b) => social.feed(c.db, c.avatars, c.userId, int(b, 'before', 1, Number.MAX_SAFE_INTEGER, true)),
+  'feed/like': (c, b) => social.like(c.db, c.userId, id(b, 'event'), bool(b, 'liked')!),
+  'feed/comments': (c, b) => social.comments(c.db, c.avatars, c.userId, id(b, 'event'), int(b, 'before', 1, Number.MAX_SAFE_INTEGER, true)),
+  'feed/comment': (c, b) => social.comment(c.db, c.avatars, c.userId, id(b, 'event'), social.commentBody(b.body), uuid(b, 'clientId')),
+  'feed/comment/delete': (c, b) => social.deleteComment(c.db, c.userId, id(b, 'comment')),
+  // Dalğa 3 · şikayət (T7, S5). Hədəf: şərh/hadisə id-si və ya profil `no`-su; cavab həmişə {ok: true}.
+  'report': (c, b) => {
+    const kind = oneOf(b, 'kind', social.REPORT_KINDS)!
+    const target = int(b, 'target', 1, kind === 'profile' ? 9_999_999_999 : Number.MAX_SAFE_INTEGER)!
+    return social.report(c.db, c.userId, kind, target, oneOf(b, 'reason', social.REPORT_REASONS)!, social.reportNote(b.note))
+  },
   'settings/profile': (c, b) => settings.profile(c.db, c.avatars, c.userId, {
     displayName: str(b, 'displayName', 2, 80, true),
     // Açar yoxdursa toxunulmur; null = sil; sətir 3..20 (format serverdə: bad_username / username_reserved).
@@ -127,6 +157,12 @@ export const routes: Record<string, Handler> = {
     p_maintenance: bool(b, 'maintenance', true) ?? null, p_message: typeof b.message === 'string' ? str(b, 'message', 0, 500)! : null,
     p_staff_mfa: bool(b, 'staffMfaRequired', true) ?? null,
   })),
+  // Dalğa 3 · moderasiya (S5): admin + aal2 (mfaGate); UI bu dalğada yoxdur.
+  'admin/moderation/list': (c, b) => adminOps.moderationList(c.db, c.avatars, c.userId, oneOf(b, 'status', ['open', 'closed'], true),
+    int(b, 'before', 1, Number.MAX_SAFE_INTEGER, true)),
+  'admin/moderation/act': (c, b) => adminOps.moderationAct(c.db, c.avatars, c.userId, id(b, 'report'), oneOf(b, 'action', adminOps.MODERATION_ACTIONS)!, c.log),
+  // Kontraktdan əlavə: yetim avatar fayllarının əl ilə süpürülməsi (account/delete sonunda da avtomatik, ən çox 10).
+  'admin/maintenance/avatars': (c) => adminOps.sweepAvatars(c.db, c.avatars, c.userId, c.log),
   'admin/audit': (c, b) => adminOps.audit(c.db, c.userId, {
     kind: str(b, 'kind', 1, 40, true), target: b.user ? uuid(b, 'user') : undefined, before: int(b, 'before', 1, Number.MAX_SAFE_INTEGER, true),
   }),

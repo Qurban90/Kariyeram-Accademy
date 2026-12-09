@@ -8,13 +8,18 @@ import { errorText } from '../i18n/az'
 import { setAppStatus } from './appStatus'
 import { getDeviceId } from './device'
 import { getNavSegment } from './nav'
-import { attemptsFor, isRetriable } from './retry'
+import { attemptsFor, authGoneEvidence, deleteAccountStep, isRetriable } from './retry'
 import type { TopicProgress } from './learning'
 // Yalnız tip (iş vaxtı dövri asılılıq yoxdur): Dalğa 3 tipləri social.ts-dədir.
 import type { Milestone, ModerationAction, ModerationReport } from './social'
 import { supabase } from './supabase'
 
 export class ApiFailure extends Error {
+  /**
+   * Yalnız 401 üçün (Gate 3): hesabın yox olduğuna sübut (`authGoneEvidence`: API `reason: user_not_found` + token
+   * yenilənməsi GoTrue tərəfindən rədd). Hesab silmənin itən cavabını təsdiqləyir; digər çağıranlar üçün dəyişiklik yoxdur.
+   */
+  userGone?: boolean
   constructor(public code: string, public status: number, public requestId?: string) {
     super(errorText(code))
     this.name = 'ApiFailure'
@@ -58,10 +63,15 @@ async function request(route: string, body: Record<string, unknown>, anon = fals
     }
     // 401: token serverdə etibarsızdır — bir dəfə yenilə və təkrarla; alınmırsa çıxış (Gate girişə aparır).
     if (res.status === 401 && attempt === 0 && !anon) {
+      // Gate 3: API-nin səbəbi (`user_not_found` = hesab silinib) yenilənmədən əvvəl oxunur; gövdə zədəlidirsə səbəb yoxdur.
+      let reason: unknown
+      try { reason = ((await res.clone().json()) as { reason?: unknown }).reason } catch { /* boş gövdə */ }
       const r = await supabase.auth.refreshSession().catch(() => null)
       if (r?.data.session) continue
       await supabase.auth.signOut({ scope: 'local' }).catch(() => {})
-      throw new ApiFailure('unauthorized', 401)
+      const f = new ApiFailure('unauthorized', 401)
+      f.userGone = authGoneEvidence(reason, r?.error ?? null)
+      throw f
     }
     if (!res.ok) {
       let json: Record<string, unknown> = {}
@@ -214,6 +224,40 @@ export function setTourDone(done: boolean): Promise<{ tour_done_at: string | nul
   return call<{ tour_done_at: string | null }>('account/tour', { done })
 }
 
+/**
+ * Əvvəlki silmə cəhdi serverə çatmış ola bilərmi (cavab itib: şəbəkə, vaxt aşımı, 5xx). Modul səviyyəsindədir ki,
+ * UI-nın əl ilə təkrarı da nəzərə alınsın.
+ */
+let deleteMaybeDone = false
+
+/**
+ * Hesabı silmək (`account/delete`). Şəbəkə/vaxt aşımı/5xx-də özü təkrar edir (server hazırlığı idempotentdir).
+ * 401 yalnız hesabın yoxluğuna sübut olanda uğur sayılır (`{ deleted: true }`; API `reason: user_not_found` + token
+ * yenilənməsi GoTrue-da rədd, `ApiFailure.userGone`). Sübut yoxdursa: əvvəlki cəhd serverə çatmış ola bilərdisə
+ * `ApiFailure('delete_unconfirmed', 401)` (nəticə bilinmir), əks halda `unauthorized` xətası. `mfa_required` (403, TOTP qoşulmuş hesab aal2
+ * tələb edir), `last_admin` və digər kodlar dəyişmədən `ApiFailure` kimi atılır. Qayda: `retry.ts` → `deleteAccountStep`.
+ */
+async function deleteAccount(confirm: string): Promise<Record<string, unknown>> {
+  for (let attempt = 0; ; attempt++) {
+    let failure: ApiFailure | null = null
+    let res: Record<string, unknown> | null = null
+    try {
+      res = await once<Record<string, unknown>>('account/delete', { confirm })
+    } catch (e) {
+      if (!(e instanceof ApiFailure)) throw e
+      failure = e
+    }
+    const step = deleteAccountStep(failure ? { code: failure.code, status: failure.status, userGone: failure.userGone } : null, deleteMaybeDone, attempt)
+    deleteMaybeDone = step.maybeDeleted
+    if (step.outcome === 'done') return res ?? { deleted: true }
+    if (step.outcome === 'fail') throw failure
+    // Gate 3: əvvəlki cəhd serverə çatmış ola bilər, indiki 401 isə hesabın yoxluğunu sübut etmir (yenilənmə şəbəkədən
+    // düşə bilər). Uğur demirik: `delete_unconfirmed` (UI: "nəticə təsdiqlənmədi, yenidən daxil olub yoxla").
+    if (step.outcome === 'unknown') throw new ApiFailure('delete_unconfirmed', 401)
+    await new Promise((r) => setTimeout(r, 400 * 2 ** attempt))
+  }
+}
+
 export const api = {
   publicDiagnostic,
   publicDiagnosticAnswer,
@@ -224,7 +268,7 @@ export const api = {
   consent: (docs: string[], displayName?: string) => call('account/consent', displayName ? { docs, displayName } : { docs }),
   revoke: (doc: 'marketing' | 'recording') => call('account/revoke', { doc }),
   exportData: () => call<Record<string, unknown>>('account/export'),
-  deleteAccount: (confirm: string) => call('account/delete', { confirm }),
+  deleteAccount: (confirm: string) => deleteAccount(confirm),
   staffCodes: (subject: string, count: number, days: number) => call<{ codes: string[]; subject: string; days: number }>('staff/codes', { subject, count, days }),
   setQuestionStatus: (question: string, status: 'draft' | 'review' | 'published' | 'retired') => call<{ status: string; changed: boolean }>('staff/question/status', { question, status }),
   analysis: (subject: string) => call<{ items: ItemStat[] }>('staff/analysis', { subject }),

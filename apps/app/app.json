@@ -16,7 +16,7 @@
       "bundleIdentifier": "az.karyeram.accademy",
       "supportsTablet": true,
       "infoPlist": {
-        "NSCameraUsageDescription": "Canlı dərsdə müəllim və icazə verilən tələbələr kameradan istifadə edir.",
+        "NSCameraUsageDescription": "Kamera canlı dərsdə görüntü üçün və dostunun QR kodunu oxumaq üçün işlənir.",
         "NSMicrophoneUsageDescription": "Canlı dərsdə söz verildikdə danışmaq üçün mikrofon lazımdır."
       }
     },
@@ -44,7 +44,20 @@
       "expo-font",
       "expo-sharing",
       "@livekit/react-native-expo-plugin",
-      "@config-plugins/react-native-webrtc"
+      "@config-plugins/react-native-webrtc",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Kamera canlı dərsdə görüntü üçün və dostunun QR kodunu oxumaq üçün işlənir.",
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Profil şəkli seçmək üçün qalereyaya giriş lazımdır."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": false

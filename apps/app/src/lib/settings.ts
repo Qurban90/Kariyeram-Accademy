@@ -13,6 +13,7 @@ import { DIAG_KEY, HOOKS_KEY } from './guest'
 import { queryClient } from './queryClient'
 import type { NotifyPrefs, Settings, Stats } from './social'
 import { secureStorage } from './storage'
+import { TOUR_KEY } from './tourState'
 import { supabase } from './supabase'
 
 /** `undefined` sahələri gövdəyə yazılmır; `null` yazılır (`username: null` = sil). */
@@ -258,9 +259,21 @@ export function authFailure(e: AuthErrorLike): ApiFailure {
   return new ApiFailure(typeof e.code === 'string' && e.code ? e.code : 'auth_error', status)
 }
 
+/** Parol qaydasının yeganə mənbəyi (Auth ayarı ilə eyni). Uzunluq kod nöqtəsi ilə sayılır. */
+export const PASSWORD_MIN_LENGTH = 8
+
+/**
+ * Qaydaların hər biri ayrıca (UI siyahısı üçün: "8 simvol", "hərf", "rəqəm"). `checkPassword` də bundan qurulur,
+ * ona görə UI regex-ləri təkrar yazmamalıdır.
+ */
+export function passwordRules(pw: string): { length: boolean; letter: boolean; digit: boolean } {
+  return { length: [...pw].length >= PASSWORD_MIN_LENGTH, letter: /\p{L}/u.test(pw), digit: /\p{N}/u.test(pw) }
+}
+
 /** Klientdə ilkin yoxlama (Auth ayarı ilə eyni): ən azı 8 simvol, hərf və rəqəm. Uyğundursa null. */
 export function checkPassword(p: string): 'weak_password' | null {
-  return [...p].length >= 8 && /\p{L}/u.test(p) && /\p{N}/u.test(p) ? null : 'weak_password'
+  const r = passwordRules(p)
+  return r.length && r.letter && r.digit ? null : 'weak_password'
 }
 
 /** Addım 1: e-poçta (və ya SMS) təsdiq kodu göndərilir. */
@@ -287,8 +300,8 @@ export async function passwordSignIn(id: { email: string } | { phone: string }, 
 // ---- Çıxış ----
 
 /**
- * Çıxış: xatırlatmalar silinir, sorğu keşi təmizlənir, qonaq məlumatı (`karyeram.hooks`, `karyeram.diag`) silinir,
- * sonra Auth çıxışı. `global`: bütün cihazlarda. Cihaz ID-si və `karyeram.welcome.seen` qalır.
+ * Çıxış: xatırlatmalar silinir, sorğu keşi təmizlənir, qonaq məlumatı (`karyeram.hooks`, `karyeram.diag`) və turun
+ * lokal açarı (`karyeram.tour.done`, növbəti hesab öz turunu görsün) silinir, sonra Auth çıxışı. `global`: bütün cihazlarda. Cihaz ID-si və `karyeram.welcome.seen` qalır.
  * Hesab silindikdən sonra da `signOutEverywhere('local')` çağır. Auth xətası `ApiFailure` kimi atılır.
  */
 export async function signOutEverywhere(scope: 'local' | 'global'): Promise<void> {
@@ -296,6 +309,7 @@ export async function signOutEverywhere(scope: 'local' | 'global'): Promise<void
   queryClient.clear()
   await secureStorage.removeItem(HOOKS_KEY)
   await secureStorage.removeItem(DIAG_KEY)
+  await secureStorage.removeItem(TOUR_KEY)
   const { error } = await supabase.auth.signOut({ scope })
   if (error) throw authFailure(error)
 }

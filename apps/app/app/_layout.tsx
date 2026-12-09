@@ -22,6 +22,7 @@ import { MfaChallenge, useMfaState } from '../src/components/Mfa'
 import { crumb, installCrashCapture, useCrash } from '../src/lib/diag'
 import { WELCOME_KEY, markWelcomeSeen } from '../src/lib/guest'
 import { setNavSegment } from '../src/lib/nav'
+import { signOutEverywhere } from '../src/lib/settings'
 import { secureStorage } from '../src/lib/storage'
 import { colors } from '../src/theme'
 
@@ -30,6 +31,10 @@ installCrashCapture()
 crumb('app_start')
 
 const PUBLIC = new Set(['sign-in', 'welcome'])
+// Hər kəsə açıq səhifələr (girişli və girişsiz): Google Play tələbi ilə hesab silmə səhifəsi.
+const OPEN = new Set(['account-delete'])
+// Kök naviqasiya yığınının ortaq parametrləri (başlıqsız, tünd fon, sağdan keçid).
+const STACK_OPTIONS = { headerShown: false, contentStyle: { backgroundColor: colors.board }, animation: 'slide_from_right' } as const
 
 /** Marşrut qoruyucusu: sessiya → razılıq → məktəb. */
 function Gate() {
@@ -72,7 +77,7 @@ function Gate() {
   }, [!!session, !!profile?.onboarded_at, welcomeSeen])
 
   useEffect(() => {
-    if (!ready) return
+    if (!ready || OPEN.has(first)) return
     let want: string | null = null
     if (!session) { if (welcomeSeen !== null && !PUBLIC.has(first)) want = welcomeSeen ? '/sign-in' : '/welcome' }
     else if (profile && !profile.onboarded_at) { if (first !== 'onboarding') want = '/onboarding' }
@@ -85,6 +90,9 @@ function Gate() {
     }, 30)
     return () => clearTimeout(id)
   }, [ready, session, profile, first, welcomeSeen])
+
+  // Google Play: hesab silmə səhifəsi texniki iş, yeniləmə tələbi, MFA təsdiqi və profil yüklənməsindən asılı olmayaraq açılır; səhifə giriş tələb edən sorğu göndərmir.
+  if (OPEN.has(first)) return <Stack screenOptions={STACK_OPTIONS} />
 
   // Admin texniki iş rejimində də daxil olur (rejimi Admin otağından söndürmək üçün); yeniləmə tələbi hamıya aiddir.
   if (app.kind === 'upgrade_required' || (app.kind === 'maintenance' && profile?.role !== 'admin')) {
@@ -99,7 +107,7 @@ function Gate() {
   }
   if (!ready) return <Loading />
   if (session && mfa.ready && mfa.needsStepUp) {
-    return <MfaChallenge onDone={() => { void mfa.recheck() }} onSignOut={() => { void signOut().then(() => router.replace('/sign-in')) }} />
+    return <MfaChallenge onDone={() => { void mfa.recheck() }} onSignOut={() => { void signOutEverywhere('local').catch(() => signOut().catch(() => {})).then(() => router.replace('/sign-in')) }} />
   }
   if (session && !profile) {
     return (
@@ -115,7 +123,7 @@ function Gate() {
     ? PUBLIC.has(first)
     : !!profile && (!profile.onboarded_at ? first === 'onboarding' : !PUBLIC.has(first))
   if (!routeOk) return <Loading />
-  return <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.board }, animation: 'slide_from_right' }} />
+  return <Stack screenOptions={STACK_OPTIONS} />
 }
 
 /**

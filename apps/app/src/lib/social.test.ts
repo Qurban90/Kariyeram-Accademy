@@ -14,10 +14,13 @@ vi.mock('react-native', () => ({
   Platform: { OS: 'ios' },
 }))
 vi.mock('expo-crypto', () => ({ randomUUID: () => '11111111-2222-4333-8444-555555555555' }))
+// auth.tsx supabase klientini yaradır: hook testdə çağırılmır, yalnız modul yüklənir.
+vi.mock('./auth', () => ({ useAuth: () => ({ session: null, profile: null }) }))
 
 import {
-  checkCommentBody, feedLikeState, invalidationKeys, likeMutationOptions, markNotificationsRead, newClientId, nextPageParam,
-  optimisticLike, readNotificationsMutationOptions, relationActions, setFeedLike, social, socialKeys,
+  checkCommentBody, feedLikeState, invalidationKeys, likeBegin, likeMutationOptions, likeSettle, markNotificationsRead, newClientId, nextPageParam,
+  optimisticLike, readNotificationsMutationOptions, relationActions, setFeedLike, social, socialKeys, unreadAfterRead,
+  SUMMARY_POLL, summaryAllowed, summaryPollAfter, summaryPollOnForeground,
   type FeedItem, type FeedPage, type FriendPage, type NotificationPage, type UserCard,
 } from './social'
 
@@ -123,6 +126,94 @@ describe('like: saf reduktorlar', () => {
   })
 })
 
+describe('like: ardıcıl toxunuşların uzlaşması (saf: likeBegin / likeSettle)', () => {
+  const off = { liked_by_me: false, like_count: 2 }
+  const on = (n: number) => ({ liked_by_me: true, like_count: n })
+  const offN = (n: number) => ({ liked_by_me: false, like_count: n })
+
+  it('tək xəta: toxunuşdan əvvəlki vəziyyət', () => {
+    const b = likeBegin(undefined, off)
+    expect(b.seq).toBe(1)
+    expect(likeSettle(b.track, b.seq, null).show).toEqual(off)
+  })
+  it('tək uğur: serverin vəziyyəti', () => {
+    const b = likeBegin(undefined, off)
+    expect(likeSettle(b.track, b.seq, on(5)).show).toEqual(on(5))
+  })
+  it('like → unlike, ikisi də xəta (hər iki sırada): əvvəlki vəziyyət', () => {
+    const a = likeBegin(undefined, off)
+    const b = likeBegin(a.track, on(3))
+    let r = likeSettle(b.track, a.seq, null)
+    expect(r.show).toBeNull() // son toxunuş hələ gedir
+    r = likeSettle(r.track, b.seq, null)
+    expect(r.show).toEqual(off)
+    // Tərs sıra
+    let s = likeSettle(b.track, b.seq, null)
+    expect(s.show).toEqual(off)
+    s = likeSettle(s.track, a.seq, null)
+    expect(s.show).toEqual(off)
+  })
+  it('like xəta, unlike uğurlu: unlike-ın server vəziyyəti', () => {
+    const a = likeBegin(undefined, off)
+    const b = likeBegin(a.track, on(3))
+    let r = likeSettle(b.track, a.seq, null)
+    r = likeSettle(r.track, b.seq, offN(2))
+    expect(r.show).toEqual(offN(2))
+    // Tərs sıra: əvvəl unlike uğurlu, sonra like xəta → yenə unlike
+    let s = likeSettle(b.track, b.seq, offN(2))
+    expect(s.show).toEqual(offN(2))
+    s = likeSettle(s.track, a.seq, null)
+    expect(s.show).toEqual(offN(2))
+  })
+  it('unlike xəta, like gec uğurlu: like-ın server vəziyyəti (sonrakı uğur əvvəlki xətanı üstələyir)', () => {
+    const a = likeBegin(undefined, off)
+    const b = likeBegin(a.track, on(3))
+    let r = likeSettle(b.track, b.seq, null)
+    expect(r.show).toEqual(off) // hələ təsdiq yoxdur: toxunuşlardan əvvəlki vəziyyət
+    r = likeSettle(r.track, a.seq, on(3))
+    expect(r.show).toEqual(on(3))
+  })
+  it('köhnə uğur yeni uğurun üstünə yazılmır', () => {
+    const a = likeBegin(undefined, off)
+    const b = likeBegin(a.track, on(3))
+    let r = likeSettle(b.track, b.seq, offN(2))
+    r = likeSettle(r.track, a.seq, on(3))
+    expect(r.show).toEqual(offN(2))
+  })
+  it('üç sürətli toxunuş, qarışıq nəticələr', () => {
+    const a = likeBegin(undefined, off) // like
+    const b = likeBegin(a.track, on(3)) // unlike
+    const c = likeBegin(b.track, offN(2)) // like
+    expect([a.seq, b.seq, c.seq]).toEqual([1, 2, 3])
+    // 1 uğurlu, 2 xəta, 3 hələ gedir → optimist qalır; 3 xəta → 1-in təsdiqi
+    let r = likeSettle(c.track, a.seq, on(3))
+    expect(r.show).toBeNull()
+    r = likeSettle(r.track, b.seq, null)
+    expect(r.show).toBeNull()
+    r = likeSettle(r.track, c.seq, null)
+    expect(r.show).toEqual(on(3))
+    // Başqa qarışıq: 3 xəta əvvəl, sonra 2 uğurlu, sonra 1 xəta → 2-nin təsdiqi
+    let s = likeSettle(c.track, c.seq, null)
+    expect(s.show).toEqual(off)
+    s = likeSettle(s.track, b.seq, offN(2))
+    expect(s.show).toEqual(offN(2))
+    s = likeSettle(s.track, a.seq, null)
+    expect(s.show).toEqual(offN(2))
+    expect(s.track.pending).toEqual([])
+  })
+  it('yeni seriya: əsas vəziyyət yenidən keşdən götürülür', () => {
+    const a = likeBegin(undefined, off)
+    const r = likeSettle(a.track, a.seq, on(9))
+    const n = likeBegin(r.track, on(9))
+    expect(n.seq).toBe(2)
+    expect(likeSettle(n.track, n.seq, null).show).toEqual(on(9))
+  })
+  it('hadisə keşdə yox idi: heç nə yazılmır', () => {
+    const a = likeBegin(undefined, null)
+    expect(likeSettle(a.track, a.seq, null).show).toBeNull()
+  })
+})
+
 describe('like: optimist mutasiya və geri qaytarma', () => {
   const setup = () => {
     const qc = new QueryClient()
@@ -160,6 +251,27 @@ describe('like: optimist mutasiya və geri qaytarma', () => {
     expect(state(qc, 10)).toEqual({ liked_by_me: false, like_count: 2 })
   })
 
+  it('like → unlike, ikisi də xəta: keş əvvəlki (server) vəziyyətə qayıdır (hər iki sırada)', async () => {
+    for (const order of [[0, 1], [1, 0]] as const) {
+      const { qc, o } = setup()
+      const v = [{ event: 10, liked: true }, { event: 10, liked: false }]
+      const c = [await o.onMutate!(v[0]!, {} as never), await o.onMutate!(v[1]!, {} as never)]
+      for (const i of order) await o.onError!(new Error('x'), v[i]!, c[i], {} as never)
+      expect(state(qc, 10), order.join()).toEqual({ liked_by_me: false, like_count: 2 })
+    }
+  })
+
+  it('like → unlike → like (üç toxunuş): birinci uğurlu, qalanları xəta → serverin təsdiqlədiyi vəziyyət', async () => {
+    const { qc, o } = setup()
+    const v = [{ event: 10, liked: true }, { event: 10, liked: false }, { event: 10, liked: true }]
+    const c = [await o.onMutate!(v[0]!, {} as never), await o.onMutate!(v[1]!, {} as never), await o.onMutate!(v[2]!, {} as never)]
+    await o.onError!(new Error('x'), v[1]!, c[1], {} as never)
+    expect(state(qc, 10)).toEqual({ liked_by_me: true, like_count: 3 }) // son toxunuş hələ gedir: optimist qalır
+    await o.onSuccess!({ event: 10, liked: true, like_count: 4 }, v[0]!, c[0]!, {} as never)
+    await o.onError!(new Error('x'), v[2]!, c[2], {} as never)
+    expect(state(qc, 10)).toEqual({ liked_by_me: true, like_count: 4 })
+  })
+
   it('mutationFn feed/like çağırır', async () => {
     const { o } = setup()
     call.mockResolvedValue({ event: 10, liked: true, like_count: 3 })
@@ -180,11 +292,51 @@ describe('bildirişlər: oxundu (optimist unread = 0)', () => {
     expect(d.pages.flatMap((p) => p.items).every((x) => x.read)).toBe(true)
     expect(d.pages.map((p) => p.unread)).toEqual([0, 0])
   })
-  it('upTo: yalnız id ≤ upTo, unread dəyişən sayı qədər azalır', () => {
+  it('upTo: yalnız id ≤ upTo; unread = keşdə upTo-dan yeni oxunmamışların sayı', () => {
     const d = markNotificationsRead(pages(), 28)!
     expect(d.pages[0]!.items.map((x) => x.read)).toEqual([false, true, true])
     expect(d.pages[1]!.items[0]!.read).toBe(true)
-    expect(d.pages.map((p) => p.unread)).toEqual([2, 2])
+    // Yüklənməmiş köhnə bildirişlər (id < 27) də upTo-dan kiçikdir, server onları da oxunmuş edir: qalan yalnız #30.
+    expect(d.pages.map((p) => p.unread)).toEqual([1, 1])
+  })
+  it('unreadAfterRead (saf): hamısı → 0; upTo → upTo-dan yeni oxunmamışlar; keş yoxdur → null', () => {
+    expect(unreadAfterRead(pages())).toBe(0)
+    expect(unreadAfterRead(pages(), 28)).toBe(1)
+    expect(unreadAfterRead(pages(), 30)).toBe(0)
+    expect(unreadAfterRead(pages(), 1)).toBe(3)
+    expect(unreadAfterRead(undefined, 28)).toBeNull()
+    expect(unreadAfterRead(undefined)).toBe(0)
+  })
+  it('mutasiya upTo ilə: nişan dərhal optimist say, server cavabı ilə uzlaşır', async () => {
+    const qc = new QueryClient()
+    qc.setQueryData(socialKeys.notifications(), pages())
+    qc.setQueryData(socialKeys.summary(), { unread: 4, incoming: 2 })
+    const o = readNotificationsMutationOptions(qc)
+    const ctx = await o.onMutate!(28, {} as never)
+    expect(qc.getQueryData(socialKeys.summary())).toEqual({ unread: 1, incoming: 2 })
+    // Server: arada yeni bildiriş gəlib, qalan 2-dir.
+    await o.onSuccess!({ unread: 2 } as never, 28, ctx, {} as never)
+    expect(qc.getQueryData(socialKeys.summary())).toEqual({ unread: 2, incoming: 2 })
+    expect((qc.getQueryData(socialKeys.notifications()) as InfiniteData<NotificationPage>).pages.map((p) => p.unread)).toEqual([2, 2])
+  })
+  it('mutasiya upTo ilə: xətada nişan və siyahı geri qayıdır', async () => {
+    const qc = new QueryClient()
+    qc.setQueryData(socialKeys.notifications(), pages())
+    qc.setQueryData(socialKeys.summary(), { unread: 4, incoming: 2 })
+    const o = readNotificationsMutationOptions(qc)
+    const ctx = await o.onMutate!(28, {} as never)
+    await o.onError!(new Error('x'), 28, ctx, {} as never)
+    expect(qc.getQueryData(socialKeys.summary())).toEqual({ unread: 4, incoming: 2 })
+    expect((qc.getQueryData(socialKeys.notifications()) as InfiniteData<NotificationPage>).pages[0]!.items.map((x) => x.read)).toEqual([false, true, false])
+  })
+  it('mutasiya upTo ilə, siyahı keşdə yoxdur: nişan serveri gözləyir', async () => {
+    const qc = new QueryClient()
+    qc.setQueryData(socialKeys.summary(), { unread: 4, incoming: 2 })
+    const o = readNotificationsMutationOptions(qc)
+    const ctx = await o.onMutate!(28, {} as never)
+    expect(qc.getQueryData(socialKeys.summary())).toEqual({ unread: 4, incoming: 2 })
+    await o.onSuccess!({ unread: 3 } as never, 28, ctx, {} as never)
+    expect(qc.getQueryData(socialKeys.summary())).toEqual({ unread: 3, incoming: 2 })
   })
   it('mutasiya: siyahı və nişan dərhal sıfırlanır, xətada geri qayıdır', async () => {
     const qc = new QueryClient()
@@ -265,5 +417,48 @@ describe('şərh mətni (ilkin yoxlama; son söz serverin)', () => {
 describe('şərhin təkrar açarı', () => {
   it('UUID qaytarır (təkrar göndərişdə eyni dəyəri UI saxlayır)', () => {
     expect(newClientId()).toMatch(/^[0-9a-f-]{36}$/)
+  })
+})
+
+describe('tab nişanı sorğusu: nə vaxt işləyir və nə vaxt dayanır (saf)', () => {
+  const ok = { onboarded_at: 'x', onboarding_done_at: 'x', legacy_schema: false, social_schema: true }
+  const t0 = 1_000_000
+  const fresh = { failures: 0, stoppedAt: null }
+
+  it('summaryAllowed: girişsiz, razılıqsız, onboarding-siz, köhnə sxemdə işləmir', () => {
+    expect(summaryAllowed(true, ok)).toBe(true)
+    expect(summaryAllowed(false, ok)).toBe(false)
+    expect(summaryAllowed(true, null)).toBe(false)
+    expect(summaryAllowed(true, { ...ok, onboarded_at: null })).toBe(false)
+    expect(summaryAllowed(true, { ...ok, onboarding_done_at: null })).toBe(false)
+    expect(summaryAllowed(true, { ...ok, legacy_schema: true })).toBe(false)
+    expect(summaryAllowed(true, { ...ok, social_schema: false })).toBe(false)
+  })
+  it('uğur sayğacı sıfırlayır', () => {
+    expect(summaryPollAfter({ failures: 3, stoppedAt: null }, null, t0)).toEqual(fresh)
+  })
+  it('404 / not_found: dərhal dayanır', () => {
+    expect(summaryPollAfter(fresh, { code: 'not_found', status: 404 }, t0)).toEqual({ failures: 1, stoppedAt: t0 })
+    expect(summaryPollAfter(fresh, { code: 'internal', status: 404 }, t0).stoppedAt).toBe(t0)
+    expect(summaryPollAfter(fresh, { code: 'not_found', status: 0 }, t0).stoppedAt).toBe(t0)
+  })
+  it(`ardıcıl ${SUMMARY_POLL.maxFailures} xətadan sonra dayanır`, () => {
+    let s: { failures: number; stoppedAt: number | null } = fresh
+    for (let i = 1; i < SUMMARY_POLL.maxFailures; i++) {
+      s = summaryPollAfter(s, { code: 'network', status: 0 }, t0 + i)
+      expect(s).toEqual({ failures: i, stoppedAt: null })
+    }
+    s = summaryPollAfter(s, { code: 'internal', status: 500 }, t0 + 99)
+    expect(s).toEqual({ failures: SUMMARY_POLL.maxFailures, stoppedAt: t0 + 99 })
+  })
+  it('dayanıbsa ön plana qayıdış yalnız ≥ 10 dəqiqədən sonra bərpa edir', () => {
+    const stopped = { failures: 5, stoppedAt: t0 }
+    expect(summaryPollOnForeground(stopped, t0 + SUMMARY_POLL.resumeAfterMs - 1)).toBe(stopped)
+    expect(summaryPollOnForeground(stopped, t0 + SUMMARY_POLL.resumeAfterMs)).toEqual(fresh)
+    const running = { failures: 2, stoppedAt: null }
+    expect(summaryPollOnForeground(running, t0 + 10 * SUMMARY_POLL.resumeAfterMs)).toBe(running)
+  })
+  it('sabitlər', () => {
+    expect(SUMMARY_POLL).toEqual({ intervalMs: 60_000, maxFailures: 5, resumeAfterMs: 600_000 })
   })
 })

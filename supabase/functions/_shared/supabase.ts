@@ -51,17 +51,38 @@ export interface AuthUser { id: string; bannedUntil: string | null; aal: string;
  * Yerli imza yoxlamasından bir şəbəkə gedişi bahadır, amma "bütün cihazlardan çıxış" və silinmə dərhal işləyir (ADR-0007).
  */
 export async function getUser(cfg: SupaConfig, jwt: string): Promise<AuthUser | null> {
+  return (await lookupUser(cfg, jwt)).user
+}
+
+/**
+ * `getUser` + rədd səbəbi. `gone`: GoTrue tokenin imzasını qəbul edib, amma `sub` istifadəçisi YOXDUR (`user_not_found`:
+ * hesab silinib). Başqa hər rədd (müddət, imza, ləğv olunmuş sessiya, GoTrue 5xx) `gone: false`-dur. Klient bunu hesab
+ * silmənin itən cavabını təsdiqləmək üçün işlədir (retry.ts `deleteAccountStep`).
+ */
+export async function lookupUser(cfg: SupaConfig, jwt: string): Promise<{ user: AuthUser | null; gone: boolean }> {
   const r = await call(cfg, '/auth/v1/user', { method: 'GET', headers: { authorization: `Bearer ${jwt}` } })
-  if (!r.ok) return null
+  if (!r.ok) {
+    let gone = false
+    if (r.status >= 400 && r.status < 500) {
+      try {
+        const e = (await r.json()) as { error_code?: unknown; code?: unknown; msg?: unknown; message?: unknown }
+        gone = e.error_code === 'user_not_found' || e.code === 'user_not_found'
+      } catch { /* boş və ya zədəli gövdə: səbəb bilinmir */ }
+    }
+    return { user: null, gone }
+  }
   const u = (await r.json()) as { id?: string; banned_until?: string | null; factors?: { status?: string }[] | null }
-  if (typeof u.id !== 'string') return null
+  if (typeof u.id !== 'string') return { user: null, gone: false }
   // Token GoTrue-da yoxlandı; aal (autentifikasiya səviyyəsi) onun claim-indədir.
   const aal = jwtClaims(jwt).aal
   return {
-    id: u.id,
-    bannedUntil: typeof u.banned_until === 'string' ? u.banned_until : null,
-    aal: typeof aal === 'string' ? aal : 'aal1',
-    hasMfa: Array.isArray(u.factors) && u.factors.some((f) => f?.status === 'verified'),
+    user: {
+      id: u.id,
+      bannedUntil: typeof u.banned_until === 'string' ? u.banned_until : null,
+      aal: typeof aal === 'string' ? aal : 'aal1',
+      hasMfa: Array.isArray(u.factors) && u.factors.some((f) => f?.status === 'verified'),
+    },
+    gone: false,
   }
 }
 

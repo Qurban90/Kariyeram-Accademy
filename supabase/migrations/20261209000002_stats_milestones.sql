@@ -96,50 +96,46 @@ begin
   return v_id;
 end $$;
 
--- İsti yol (hər cavab): PK ilə bir sətir kilidi, bir UPDATE; feed_events-ə yazı yalnız həd keçiləndə.
+-- İsti yol (hər cavab): PK ilə BİR UPDATE (sətir kilidi onun içində); feed_events-ə yazı yalnız həd keçiləndə.
 -- p_answered: boş olmayan cavab. p_correct: düz cavab; imtahanda NULL verilir (düz sayı finish_session-da artır:
 -- test ortasında profil sayğacından cavabın düzlüyü bilinməsin). p_ms: server vaxtı, sual başına 5 dəqiqə tavan.
 -- Konspekt açmaq seriyaya sayılmır (yalnız cavab). Yalnız bir aktiv sessiya olduğu üçün sətir kilidində yarış yoxdur.
+-- Ölçüm (scripts/bench-answer.sh): əvvəlki "select … for update + update" variantından ucuzdur; rəqəmlər DATABASE.md-də.
 create or replace function public._stats_on_answer(p_user uuid, p_ms int, p_answered boolean, p_correct boolean) returns void
 language plpgsql security definer set search_path = public as $$
-declare st public.user_stats; v_today date := public._baku_today(); v_old_ans int; v_old_streak int; lvl int;
+declare v_today date := public._baku_today(); v_inc int := case when coalesce(p_answered, false) then 1 else 0 end;
+        v_ans int; v_streak int; v_new_day boolean;
 begin
-  select * into st from public.user_stats where user_id = p_user for update;
+  -- Yeni gün = boş olmayan cavab və last_active_day bu gün deyil. Eyni gün: seriya dəyişmir; dünən: +1; köhnə/heç vaxt: 1.
+  update public.user_stats u set
+    answered_total = u.answered_total + v_inc,
+    correct_total = u.correct_total + case when v_inc = 1 and coalesce(p_correct, false) then 1 else 0 end,
+    study_ms = u.study_ms + least(greatest(coalesce(p_ms, 0), 0), 300000),
+    streak_current = case when v_inc = 0 or u.last_active_day is not distinct from v_today then u.streak_current
+                          when u.last_active_day = v_today - 1 then u.streak_current + 1 else 1 end,
+    streak_longest = greatest(u.streak_longest,
+                       case when v_inc = 0 or u.last_active_day is not distinct from v_today then u.streak_current
+                            when u.last_active_day = v_today - 1 then u.streak_current + 1 else 1 end),
+    active_days = u.active_days + case when v_inc = 1 and u.last_active_day is distinct from v_today then 1 else 0 end,
+    last_active_day = case when v_inc = 1 then v_today else u.last_active_day end,
+    updated_at = now()
+  from (select last_active_day as day0 from public.user_stats where user_id = p_user) o
+  where u.user_id = p_user
+  returning u.answered_total, u.streak_current, o.day0 is distinct from v_today into v_ans, v_streak, v_new_day;
   if not found then
+    -- İlk cavab (geriyə doldurmadan sonra yaranmış hesab): sətir yaradılır və yeniləmə təkrarlanır.
     insert into public.user_stats (user_id) values (p_user) on conflict (user_id) do nothing;
-    select * into st from public.user_stats where user_id = p_user for update;
+    perform public._stats_on_answer(p_user, p_ms, p_answered, p_correct);
+    return;
   end if;
-  v_old_ans := st.answered_total;
-  v_old_streak := st.streak_current;
-  if coalesce(p_answered, false) then
-    st.answered_total := st.answered_total + 1;
-    if coalesce(p_correct, false) then st.correct_total := st.correct_total + 1; end if;
-    if st.last_active_day is distinct from v_today then
-      -- Eyni gün: dəyişmir; dünən: +1; köhnə və ya heç vaxt: 1.
-      st.streak_current := case when st.last_active_day = v_today - 1 then st.streak_current + 1 else 1 end;
-      st.streak_longest := greatest(st.streak_longest, st.streak_current);
-      st.active_days := st.active_days + 1;
-      st.last_active_day := v_today;
-    end if;
+  if v_inc = 0 then return; end if;
+  -- Sayğac 1 artır: həd yalnız yeni dəyər hədə bərabər olanda keçilir (unikal açar təkrarı onsuz da bloklayır).
+  if v_ans = any (public._ms_levels('solved')) then
+    perform public._milestone(p_user, 'solved', '', v_ans, jsonb_build_object('total', v_ans));
   end if;
-  st.study_ms := st.study_ms + least(greatest(coalesce(p_ms, 0), 0), 300000);
-  update public.user_stats set
-    answered_total = st.answered_total, correct_total = st.correct_total, study_ms = st.study_ms, active_days = st.active_days,
-    streak_current = st.streak_current, streak_longest = st.streak_longest, last_active_day = st.last_active_day, updated_at = now()
-  where user_id = p_user;
-  if coalesce(p_answered, false) then
-    foreach lvl in array public._ms_levels('solved') loop
-      if v_old_ans < lvl and lvl <= st.answered_total then
-        perform public._milestone(p_user, 'solved', '', lvl, jsonb_build_object('total', lvl));
-      end if;
-    end loop;
-    if st.streak_current > v_old_streak then
-      foreach lvl in array public._ms_levels('streak') loop
-        if v_old_streak < lvl and lvl <= st.streak_current then
-          perform public._milestone(p_user, 'streak', '', lvl, jsonb_build_object('days', lvl));
-        end if;
-      end loop;
-    end if;
+  -- Seriya yalnız günün ilk cavabında dəyişir (o: yeniləmədən əvvəlki gün; tək aktiv sessiya, yarış yoxdur).
+  if v_new_day and v_streak = any (public._ms_levels('streak')) then
+    perform public._milestone(p_user, 'streak', '', v_streak, jsonb_build_object('days', v_streak));
   end if;
 end $$;
 

@@ -10,7 +10,7 @@ export function statusFor(code: string): number {
   if (['daily_limit', 'rate_limited', 'too_many_attempts', 'username_cooldown', 'pending_limit', 'request_cooldown'].includes(code)) return 429
   if (['not_found', 'no_profile', 'no_questions', 'no_mistakes', 'no_venue'].includes(code)) return 404
   if (['session_closed', 'out_of_order', 'full', 'too_early', 'code_used', 'bad_transition', 'time_up', 'diagnostic_pool_full', 'not_published',
-    'username_taken', 'unblock_first', 'friend_limit'].includes(code)) return 409
+    'username_taken', 'unblock_first', 'friend_limit', 'last_admin'].includes(code)) return 409
   return 400
 }
 

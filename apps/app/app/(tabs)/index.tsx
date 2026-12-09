@@ -2,6 +2,7 @@
  * Əsas ekran. Yuxarıda yalnız oxunan vəziyyət (hazırlıq, seriya), ortada fənlər,
  * altda baş barmağın çatdığı yerdə tək "növbəti addım". Bütün rəqəmlər bazadan gəlir.
  */
+import { useQueryClient } from '@tanstack/react-query'
 import { router, useFocusEffect } from 'expo-router'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
@@ -15,6 +16,8 @@ import { crumb } from '../../src/lib/diag'
 import { bySubject, nextStep, readiness, reviewSize } from '../../src/lib/learning'
 import { progressFrom } from '../../src/lib/progress'
 import { useActiveSession, useDiary, useLiveSessions, useProgress, useSubjects } from '../../src/lib/queries'
+import { rescheduleReminders } from '../../src/lib/reminderSync'
+import { useMyProfile } from '../../src/lib/social'
 import { startTest } from '../../src/lib/startTest'
 import { takeTourReplay } from '../../src/lib/tour'
 import { markTourDone, readTourFlag, shouldShowTour } from '../../src/lib/tourState'
@@ -35,25 +38,30 @@ export default function Home() {
   const active = useActiveSession()
   const diary = useDiary()
   const live = useLiveSessions()
+  const me = useMyProfile()
+  const qc = useQueryClient()
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [tourOn, setTourOn] = useState(false)
 
   const HOME_TOUR = useMemo<TourStep[]>(() => [
     { target: 'subjects', title: t.tour.subjectsTitle, body: t.tour.subjectsBody, shape: 'rect' },
-    { target: 'next', title: t.tour.nextTitle, body: t.tour.nextBody, shape: 'rect' },
+    { target: 'feed', title: t.tour.feedTitle, body: t.tour.feedBody, shape: 'rect' },
     { target: 'avatar', title: t.tour.avatarTitle, body: t.tour.avatarBody, shape: 'circle' },
   ], [])
 
   // Testdən və ya 3D turdan qayıdanda rəqəmlər təzələnir; 3D rejimi bu ekranda həmişə sönülüdür.
   useFocusEffect(useCallback(() => {
     setView3d(false)
-    void active.refetch(); void progress.refetch(); void diary.refetch()
-  }, [active.refetch, progress.refetch, diary.refetch]))
+    void active.refetch(); void progress.refetch(); void diary.refetch(); void me.refetch()
+    void rescheduleReminders(qc)
+  }, [active.refetch, progress.refetch, diary.refetch, me.refetch, qc]))
 
   const rows = progress.data ?? []
   const per = useMemo(() => bySubject(rows), [rows])
   const prog = useMemo(() => progressFrom(diary.data ?? []), [diary.data])
+  const serverStreak = me.data?.stats ? me.data.stats.streak_current : null
+  const streak: number | null = serverStreak !== null ? serverStreak : (me.isError || (me.data && !me.data.stats)) ? prog.streak : null
   const loading = subjects.isLoading || progress.isLoading || active.isLoading
   useEffect(() => { if (!loading) crumb('home_data', `fenn=${subjects.data?.length ?? 0} movzu=${rows.length}`) }, [loading])
 
@@ -108,34 +116,36 @@ export default function Home() {
   let dock = null
   if (step?.kind === 'resume') {
     dock = (
-      <StepDock testID="resume-test" tourId="next" title={t.home.resume} sub={t.home.resumeSub(name(step.subjectId), step.done, step.total)}
+      <StepDock testID="resume-test" title={t.home.resume} sub={t.home.resumeSub(name(step.subjectId), step.done, step.total)}
         action={t.home.resumeBtn} onPress={() => router.push({ pathname: '/test/[session]', params: { session: step.sessionId, subject: step.subjectId, from: 'home' } })} />
     )
   } else if (step?.kind === 'review') {
     dock = (
-      <StepDock testID="next-step" tourId="next" title={t.home.review(step.due)} sub={t.home.reviewSub(name(step.subjectId))} action={t.home.reviewBtn} loading={busy}
+      <StepDock testID="next-step" title={t.home.review(step.due)} sub={t.home.reviewSub(name(step.subjectId))} action={t.home.reviewBtn} loading={busy}
         onPress={() => run(() => startTest({ subject: step.subjectId, mode: 'mixed', size: reviewSize(step.due) }, 'home'))} />
     )
   } else if (step?.kind === 'diagnostic') {
     dock = (
-      <StepDock testID="next-step" tourId="next" title={t.home.diagnostic} sub={t.home.diagnosticSub(name(step.subjectId))} action={t.home.diagnosticBtn} loading={busy}
+      <StepDock testID="next-step" title={t.home.diagnostic} sub={t.home.diagnosticSub(name(step.subjectId))} action={t.home.diagnosticBtn} loading={busy}
         onPress={() => run(() => startTest({ subject: step.subjectId, mode: 'mixed', size: 10 }, 'home'))} />
     )
   } else if (step?.kind === 'practice') {
     dock = (
-      <StepDock testID="next-step" tourId="next" title={t.home.practice(name(step.subjectId))} sub={t.home.practiceSub(per.get(step.subjectId)?.percent ?? 0)}
+      <StepDock testID="next-step" title={t.home.practice(name(step.subjectId))} sub={t.home.practiceSub(per.get(step.subjectId)?.percent ?? 0)}
         action={t.home.practiceBtn} loading={busy} onPress={() => run(() => startTest({ subject: step.subjectId, mode: 'mixed', size: 10 }, 'home'))} />
     )
   } else if (step?.kind === 'empty') {
     dock = (
-      <StepDock testID="next-step" tourId="next" title={t.home.empty} sub={t.home.emptySub} action={t.home.emptyBtn} loading={progress.isFetching}
+      <StepDock testID="next-step" title={t.home.empty} sub={t.home.emptySub} action={t.home.emptyBtn} loading={progress.isFetching}
         onPress={() => { void progress.refetch(); void subjects.refetch() }} />
     )
   }
 
   return (
     <Screen tab avatar title={title} dock={dock}>
-      <Badge testID="streak" tone={prog.streak ? 'gold' : 'neutral'} icon="flame" label={prog.streak ? t.diary.streak(prog.streak) : t.home.streakNone} />
+      {streak !== null ? (
+        <Badge testID="streak" tone={streak ? 'gold' : 'neutral'} icon="flame" label={streak ? t.diary.streak(streak) : t.home.streakNone} />
+      ) : null}
       <Meter testID="readiness" label={t.home.readiness} value={readiness(rows)}
         caption={seen ? t.home.readinessSub(correct, seen) : t.home.readinessNone} />
 

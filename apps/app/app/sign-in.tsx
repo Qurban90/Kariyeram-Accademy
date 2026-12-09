@@ -1,6 +1,7 @@
 /**
  * Parolsuz giriş: telefon (SMS OTP) və ya e-poçt (6 rəqəmli kod). Hər ikisi Supabase Auth (GoTrue) ilə.
  * Yeni istifadəçi avtomatik yaradılır; profil DB trigger-i ilə qurulur.
+ * Parolla giriş ikinci variantdır (H4); yeni hesab yalnız kodla açılır.
  */
 import { isEmail, normalizeAzPhone } from '@karyeram/core/src/phone.ts'
 import { useLocalSearchParams } from 'expo-router'
@@ -11,12 +12,14 @@ import { Button, ErrorBox, Field, H, OtpInput, P, Screen, Segmented } from '../s
 import { crumb } from '../src/lib/diag'
 import { t } from '../src/i18n/az'
 import { config } from '../src/config'
-import { api } from '../src/lib/api'
+import { ApiFailure, api } from '../src/lib/api'
 import { markWelcomeSeen } from '../src/lib/guest'
+import { passwordSignIn } from '../src/lib/settings'
 import { supabase } from '../src/lib/supabase'
 import { font, space } from '../src/theme'
 
 type Method = 'phone' | 'email'
+type AuthMode = 'code' | 'password'
 const RESEND_S = 60
 
 function authErrorText(e: { status?: number; code?: string; message?: string }): string {
@@ -33,8 +36,10 @@ function authErrorText(e: { status?: number; code?: string; message?: string }):
 export default function SignIn() {
   const { intent } = useLocalSearchParams<{ intent?: string }>()
   const [method, setMethod] = useState<Method>(config.authPhone ? 'phone' : 'email')
+  const [mode, setMode] = useState<AuthMode>('code')
   const [phone, setPhone] = useState('')
   const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
   const [fieldErr, setFieldErr] = useState<string | null>(null)
   const [sentTo, setSentTo] = useState<string | null>(null)
   const [code, setCode] = useState('')
@@ -93,6 +98,37 @@ export default function SignIn() {
     // Yönləndirmə Gate tərəfindən edilir (sessiya dəyişir).
   }
 
+  const signInPw = async () => {
+    if (busy) return
+    const tg = target()
+    if (!tg || password.length === 0) return
+    setBusy(true); setError(null)
+    crumb('pw_signin_start')
+    try {
+      await passwordSignIn(tg, password)
+    } catch (e) {
+      if (e instanceof ApiFailure) {
+        crumb('pw_signin_fail', e.status)
+        setError(e.code === 'invalid_credentials' ? e.message : authErrorText({ status: e.status, code: e.code, message: e.message }))
+      } else {
+        crumb('pw_signin_fail', '')
+        setError(t.system.genericError)
+      }
+      setBusy(false)
+      return
+    }
+    crumb('pw_signin_ok')
+    // Mövcud hesab çıxış etdikdən sonra qarşılama axınına düşməsin.
+    await markWelcomeSeen()
+    // Açıq giriş aktı: bu cihazı aktiv et (köhnə cihaz audit ilə deaktiv olur). Razılıq yoxdursa onboarding-dən sonra təkrarlanır.
+    await api.claimDevice().then(() => crumb('device_claim_ok'), () => crumb('device_claim_fail'))
+    setBusy(false)
+    // Yönləndirmə Gate tərəfindən edilir (sessiya dəyişir).
+  }
+
+  const onIdSubmit = mode === 'password' ? signInPw : send
+  const idReturnKey = mode === 'password' ? 'go' : 'send'
+
   return (
     <Screen glow keyboard>
       <View style={{ flex: 1, gap: space.xl }}>
@@ -110,14 +146,29 @@ export default function SignIn() {
               ) : null}
               {method === 'phone' ? (
                 <Field testID="phone" label={t.auth.phoneLabel} placeholder={t.auth.phoneHint} value={phone} onChangeText={setPhone}
-                  keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" error={fieldErr} onSubmitEditing={send} returnKeyType="send" />
+                  keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" error={fieldErr} onSubmitEditing={onIdSubmit} returnKeyType={idReturnKey} />
               ) : (
                 <Field testID="email" label={t.auth.emailLabel} placeholder={t.auth.emailHint} value={email} onChangeText={setEmail}
-                  keyboardType="email-address" autoCapitalize="none" autoComplete="email" textContentType="emailAddress" error={fieldErr} onSubmitEditing={send} returnKeyType="send" />
+                  keyboardType="email-address" autoCapitalize="none" autoComplete="email" textContentType="emailAddress" error={fieldErr} onSubmitEditing={onIdSubmit} returnKeyType={idReturnKey} />
               )}
-              <ErrorBox message={error} />
-              <Button testID="send-code" label={t.auth.sendCode} onPress={send} loading={busy} />
-              <P dim small>{t.auth.privacyNote}</P>
+              {mode === 'code' ? (
+                <>
+                  <ErrorBox message={error} />
+                  <Button testID="send-code" label={t.auth.sendCode} onPress={send} loading={busy} />
+                  <Button small variant="quiet" testID="use-password" label={t.pw.useInstead} onPress={() => { setMode('password'); setError(null) }} />
+                  <P dim small>{t.auth.privacyNote}</P>
+                </>
+              ) : (
+                <>
+                  <Field testID="password" label={t.pw.label} value={password} onChangeText={setPassword}
+                    secureTextEntry autoComplete="current-password" textContentType="password" autoCapitalize="none" autoCorrect={false}
+                    onSubmitEditing={signInPw} returnKeyType="go" />
+                  <ErrorBox message={error} />
+                  <Button testID="password-sign-in" label={t.pw.signIn} onPress={signInPw} loading={busy} disabled={password.length === 0} />
+                  <Button small variant="quiet" testID="use-code" label={t.pw.useCode} onPress={() => { setMode('code'); setError(null); setPassword('') }} />
+                  <P dim small>{t.pw.forgot}</P>
+                </>
+              )}
             </>
           ) : (
             <>
