@@ -2,7 +2,7 @@
 import { router } from 'expo-router'
 import { api, type Mode } from './api'
 
-export type TestOrigin = 'home' | 'review' | 'room'
+export type TestOrigin = 'home' | 'review' | 'room' | 'exam'
 
 export async function startTest(b: { subject: string; mode: Mode; topicIds?: string[]; size?: number }, from: TestOrigin): Promise<void> {
   const r = await api.start(b)

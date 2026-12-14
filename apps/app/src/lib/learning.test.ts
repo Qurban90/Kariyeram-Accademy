@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bySubject, nextStep, readiness, reviewSize, type TopicProgress } from './learning'
+import { bySubject, nextStep, readiness, reviewSize, type TopicProgress, pathOf, topicLevel } from './learning'
 
 const row = (p: Partial<TopicProgress> & { topic_id: string; subject_id: string }): TopicProgress =>
   ({ open: true, total: 0, seen: 0, correct: 0, due: 0, ...p })
@@ -80,5 +80,32 @@ describe('təkrar sessiyasının ölçüsü', () => {
     expect(reviewSize(14)).toBe(20)
     expect(reviewSize(21)).toBe(30)
     expect(reviewSize(400)).toBe(50)
+  })
+})
+
+describe('topicLevel və pathOf', () => {
+  const row = (topic_id: string, total: number, seen: number, correct: number, open = true) =>
+    ({ topic_id, subject_id: 'qanun', open, total, seen, correct, due: 0 })
+
+  it('vəziyyət hədləri: başlanmayıb, başlanıb, yarıdan çox, mənimsənib', () => {
+    expect(topicLevel(undefined)).toBe(0)
+    expect(topicLevel(row('a', 10, 0, 0))).toBe(0)
+    expect(topicLevel(row('a', 10, 3, 2))).toBe(1)
+    expect(topicLevel(row('a', 10, 6, 5))).toBe(2)
+    expect(topicLevel(row('a', 10, 9, 8))).toBe(3)
+    expect(topicLevel(row('a', 0, 0, 0))).toBe(0)
+  })
+
+  it('yol sıra ilə gedir, sualsız mövzunu atır, "buradasan" mənimsənməmiş ilk açıq mövzudur', () => {
+    const topics = [{ id: 'c', name: 'C', sort: 3 }, { id: 'a', name: 'A', sort: 1 }, { id: 'b', name: 'B', sort: 2 }, { id: 'z', name: 'Z', sort: 4 }]
+    const nodes = pathOf(topics, [row('a', 10, 10, 9), row('b', 10, 2, 1, false), row('c', 10, 0, 0)])
+    expect(nodes.map((n) => n.id)).toEqual(['a', 'b', 'c'])
+    expect(nodes.filter((n) => n.current).map((n) => n.id)).toEqual(['c'])
+    expect(nodes[0]!.level).toBe(3)
+  })
+
+  it('hamısı mənimsənibsə "buradasan" yoxdur', () => {
+    const nodes = pathOf([{ id: 'a', name: 'A', sort: 1 }], [row('a', 5, 5, 5)])
+    expect(nodes.some((n) => n.current)).toBe(false)
   })
 })

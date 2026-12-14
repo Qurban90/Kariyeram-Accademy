@@ -29,7 +29,8 @@ export default function Review() {
   const per = useMemo(() => [...bySubject(rows.filter((r) => r.open)).values()], [rows])
   const weak = useMemo(() => weakFromDiary(diary.data ?? []), [diary.data])
 
-  if (subjects.isLoading || progress.isLoading) return <Screen tab avatar title={t.review.title}><Loading /></Screen>
+  const band = <Text style={st.lead}>{t.review.queueLead}</Text>
+  if (subjects.isLoading || progress.isLoading) return <Screen tab avatar title={t.review.title} band={band}><Loading /></Screen>
 
   const name = (id: string) => subjects.data?.find((s) => s.id === id)?.name ?? id
   const due = per.filter((s) => s.due > 0).sort((a, b) => b.due - a.due)
@@ -51,13 +52,12 @@ export default function Review() {
   ) : undefined
 
   return (
-    <Screen tab avatar title={t.review.title} dock={dock}>
+    <Screen tab avatar title={t.review.title} dock={dock} band={band}>
       <ErrorBox message={progress.error ? (progress.error as Error).message : err} onRetry={progress.error ? () => { void progress.refetch() } : undefined} />
 
       <Section title={t.review.queue}>
         {due.length ? (
           <>
-            <P dim small>{t.review.queueLead}</P>
             <Group>
               {due.map((s) => (
                 <ListRow key={s.subjectId} testID={`due-${s.subjectId}`} title={name(s.subjectId)} sub={t.review.queueRow(s.due)} onPress={() => review(s.subjectId, s.due)} />
@@ -118,6 +118,7 @@ export default function Review() {
 }
 
 const makeSt = (colors: Palette) => StyleSheet.create({
+  lead: { color: colors.onBand, fontSize: font.small, lineHeight: 20 },
   weak: { paddingHorizontal: space.lg, paddingVertical: space.md + 2, gap: space.sm, minHeight: touch + 16 },
   weakHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md },
   weakName: { flex: 1, color: colors.ivory, fontSize: font.body, fontWeight: '600' },

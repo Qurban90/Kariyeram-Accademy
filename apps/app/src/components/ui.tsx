@@ -1,6 +1,6 @@
 /**
  * Ortaq UI elementləri. Hər interaktiv element: accessibilityRole, label və ≥44px toxunma sahəsi.
- * Vizual qayda: səthlər sakit və tünddür, qızılı yalnız seçimi və növbəti addımı göstərir (bax theme.ts).
+ * Vizual qayda (ADR 0013): krem fon, ağımtıl kart, əsas düymə tünd; qızılı yalnız zolaq, irəliləyiş və seçimdir.
  */
 import { router } from 'expo-router'
 import { useContext, useRef, useState, type ComponentRef, type ReactNode } from 'react'
@@ -25,7 +25,7 @@ export { RoomTheme, usePalette, useSheet } from './Theme'
 
 /* ───────────────────────── Konteynerlər ───────────────────────── */
 
-export function Screen({ children, scroll = true, title, titleLabel, back, right, padded = true, glow, tab, avatar, dock, keyboard }: {
+export function Screen({ children, scroll = true, title, titleLabel, back, right, padded = true, glow, tab, avatar, dock, keyboard, band }: {
   children: ReactNode; scroll?: boolean; title?: string; back?: boolean | (() => void); right?: ReactNode; padded?: boolean
   /** Başlığın ekran oxuyucusu üçün mətni (məs. "1 / 3" əvəzinə "Sual 1, cəmi 3"). */
   titleLabel?: string
@@ -43,6 +43,8 @@ export function Screen({ children, scroll = true, title, titleLabel, back, right
    * `scroll={false}` olduqda və vebdə təsiri yoxdur.
    */
   keyboard?: boolean
+  /** Tab ekranının qızılı başlıq zolağı: başlıq sətri zolağın içində, altında bu məzmun (seriya, göstəricilər). */
+  band?: ReactNode
 }) {
   const colors = usePalette()
   const s = useSheet(makeS)
@@ -50,10 +52,18 @@ export function Screen({ children, scroll = true, title, titleLabel, back, right
   const { scrollRef, onInputFocus, onScroll, onContentSizeChange } = useKeyboardScroll(activeKeyboard)
   const body = <View style={[padded && s.pad, { gap: space.lg, flexGrow: 1 }]}>{children}</View>
   return (
-    <SafeAreaView style={s.screen} edges={tab ? ['top', 'left', 'right'] : ['top', 'left', 'right', 'bottom']}>
-      <StatusBar style={colors === roomColors ? 'dark' : 'light'} />
-      {glow ? <View style={s.lamp} /> : null}
-      {avatar && tab ? (
+    <SafeAreaView style={[s.screen, band !== undefined && { backgroundColor: colors.band }]} edges={tab ? ['top', 'left', 'right'] : ['top', 'left', 'right', 'bottom']}>
+      <StatusBar style="dark" />
+      {band !== undefined ? (
+        <View style={s.band}>
+          <View style={s.tabHeader}>
+            {avatar ? <ProfileAvatar /> : null}
+            <Text accessibilityRole="header" numberOfLines={1} style={[s.tabTitle, { color: colors.onBand }]}>{title}</Text>
+            {right}
+          </View>
+          {band ? <View style={s.bandBody}>{band}</View> : null}
+        </View>
+      ) : avatar && tab ? (
         <View style={s.tabHeader}>
           <ProfileAvatar />
           <Text accessibilityRole="header" numberOfLines={1} style={s.tabTitle}>{title}</Text>
@@ -91,8 +101,8 @@ export function Screen({ children, scroll = true, title, titleLabel, back, right
           </KeyboardFocusContext.Provider>
         </KeyboardAvoidingView>
       ) : scroll ? (
-        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled">{body}</ScrollView>
-      ) : body}
+        <ScrollView style={{ flex: 1, backgroundColor: colors.night }} contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled">{body}</ScrollView>
+      ) : <View style={{ flex: 1, backgroundColor: colors.night }}>{body}</View>}
       {dock}
     </SafeAreaView>
   )
@@ -153,7 +163,7 @@ export function ListRow({ icon, title, sub, onPress, right, testID, label }: {
   const s = useSheet(makeS)
   const inner = (
     <>
-      {icon ? <View style={s.rowIcon}><Icon name={icon} size={20} color={colors.gold} /></View> : null}
+      {icon ? <View style={s.rowIcon}><Icon name={icon} size={20} color={colors.goldBright} /></View> : null}
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={s.rowTitle}>{title}</Text>
         {sub ? <Text style={s.rowSub}>{sub}</Text> : null}
@@ -186,7 +196,7 @@ export function SelectRow({ title, sub, selected, onPress, disabled, locked, tes
       </View>
       {locked ? <Icon name="lock" size={18} color={colors.ivoryFaint} /> : (
         <View style={[s.box, selected && s.boxOn]}>
-          {selected ? <Icon name="check" size={16} color={colors.onGold} strokeWidth={2.6} /> : null}
+          {selected ? <Icon name="check" size={16} color={colors.onBtn} strokeWidth={2.6} /> : null}
         </View>
       )}
     </Pressable>
@@ -217,8 +227,8 @@ export function ToggleRow({ title, sub, value, onChange, busy, disabled, testID 
         <Text style={s.rowTitle}>{title}</Text>
         {sub ? <Text style={s.rowSub}>{sub}</Text> : null}
       </View>
-      <View style={[s.toggleTrack, { backgroundColor: value ? colors.gold : colors.lineStrong, alignItems: busy ? 'center' : value ? 'flex-end' : 'flex-start' }]}>
-        {busy ? <ActivityIndicator size="small" color={colors.ivory} /> : <View style={s.toggleKnob} />}
+      <View style={[s.toggleTrack, { backgroundColor: value ? colors.btn : colors.lineStrong, alignItems: busy ? 'center' : value ? 'flex-end' : 'flex-start' }]}>
+        {busy ? <ActivityIndicator size="small" color={colors.onBtn} /> : <View style={s.toggleKnob} />}
       </View>
     </Pressable>
   )
@@ -281,7 +291,7 @@ export function Button({ label, onPress, variant = 'primary', disabled, loading,
   const colors = usePalette()
   const s = useSheet(makeS)
   const off = disabled || loading
-  const fg = variant === 'primary' ? colors.onGold : variant === 'danger' ? '#FFFFFF' : colors.ivory
+  const fg = variant === 'primary' ? colors.onBtn : variant === 'danger' ? '#FFFFFF' : colors.ivory
   return (
     <Pressable
       testID={testID} accessibilityRole="button" accessibilityLabel={label} aria-disabled={!!off} aria-busy={!!loading} disabled={!!off}
@@ -331,11 +341,11 @@ export function Chip({ label, selected, onPress, disabled, testID, icon }: {
 }) {
   const colors = usePalette()
   const s = useSheet(makeS)
-  const fg = selected ? colors.goldBright : colors.ivory
+  const fg = selected ? colors.onBtn : colors.ivory
   return (
     <Pressable testID={testID} accessibilityRole="checkbox" accessibilityLabel={label} aria-checked={!!selected} aria-disabled={!!disabled} disabled={!!disabled}
       onPress={disabled ? undefined : onPress}
-      style={({ pressed }) => [s.chip, selected && s.chipOn, disabled && { opacity: 0.4 }, pressed && !disabled && { backgroundColor: selected ? colors.goldWash : colors.surfaceHi }]}>
+      style={({ pressed }) => [s.chip, selected && s.chipOn, disabled && { opacity: 0.4 }, pressed && !disabled && { opacity: 0.85 }]}>
       {icon ? <Icon name={icon} size={16} color={fg} /> : null}
       <Text style={{ color: fg, fontWeight: selected ? '600' : '500', fontSize: font.small + 1, flexShrink: 1 }}>{label}</Text>
     </Pressable>
@@ -355,8 +365,8 @@ export function Segmented<T extends string>({ value, onChange, options }: {
         return (
           <Pressable key={o.value} testID={o.testID} accessibilityRole="tab" accessibilityLabel={o.label} aria-selected={on}
             onPress={() => onChange(o.value)} style={[s.segItem, on && s.segItemOn]}>
-            {o.icon ? <Icon name={o.icon} size={16} color={on ? colors.goldBright : colors.ivoryDim} /> : null}
-            <Text style={{ color: on ? colors.ivory : colors.ivoryDim, fontWeight: on ? '600' : '500', fontSize: font.small + 1 }}>{o.label}</Text>
+            {o.icon ? <Icon name={o.icon} size={16} color={on ? colors.accent : colors.ivoryDim} /> : null}
+            <Text style={{ color: on ? colors.onBtn : colors.ivoryDim, fontWeight: on ? '600' : '500', fontSize: font.small + 1 }}>{o.label}</Text>
           </Pressable>
         )
       })}
@@ -371,7 +381,7 @@ export function Check({ label, value, onChange, testID }: { label: string; value
     <Pressable testID={testID} accessibilityRole="checkbox" accessibilityLabel={label} aria-checked={value}
       onPress={() => onChange(!value)} style={s.check}>
       <View style={[s.box, value && s.boxOn]}>
-        {value ? <Icon name="check" size={16} color={colors.onGold} strokeWidth={2.6} /> : null}
+        {value ? <Icon name="check" size={16} color={colors.onBtn} strokeWidth={2.6} /> : null}
       </View>
       <Text style={[s.p, { flex: 1 }]}>{label}</Text>
     </Pressable>
@@ -460,10 +470,10 @@ type Tone = 'neutral' | 'gold' | 'ok' | 'bad' | 'trap' | 'live' | 'warn'
 const toneOf = (colors: Palette): Record<Tone, { fg: string; bg: string; line: string }> => ({
   neutral: { fg: colors.ivoryDim, bg: 'transparent', line: colors.lineStrong },
   gold: { fg: colors.goldBright, bg: colors.goldWash, line: colors.goldLine },
-  ok: { fg: colors.ok, bg: colors.okWash, line: 'rgba(140,203,160,0.4)' },
-  bad: { fg: colors.bad, bg: colors.badWash, line: 'rgba(236,130,114,0.4)' },
-  warn: { fg: colors.warn, bg: 'rgba(232,154,91,0.12)', line: 'rgba(232,154,91,0.4)' },
-  trap: { fg: colors.trap, bg: 'rgba(200,162,232,0.12)', line: 'rgba(200,162,232,0.45)' },
+  ok: { fg: colors.ok, bg: colors.okWash, line: 'rgba(36,102,63,0.35)' },
+  bad: { fg: colors.bad, bg: colors.badWash, line: 'rgba(166,52,38,0.35)' },
+  warn: { fg: colors.warn, bg: 'rgba(154,85,22,0.08)', line: 'rgba(154,85,22,0.35)' },
+  trap: { fg: colors.trap, bg: 'rgba(110,68,166,0.08)', line: 'rgba(110,68,166,0.35)' },
   live: { fg: '#FFFFFF', bg: colors.badSolid, line: colors.live },
 })
 
@@ -557,7 +567,7 @@ export function Empty({ icon, title, sub, action, onAction, testID }: {
   const s = useSheet(makeS)
   return (
     <View style={s.empty} testID={testID}>
-      <View style={s.rowIcon}><Icon name={icon} size={20} color={colors.gold} /></View>
+      <View style={s.rowIcon}><Icon name={icon} size={20} color={colors.goldBright} /></View>
       <View style={{ gap: 4 }}>
         <H level={3}>{title}</H>
         {sub ? <P dim small>{sub}</P> : null}
@@ -571,26 +581,27 @@ const makeS = (colors: Palette) => {
   const f = fxOf(colors)
   return StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.night },
-  lamp: { position: 'absolute', top: 0, left: 0, right: 0, height: 420, backgroundImage: fx.lamp, pointerEvents: 'none' },
+  band: { backgroundColor: colors.band, paddingBottom: space.lg },
+  bandBody: { paddingHorizontal: space.lg, gap: space.md, maxWidth: 760, width: '100%', alignSelf: 'center' },
   pad: { padding: space.lg, paddingBottom: space.xxl, maxWidth: 760, width: '100%', alignSelf: 'center' },
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.md, minHeight: 60, gap: space.sm },
   backBtn: { width: touch, height: touch, borderRadius: touch / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line },
-  headerTitle: { flex: 1, color: colors.ivory, fontFamily: type.display, fontSize: 19, textAlign: 'center' },
+  headerTitle: { flex: 1, color: colors.ivory, fontFamily: type.display, fontSize: 18, textAlign: 'center' },
   tabHeader: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingTop: space.sm, minHeight: 60, maxWidth: 760, width: '100%', alignSelf: 'center' },
-  tabTitle: { flex: 1, color: colors.ivory, fontFamily: type.display, fontSize: 24, lineHeight: 30, letterSpacing: -0.2 },
+  tabTitle: { flex: 1, color: colors.ivory, fontFamily: type.display, fontSize: 22, lineHeight: 28, letterSpacing: -0.3 },
   sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md, flexWrap: 'wrap' },
 
-  card: { backgroundColor: colors.surface, boxShadow: f.cardShadow, borderRadius: radius.lg, padding: space.lg + 2, borderWidth: 1, borderColor: colors.line, gap: space.sm },
-  cardGold: { borderColor: colors.goldLine, backgroundImage: f.beam },
+  card: { backgroundColor: colors.surface, boxShadow: f.cardShadow, borderRadius: radius.lg, padding: space.lg, borderWidth: 1, borderColor: colors.line, gap: space.sm },
+  cardGold: { borderColor: colors.goldLine, backgroundColor: colors.soft },
   cardPressed: { backgroundColor: colors.surfaceHi, transform: [{ scale: 0.992 }] },
-  group: { backgroundColor: colors.surface, boxShadow: f.cardShadow, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, overflow: 'hidden' },
+  group: { backgroundColor: colors.surface, boxShadow: f.cardShadow, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.line, overflow: 'hidden' },
   groupLine: { height: 1, backgroundColor: colors.line, marginLeft: space.lg },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.md + 2, minHeight: touch + 16 },
   rowIcon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.goldWash },
   rowTitle: { color: colors.ivory, fontSize: font.body, fontWeight: '600' },
   rowSub: { color: colors.ivoryDim, fontSize: font.small, lineHeight: 19 },
   toggleTrack: { width: 44, height: 26, borderRadius: 13, padding: 3, justifyContent: 'center', flexShrink: 0 },
-  toggleKnob: { width: 20, height: 20, borderRadius: 10, backgroundColor: colors.ivory },
+  toggleKnob: { width: 20, height: 20, borderRadius: 10, backgroundColor: colors.surfaceTop },
 
   scrim: { flex: 1, backgroundColor: colors.overlay },
   sheet: { backgroundColor: colors.surfaceTop, borderColor: colors.lineStrong, borderWidth: 1, padding: space.xl, gap: space.lg, maxHeight: '88%', boxShadow: f.lift },
@@ -600,46 +611,46 @@ const makeS = (colors: Palette) => {
   grabber: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: colors.lineStrong },
   closeBtn: { width: touch, height: touch, borderRadius: touch / 2, alignItems: 'center', justifyContent: 'center' },
 
-  h1: { color: colors.ivory, fontFamily: type.display, fontSize: 30, lineHeight: 37, letterSpacing: -0.3 },
-  h2: { color: colors.ivory, fontFamily: type.display, fontSize: font.h2, lineHeight: 28, letterSpacing: -0.1 },
+  h1: { color: colors.ivory, fontFamily: type.display, fontSize: 28, lineHeight: 34, letterSpacing: -0.5 },
+  h2: { color: colors.ivory, fontFamily: type.display, fontSize: 19, lineHeight: 25, letterSpacing: -0.2 },
   h3: { color: colors.ivory, fontSize: font.h3, lineHeight: 23, fontWeight: '600' },
   p: { color: colors.ivory, fontSize: font.body, lineHeight: 24 },
   pSmall: { fontSize: font.small, lineHeight: 20 },
 
-  btn: { minHeight: touch + 8, paddingHorizontal: space.xl, borderRadius: radius.md + 2, alignItems: 'center', justifyContent: 'center' },
+  btn: { minHeight: touch + 8, paddingHorizontal: space.xl, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   btnSmall: { minHeight: touch, paddingHorizontal: space.lg, borderRadius: radius.md },
   btnInner: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  btn_primary: { backgroundColor: '#E9B23C', backgroundImage: fx.goldFill, boxShadow: f.goldGlow },
-  btn_ghost: { borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: 'transparent' },
+  btn_primary: { backgroundColor: colors.btn },
+  btn_ghost: { borderWidth: 1.5, borderColor: colors.line, backgroundColor: colors.surface },
   btn_danger: { backgroundColor: colors.badSolid },
   btn_quiet: { backgroundColor: colors.surfaceHi },
   btnOff: { opacity: 0.42, boxShadow: 'none' },
   btnPressed: { opacity: 0.86, transform: [{ scale: 0.985 }] },
-  btnTxt: { fontSize: font.body, fontWeight: '600', letterSpacing: 0.1 },
+  btnTxt: { fontSize: font.body, fontWeight: '700', letterSpacing: 0.1 },
 
   chip: { flexDirection: 'row', gap: space.sm, minHeight: touch, minWidth: touch, paddingHorizontal: space.lg, paddingVertical: space.sm, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.lineStrong, alignItems: 'center', justifyContent: 'center' },
-  chipOn: { backgroundColor: colors.goldWash, borderColor: colors.gold },
+  chipOn: { backgroundColor: colors.btn, borderColor: colors.btn },
   seg: { flexDirection: 'row', padding: 4, gap: 4, borderRadius: radius.pill, backgroundColor: colors.nightDeep, borderWidth: 1, borderColor: colors.line },
   segItem: { flex: 1, flexDirection: 'row', gap: space.sm, minHeight: touch, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'transparent' },
-  segItemOn: { backgroundColor: colors.surfaceTop, borderColor: colors.goldLine },
+  segItemOn: { backgroundColor: colors.btn, borderColor: colors.btn },
   check: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: touch, paddingVertical: space.xs + 2 },
   box: { width: 24, height: 24, borderRadius: 7, borderWidth: 1.5, borderColor: colors.ivoryFaint, alignItems: 'center', justifyContent: 'center' },
-  boxOn: { backgroundColor: colors.gold, borderColor: colors.gold },
+  boxOn: { backgroundColor: colors.btn, borderColor: colors.btn },
 
   label: { color: colors.ivoryDim, fontSize: font.small, fontWeight: '500' },
   input: { minHeight: touch + 8, borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: colors.nightDeep, color: colors.ivory, borderRadius: radius.sm + 2, paddingHorizontal: space.lg, fontSize: 17, fontFamily: type.body, outlineWidth: 0 },
   inputFocus: { borderColor: colors.gold, boxShadow: f.focusRing },
   err: { color: colors.bad, fontSize: font.small },
   hint: { color: colors.ivoryFaint, fontSize: font.tiny },
-  errBox: { flexDirection: 'row', alignItems: 'center', gap: space.md, backgroundColor: colors.badWash, borderColor: 'rgba(236,130,114,0.4)', borderWidth: 1, borderRadius: radius.md, padding: space.md },
+  errBox: { flexDirection: 'row', alignItems: 'center', gap: space.md, backgroundColor: colors.badWash, borderColor: 'rgba(166,52,38,0.35)', borderWidth: 1, borderRadius: radius.md, padding: space.md },
 
   badge: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', borderWidth: 1, borderRadius: 6, paddingHorizontal: 10, paddingVertical: 4 },
   bar: { height: 6, borderRadius: radius.pill, backgroundColor: colors.line, overflow: 'hidden' },
 
-  dock: { backgroundColor: colors.surfaceHi, borderTopWidth: 1, borderTopColor: colors.goldLine, paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: space.md },
+  dock: { backgroundColor: colors.night, borderTopWidth: 1, borderTopColor: colors.line, paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: space.md },
   dockPlain: { backgroundColor: colors.surface, borderTopColor: colors.line },
   dockIn: { gap: space.md, maxWidth: 760 - space.lg * 2, width: '100%', alignSelf: 'center' },
-  dockTitle: { color: colors.ivory, fontFamily: type.display, fontSize: 21, lineHeight: 27, letterSpacing: -0.1 },
+  dockTitle: { color: colors.ivory, fontFamily: type.display, fontSize: 17, lineHeight: 23, letterSpacing: -0.2 },
   dockBtn: { minHeight: 54 },
   meterHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: space.md },
   meterValue: { color: colors.ivory, fontFamily: type.display, fontSize: font.h2, lineHeight: 26, fontVariant: ['tabular-nums'] },

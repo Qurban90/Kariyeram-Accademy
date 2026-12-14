@@ -178,7 +178,7 @@ export default function RootLayout() {
       <QueryClientProvider client={queryClient}>
         <AuthProvider>
           <View style={{ flex: 1, backgroundColor: colors.board }}>
-            <StatusBar style="light" />
+            <StatusBar style="dark" />
             <Gate />
           </View>
         </AuthProvider>

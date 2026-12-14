@@ -175,7 +175,8 @@ function ProfileStats({
   )
 }
 
-export default function Profile() {
+/** Profil: tab kimi (ADR 0013, alt paneldə) və ya köhnə `/profile` marşrutu kimi (geri düyməsi ilə) açılır. */
+export function ProfileScreen({ tab }: { tab?: boolean }) {
   const [showAll, setShowAll] = useState(false)
   const { profile } = useAuth()
   const enr = useEnrollments()
@@ -190,7 +191,9 @@ export default function Profile() {
 
   return (
     <Screen
-      back
+      back={!tab}
+      tab={tab}
+      band={tab ? null : undefined}
       title={t.profile.title}
       right={<IconButton testID="open-settings" icon="sliders" label={t.settings.title} onPress={() => router.push('/settings')} />}
     >
@@ -210,6 +213,10 @@ export default function Profile() {
       )}
 
       <Group>
+        <ListRow testID="open-feed" icon="feed" title={t.me.feed} sub={t.me.feedSub}
+          right={incoming > 0 || (summary.data?.unread ?? 0) > 0 ? <Badge tone="bad" label={String((summary.data?.unread ?? 0) || incoming)} /> : undefined}
+          onPress={() => router.push('/feed')} />
+        <ListRow testID="open-pack" icon="key" title={t.me.pack} sub={t.me.packSub} onPress={() => router.push('/pack')} />
         <ListRow
           testID="open-settings-row"
           icon="sliders"
@@ -254,3 +261,7 @@ const styles = StyleSheet.create({
     gap: 2,
   },
 })
+
+export default function Profile() {
+  return <ProfileScreen />
+}

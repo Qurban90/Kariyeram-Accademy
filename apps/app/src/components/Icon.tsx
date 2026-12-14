@@ -2,6 +2,7 @@
  * Xətt ikonları (24 px tor, 1.75 xətt). Emoji əvəzinə işlənir: hər cihazda eyni görünür və rəngi mətndən gəlir.
  * Dekorativdir: ekran oxuyucusu üçün gizlidir, mənanı yanındakı mətn və ya düymənin etiketi daşıyır.
  */
+import { Platform } from 'react-native'
 import Svg, { Circle, Path, Rect } from 'react-native-svg'
 import { usePalette } from './Theme'
 
@@ -60,17 +61,23 @@ const ICONS = {
   send: [['p', 'M4 12l16-8-6 16-2.5-6.5L4 12zM11.5 13.5L20 4']],
   pencil: [['p', 'M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4']],
   search: [['c', 11, 11, 7], ['p', 'M20 20l-3.5-3.5']],
+  grid: [['r', 3, 3, 7, 7, 1.5], ['r', 14, 3, 7, 7, 1.5], ['r', 3, 14, 7, 7, 1.5], ['r', 14, 14, 7, 7, 1.5]],
+  calendar: [['r', 3, 5, 18, 16, 2], ['p', 'M3 10h18M8 3v4M16 3v4']],
+  info: [['c', 12, 12, 9], ['p', 'M12 11v6M12 7.5h.01']],
   userPlus: [['c', 9, 8, 4], ['p', 'M2.5 20a6.5 6.5 0 0113 0M19 8v6M16 11h6']],
 } as const satisfies Record<string, readonly Shape[]>
 
 export type IconName = keyof typeof ICONS
+
+/** Ekran oxuyucusundan gizlətmə: native atributları vebdə DOM-a düşməsin (React xəbərdarlığı verir). */
+const HIDDEN = Platform.OS === 'web' ? {} : { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' as const }
 
 export function Icon({ name, size = 20, color, strokeWidth = 1.75 }: { name: IconName; size?: number; color?: string; strokeWidth?: number }) {
   const palette = usePalette()
   const shapes = ICONS[name] as readonly Shape[]
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color ?? palette.ivory} strokeWidth={strokeWidth}
-      strokeLinecap="round" strokeLinejoin="round" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
+      strokeLinecap="round" strokeLinejoin="round" {...HIDDEN} aria-hidden>
       {shapes.map((s, i) => s[0] === 'p' ? <Path key={i} d={s[1]} />
         : s[0] === 'c' ? <Circle key={i} cx={s[1]} cy={s[2]} r={s[3]} />
         : <Rect key={i} x={s[1]} y={s[2]} width={s[3]} height={s[4]} rx={s[5]} />)}

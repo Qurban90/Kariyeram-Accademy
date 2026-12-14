@@ -64,7 +64,7 @@ npm run db:test
 
 ## Naviqasiya və 3D məktəb turu (ADR 0009)
 
-- Tətbiq dörd tabla açılır (`apps/app/app/(tabs)/`): Əsas, Fənlər, Təkrar, Paket; yol xəritəsinin Dalğa 3-ü beşinci tabı (Bülleten) əlavə edir. Beşdən çox tab olmaz; hər tabda ikon və bir sözlük etiket var (`src/components/TabBar.tsx`). Profil tab deyil: tab ekranlarının yuxarı sol küncündəki profil şəklindən açılır (`Screen avatar`).
+- Tətbiq beş tabla açılır (`apps/app/app/(tabs)/`, ADR 0013): Əsas (mövzu yolu), Fənlər (bilik xəritəsi), Sınaq, Təkrar, Profil. Bülleten və Paket marşrutları qalır, Profildən açılır. Beşdən çox tab olmaz; hər tabda ikon və bir sözlük etiket var (`src/components/TabBar.tsx`). Profil həm beşinci tabdır, həm də tab ekranlarının yuxarı sol küncündəki profil şəklindən açılır (`Screen avatar`).
 - Hər ekranda bir əsas əməl var və o, altda sabit durur (`StepDock`, `Dock`). "Növbəti addım"ı saf funksiya seçir (`src/lib/learning.ts`); rəqəmlər `progress` marşrutundan gəlir.
 - 3D məktəb gündəlik axında deyil: yalnız vebdə, Paket tabındakı "3D məktəb turu" sətrindən açılır (`app/school.tsx`). Rejim seans daxilindədir (`src/lib/view3d.ts`), saxlanmır. Kod: `apps/app/src/school3d/` (`walk.ts` saf məntiq, `Corridor3D`/`SchoolCorridor` dəhliz, `Room3D` oturulan məkan, `walls.tsx`, `WalkPad`, `Hud`).
 - **Telefonda (native) 3D söndürülüb** (`view3dSupported`): Android-də 3D modulu yüklənəndə tətbiq `undefined is not a function` ilə çökür (cihaz izi ilə sübut olunub). 3D kitabxanasını (`three`, `@react-three/fiber`) birbaşa və ya dolayı yükləyən faylı ekran faylına statik `import` etmə: yalnız `lazy(() => import(...))`. Səbəbi tapıb real telefonda yoxlamadan native 3D-ni geri qaytarma.
@@ -89,11 +89,11 @@ Bu qaydalar səthi, şablon ekranların qarşısını alır. Yeni ekran və ya k
 
 ## Dizayn sistemi (dəyişmə, genişləndir)
 
-- Mənbə: `apps/app/src/theme.ts`. İki palitra: `colors` (gecə: dəhliz, giriş, canlı dərs) və `roomColors` (işıqlı sinif: fənn otağı, test, nəticə, konspekt). Qızılı yalnız seçimi və növbəti addımı göstərir.
+- Mənbə: `apps/app/src/theme.ts`. Bir işıqlı palitra (ADR 0013, krem-qızılı): krem fon, ağımtıl kart, tünd qəhvəyi mətn, qızılı başlıq zolağı (`band`). `roomColors` köhnə ad kimi eyni palitranı göstərir. Əsas düymə həmişə tünddür (`btn`); qızılı yalnız zolaq, irəliləyiş və seçimdir. Fənn rəngi: `subjectColor`.
 - Komponentlər yalnız `apps/app/src/components/ui.tsx`-dən: `Screen` (`tab`, `dock`), `Section`, `Card`, `Group`, `ListRow`, `SelectRow`, `Sheet` (modal), `Button`, `Chip`, `Segmented`, `Field`, `Badge`, `Stat`, `Bar`, `Meter`, `StepDock`, `Dock`, `Empty`. Kart içində kart qoyma.
 - Figma faylı (tokenlər, komponentlər, altı ekran; ünvan və vəziyyət `docs/AI_HANDOFF.md`-də) koddan sonra gəlir: mənbə həmişə `theme.ts` və `ui.tsx`-dir.
 - Rəng: komponent daxilində `usePalette()`, stil cədvəli `useSheet(makeStyles)`. Sabit hex yazma.
-- Mətn: `react-native`-in `Text`-i yox, `src/components/Text.tsx` (şrift çəkisini düzgün fayla çevirir). Şriftlər: Fraunces (başlıq), Hanken Grotesk (mətn).
+- Mətn: `react-native`-in `Text`-i yox, `src/components/Text.tsx` (şrift çəkisini düzgün fayla çevirir). Şrift: yalnız Hanken Grotesk (başlıqlar qalın); Fraunces işlənmir.
 - İkon: emoji yox, `Icon` (`src/components/Icon.tsx`).
 - Ad hər yerdə "Karyeram Accademy" (iki C, loqodakı kimi).
 

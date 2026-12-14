@@ -55,8 +55,9 @@ function ResultInner() {
 
   const toRoom = () => {
     // Test hansı ekrandan başlanıbsa o ekran hələ altdadır: geri qayıdırıq ki, tab ikinci dəfə açılmasın.
-    if ((from === 'room' || from === 'home' || from === 'review') && router.canGoBack()) router.back()
+    if ((from === 'room' || from === 'home' || from === 'review' || from === 'exam') && router.canGoBack()) router.back()
     else if (from === 'review') router.replace('/review')
+    else if (from === 'exam') router.replace('/exam')
     else if (from === 'home' || !subject) router.replace('/')
     else router.replace({ pathname: '/room/[subject]', params: { subject } })
   }
@@ -113,7 +114,7 @@ function ResultInner() {
 
         <ErrorBox message={err} />
         {r.wrong + r.blank > 0 && subject ? <Button testID="retry-mistakes" label={t.result.retryMistakes} onPress={retryMistakes} loading={busy} /> : null}
-        <Button variant="ghost" testID="result-back" label={from === 'home' || from === 'review' ? t.result.backHome : t.result.backToRoom} onPress={toRoom} />
+        <Button variant="ghost" testID="result-back" label={from === 'home' || from === 'review' || from === 'exam' ? t.result.backHome : t.result.backToRoom} onPress={toRoom} />
 
         <H level={2}>{t.result.review}</H>
         {rev.isLoading && <Loading />}

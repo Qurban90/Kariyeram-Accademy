@@ -11,15 +11,15 @@ import { font, radius, space, type Palette } from '../theme'
 export const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F']
 
 export const makeQuestionStyles = (colors: Palette) => StyleSheet.create({
-  stem: { color: colors.ivory, fontSize: 19, lineHeight: 29, fontWeight: '500' },
-  opt: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md, minHeight: 56, padding: space.md + 2, borderRadius: radius.md + 2, borderWidth: 1 },
+  stem: { color: colors.ivory, fontSize: 19, lineHeight: 28, fontWeight: '600' },
+  opt: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md, minHeight: 56, padding: space.md + 2, borderRadius: radius.md + 2, borderWidth: 1.5 },
   verdict: { fontSize: font.small, fontWeight: '700' },
-  letter: { width: 32, height: 32, borderRadius: 16, borderWidth: 1, borderColor: colors.lineStrong, alignItems: 'center', justifyContent: 'center' },
+  letter: { width: 32, height: 32, borderRadius: 10, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.night, alignItems: 'center', justifyContent: 'center' },
   letterTxt: { color: colors.ivoryDim, fontWeight: '600' },
   optTxt: { color: colors.ivory, fontSize: font.body, lineHeight: 23, paddingTop: 4 },
   optExp: { color: colors.ivoryDim, fontSize: font.small, lineHeight: 20 },
   feedback: { borderWidth: 1, borderRadius: radius.lg, padding: space.lg, gap: space.sm, backgroundColor: colors.surface },
-  fbTitle: { fontSize: font.h2, fontFamily: font.serif },
+  fbTitle: { fontSize: 19, fontFamily: font.serif },
 })
 
 export function AnswerOptions({ options, chosen, locked, result, onPick, idPrefix = 'opt-' }: {
@@ -42,7 +42,7 @@ export function AnswerOptions({ options, chosen, locked, result, onPick, idPrefi
         let border: string = colors.line, bg: string = colors.surface
         if (right) { border = colors.ok; bg = colors.okWash }
         else if (wrong) { border = colors.bad; bg = colors.badWash }
-        else if (isChosen) { border = colors.gold; bg = colors.goldWash }
+        else if (isChosen) { border = colors.ivory; bg = colors.soft }
         const oe = result ? result.explanations?.[i] : undefined
         const verdict = right ? (isChosen ? `${t.test.rightAnswer}, ${t.test.yourAnswer.toLocaleLowerCase('az')}` : t.test.rightAnswer) : wrong ? t.test.yourAnswer : null
         return (
@@ -55,7 +55,7 @@ export function AnswerOptions({ options, chosen, locked, result, onPick, idPrefi
                 <Icon name={right ? 'check' : 'x'} size={18} color={colors.surfaceTop} strokeWidth={2.6} />
               </View>
             ) : (
-              <View style={[st.letter, isChosen && { backgroundColor: colors.gold, borderColor: colors.gold }]}><Text style={[st.letterTxt, isChosen && { color: colors.ink }]}>{LETTERS[i]}</Text></View>
+              <View style={[st.letter, isChosen && { backgroundColor: colors.btn, borderColor: colors.btn }]}><Text style={[st.letterTxt, isChosen && { color: colors.accent }]}>{LETTERS[i]}</Text></View>
             )}
             <View style={{ flex: 1, gap: 4 }}>
               <Text style={st.optTxt} selectable={false}>{right || wrong ? `${LETTERS[i]}. ${o}` : o}</Text>
@@ -79,7 +79,7 @@ export function AnswerFeedback({ correct, blank, explanation, lawRef, testID = '
   const colors = usePalette()
   const st = useSheet(makeQuestionStyles)
   return (
-    <View style={[st.feedback, { borderColor: correct ? colors.ok : colors.bad }]} accessibilityLiveRegion="polite" testID={testID}>
+    <View style={[st.feedback, { borderColor: correct ? colors.ok : colors.line, backgroundColor: correct ? colors.okWash : colors.surface }]} accessibilityLiveRegion="polite" testID={testID}>
       <Text style={[st.fbTitle, { color: correct ? colors.ok : blank ? colors.warn : colors.bad }]}>
         {correct ? t.test.correct : blank ? t.test.blank : t.test.wrong}
       </Text>

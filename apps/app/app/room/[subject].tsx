@@ -6,8 +6,9 @@
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router'
 import { lazy, Suspense, useCallback, useState, type ReactNode } from 'react'
 import { StatusBar } from 'expo-status-bar'
-import { Loading, RoomTheme, Screen } from '../../src/components/ui'
-import { RoomScene } from '../../src/components/RoomScene'
+import { StyleSheet, View } from 'react-native'
+import { SubjectTile } from '../../src/components/Learn'
+import { H, Loading, P, RoomTheme, Screen } from '../../src/components/ui'
 import { t } from '../../src/i18n/az'
 import { useAuth } from '../../src/lib/auth'
 import { fmtDate } from '../../src/lib/dates'
@@ -82,16 +83,26 @@ export default function Room() {
     )
   }
 
-  // Sadə görünüş: qapının arxası işıqlı sinifdir, ekran sinif palitrası ilə açılır.
+  // Sadə görünüş (ADR 0013): fənnin rəngli plitəsi və adı, altında Öyrən / Özünü yoxla.
   const access = hasAccess(enr.data, subject)
   const anyOpen = (topics.data ?? []).some((x) => access || x.free)
   const note = isFreeAccess() ? undefined : access ? t.room.accessUntil(fmtDate(access.access_until)) : anyOpen ? t.hall.locked : undefined
   return (
     <RoomTheme>
       <Screen back title="" dock={dock}>
-        <RoomScene number={roomNo || undefined} name={name} note={note} />
+        <View style={styles.head} testID="room-head">
+          <SubjectTile id={subject} size={48} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <H level={2}>{name}</H>
+            {note ? <P dim small>{note}</P> : null}
+          </View>
+        </View>
         <RoomPanel subject={subject} onDock={setDock} />
       </Screen>
     </RoomTheme>
   )
 }
+
+const styles = StyleSheet.create({
+  head: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+})
