@@ -151,6 +151,7 @@ export const t = {
     banned: 'Bu hesab dayandırılıb. Ətraflı məlumat üçün müəlliminiz və ya məktəb rəhbərliyi ilə əlaqə saxlayın.',
     smsDisabled: 'SMS xidməti hələ qoşulmayıb. E-poçtla daxil olun.',
     privacyNote: 'Davam etməklə bunlarla tanış olursan:',
+    lastUsed: 'Son dəfə',
   },
   welcome: {
     step: (n: number, total: number) => `${n} / ${total}`,
@@ -270,6 +271,9 @@ export const t = {
     home: 'Əsas', subjects: 'Fənlər', exam: 'Sınaq', review: 'Təkrar', me: 'Profil', feed: 'Bülleten', pack: 'Paket',
     feedA11y: (n: number) => `Bülleten, ${n} yeni bildiriş`,
     meA11y: (n: number) => `Profil, ${n} yeni bildiriş`,
+    shortcuts: 'Qısayollar', longHint: 'Uzun basanda qısayollar açılır',
+    sc: { quick: 'Sürətli 10 sual', mistakes: 'Son səhvlərim', today: 'Bugünkü təkrar' } as Record<string, string>,
+    scCount: (n: number) => `${n} sual`,
   },
   avatar: {
     label: (name: string) => `Profil: ${name}`,
@@ -435,6 +439,32 @@ export const t = {
     backToQuestions: 'Suallara qayıt', finishNow: 'Bitir və nəticəyə bax',
     minutesLeft: (m: number) => `${m} dəqiqə`,
   },
+  search: {
+    title: 'Axtarış', open: 'Mövzu və ya konspekt axtar', label: 'Mövzu və ya konspekt', ph: 'Məsələn: şəbəkə, Konstitusiya',
+    hint: 'Ən azı 2 hərf yaz. Azərbaycan hərfləri olmadan da tapılır.',
+    topic: 'Mövzu', konspekt: 'Konspekt',
+    none: 'Heç nə tapılmadı', noneSub: 'Başqa sözlə yoxla və ya sözü qısalt.',
+  },
+  story: {
+    row: 'Story üçün paylaş', rowSub: 'Nəticə kartını Instagram və ya WhatsApp-da paylaş',
+    title: 'Nəticə kartı', share: 'Paylaş', webOnly: 'Şəkli paylaşmaq telefonda işləyir.', failed: 'Paylaşmaq alınmadı. Yenidən yoxla.',
+    a11y: (c: number, n: number) => `Nəticə kartı: ${c} / ${n}`,
+    practice: 'Məşq testini bitirdim', exam: 'DİM formatında sınağı bitirdim',
+    streak: (n: number) => `${n} gün ardıcıl oxuyuram`,
+    cta: 'Sən də özünü yoxla', sub: 'Dövlət qulluğu və magistratura hazırlığı',
+  },
+  bonus: { title: 'Bonus: yadda saxla', sub: (topic: string) => topic },
+  leave: {
+    title: 'Testdən çıxırsan?', titleExam: 'Sınaqdan çıxırsan?',
+    done: 'həll etdin', left: 'qalıb',
+    lead: (n: number, exam: boolean) => (n <= 3
+      ? `Cəmi ${n} sual qalıb. Bir neçə dəqiqəyə bitirəcəksən!`
+      : exam ? `Hələ ${n} sual var. Sınağı sona çatdırmaq imtahan günü üçün ən yaxşı məşqdir.` : `Hələ ${n} sual var. Bitirəndə nəticən və hər səhvinin izahı açılacaq.`),
+    others: (n: number) => `Bu gün ${n} tələbə bu fəndən test bitirib. Sən də bitir!`,
+    keep: 'Çıxsan da cavabların saxlanır: Əsas ekrandan eyni yerdən davam edə bilərsən.',
+    keepExam: 'Diqqət: taymer dayanmır. Vaxt bitəndən sonra yalnız cavab verdiyin suallar sayılacaq.',
+    stay: 'Davam et', stayExam: 'Sınağa qayıt', go: 'Yenə də çıx',
+  },
   done: {
     topicDone: (name: string) => `${name} bitdi`,
     sessionDone: (subject: string, mode: string) => `${subject} · ${mode} bitdi`,
@@ -459,6 +489,7 @@ export const t = {
     prev: 'Əvvəlki', next: 'Növbəti səhv', nextQ: 'Növbəti sual', finish: 'Bitir',
     none: 'Bu testdə səhv yoxdur', noneSub: 'Hamısı düzdür. Bütün sualların izahına baxa bilərsən.',
     noAnswer: 'Cavab verməmisən',
+    others: (pct: number, n: string) => `Bu suala verilən ${n} cavabın ${pct}%-i düzdür.`,
   },
   report: {
     open: 'Xəta bildir', title: 'Bu sualda nə səhvdir?',
@@ -587,6 +618,7 @@ export const t = {
     delete: 'Hesabı sil', deleteWarn: 'Hesab silinəndə ad, əlaqə, test tarixçəsi, gündəlik, statistika, nailiyyətlər, dostluqlar, şərhlər və profil şəkli silinir. Bu geri qaytarılmır. Audit qeydləri şəxsi məlumatsız saxlanılır.',
     deleteType: 'Təsdiq üçün SİL yazın', deleteBtn: 'Hesabı birdəfəlik sil',
     board: 'Şərəf lövhəsində görün', signOut: 'Bu cihazdan çıx', signOutAll: 'Bütün cihazlardan çıx', device: 'Bu cihaz', deviceNote: 'Hesab eyni anda yalnız bir cihazda aktiv olur.',
+    identity: { dq: 'Gələcək dövlət qulluqçusu', magistr: 'Gələcək magistrant', both: 'Gələcək dövlət qulluqçusu və magistrant' } as Record<string, string>,
     edit: 'Redaktə et', idCopied: 'Tələbə nömrən kopyalandı',
     copyFailed: 'Kopyalamaq alınmadı', copyIdA11y: (no: number) => `Tələbə nömrən ${no}. Kopyalamaq üçün toxun`,
     privateBadge: 'Qapalı profil', noStreak: 'Seriya yoxdur',

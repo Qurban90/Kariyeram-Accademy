@@ -16,12 +16,15 @@ import { useEnrollments } from '../../src/lib/queries'
 import { selfCardFromAuth } from '../../src/lib/selfCard'
 import { avatarUrl, useSettings } from '../../src/lib/settings'
 import { useMyProfile, useSocialSummary, type ProfileView, type UserCard } from '../../src/lib/social'
-import { space } from '../../src/theme'
+import { colors, space } from '../../src/theme'
 
 const MILESTONE_PREVIEW = 6
 
+/** Kimliyə bağlı vərdiş: ilk açılışda seçilən hədəf profildə "Gələcək ..." kimi göstərilir (seçilməyibsə heç nə). */
+const identityOf = (goal: string | undefined): string | null => (goal ? t.profile.identity[goal] ?? null : null)
+
 /** Öz profilin kimlik başlığı və əsas düymələri (statistika yüklənməsə belə göstərilir). */
-function ProfileHeader({ card, isPrivate }: { card: UserCard; isPrivate: boolean }) {
+function ProfileHeader({ card, isPrivate, identity }: { card: UserCard; isPrivate: boolean; identity?: string | null }) {
   const username = card.username ? `@${card.username}` : null
 
   return (
@@ -30,6 +33,7 @@ function ProfileHeader({ card, isPrivate }: { card: UserCard; isPrivate: boolean
         <Avatar size={72} uri={card.avatar_url} name={card.name} premium={card.premium} />
         <View style={styles.headerCol}>
           <NameLine card={card} level={2} />
+          {identity ? <P small testID="profile-identity" style={styles.identity}>{identity}</P> : null}
           {username ? (
             <P dim>{username}</P>
           ) : (
@@ -194,10 +198,11 @@ export function ProfileScreen({ tab }: { tab?: boolean }) {
       back={!tab}
       tab={tab}
       band={tab ? null : undefined}
+      collapse={tab}
       title={t.profile.title}
       right={<IconButton testID="open-settings" icon="sliders" label={t.settings.title} onPress={() => router.push('/settings')} />}
     >
-      {card ? <ProfileHeader card={card} isPrivate={isPrivate} /> : <Loading />}
+      {card ? <ProfileHeader card={card} isPrivate={isPrivate} identity={identityOf(profile?.study_prefs?.goal)} /> : <Loading />}
 
       {me.isLoading ? (
         card ? <Loading /> : null
@@ -230,6 +235,7 @@ export function ProfileScreen({ tab }: { tab?: boolean }) {
 }
 
 const styles = StyleSheet.create({
+  identity: { color: colors.goldBright, fontWeight: '700' },
   header: {
     flexDirection: 'row',
     gap: space.lg,

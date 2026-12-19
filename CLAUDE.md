@@ -68,6 +68,8 @@ npm run db:test
 - Hər ekranda bir əsas əməl var və o, altda sabit durur (`StepDock`, `Dock`). "Növbəti addım"ı saf funksiya seçir (`src/lib/learning.ts`); rəqəmlər `progress` marşrutundan gəlir.
 - Test axını: `test/[session]` (üstdə qızılı zolaq `Screen top`; məşqdə cavabdan sonra rəy paneli, sınaqda palet və bitirmə təsdiqi) → `result/[session]` (bayram/sınaq nəticəsi) → `mistakes/[session]` (səhvlərə baxış). "Konspektdə oxu" keçidi `src/lib/konspekt.ts` ilə tapılır.
 - Geri dönməyən əməl (sınağı bitir, hesabı sil, ilk açılışdakı söz) `HoldButton` ilə basıb saxlamaqla təsdiqlənir.
+- Testdən yarıda çıxmaq `leave-sheet` ilə təsdiqlənir (geri düyməsi də, `beforeRemove`). Motivasiya cümləsindəki hər say bazadan gəlir (`stats/today`); "başqası bitirdi" kimi saxta say yazılmır.
+- "Sınaq" və "Təkrar" tabına uzun basanda qısayollar açılır; Fənlər, Təkrar, Profil başlığı sürüşdürəndə kiçilir (`Screen collapse`); axtarış `/search`-dədir (Fənlərin altındakı sətir).
 - **3D məktəb 2026-12-19-da tamamilə çıxarıldı** (`three`, `@react-three/fiber`, `expo-gl` paketləri də): kətan qərarı (UI 2027). Geri qaytarmaq üçün yeni ADR lazımdır; tarixçə `git log -- apps/app/src/school3d`.
 
 ## Məhsul qaydaları (hər ekran üçün məcburi)

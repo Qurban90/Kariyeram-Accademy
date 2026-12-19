@@ -7,12 +7,16 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
+import type Svg from 'react-native-svg'
 import { BandPill } from '../../src/components/Learn'
 import { Text } from '../../src/components/Text'
 import { MilestoneIcon } from '../../src/components/social'
-import { Bar, Button, Card, Dock, ErrorBox, Group, H, Icon, IconButton, ListRow, Loading, P, RoomTheme, Screen, Section, usePalette, useSheet } from '../../src/components/ui'
+import { StoryCard } from '../../src/components/StoryCard'
+import { Bar, Button, Card, Dock, ErrorBox, Group, H, Icon, IconButton, ListRow, Loading, P, RoomTheme, Screen, Section, Sheet, usePalette, useSheet } from '../../src/components/ui'
 import { t } from '../../src/i18n/az'
 import { api, ApiFailure } from '../../src/lib/api'
+import { pickBonus } from '../../src/lib/bonus'
+import { canShareImage, sharePng } from '../../src/lib/imageShare'
 import { fmtDate } from '../../src/lib/dates'
 import { examLog } from '../../src/lib/examLog'
 import { tapResult } from '../../src/lib/haptics'
@@ -38,6 +42,11 @@ function ResultInner() {
   const qc = useQueryClient()
   const settings = useSettings()
   const finished = useRef(false)
+  const review = useQuery({ queryKey: ['review', session], queryFn: () => api.review(session), enabled: !!res.data && res.data.mode !== 'exam' })
+  const bonus = useMemo(() => (review.data ? pickBonus(review.data.items, session) : null), [review.data, session])
+  const [story, setStory] = useState(false)
+  const [storyErr, setStoryErr] = useState<string | null>(null)
+  const storyRef = useRef<Svg>(null)
   const buzzed = useRef(false)
 
   useEffect(() => {
@@ -92,6 +101,15 @@ function ResultInner() {
     } catch (e) {
       setErr(e instanceof ApiFailure ? e.message : String(e))
     } finally { setBusy(null) }
+  }
+  const shareStory = () => {
+    setStoryErr(null)
+    if (!canShareImage) { setStoryErr(t.story.webOnly); return }
+    const svg = storyRef.current
+    if (!svg) { setStoryErr(t.story.failed); return }
+    try {
+      svg.toDataURL((b64) => { void sharePng(b64, `karyeram-netice-${session.slice(0, 8)}`, t.story.title).then((ok) => { if (!ok) setStoryErr(t.story.failed) }) }, { width: 1080, height: 1920 })
+    } catch { setStoryErr(t.story.failed) }
   }
   const seeMistakes = () => router.push({ pathname: '/mistakes/[session]', params: { session, subject: subject ?? '' } })
   const goNext = next ? () => start('next', { mode: 'topic', topicIds: [next.id], size: 10 }) : null
@@ -149,7 +167,20 @@ function ResultInner() {
         ) : null}
         <ListRow testID="all-questions" icon="bookOpen" title={t.done.allQuestions}
           onPress={() => router.push({ pathname: '/mistakes/[session]', params: { session, subject: subject ?? '', all: '1' } })} />
+        <ListRow testID="story-open" icon="share" title={t.story.row} sub={t.story.rowSub} onPress={() => { setStoryErr(null); setStory(true) }} />
       </Group>
+
+      {bonus ? (
+        <Card tone="gold" testID="bonus-card">
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+            <Icon name="star" size={18} color={colors.goldBright} />
+            <H level={3}>{t.bonus.title}</H>
+          </View>
+          <P dim small>{t.bonus.sub(bonus.topic)}</P>
+          <P>{bonus.text}</P>
+          {bonus.lawRef ? <P dim small>{t.test.lawRef}: {bonus.lawRef}</P> : null}
+        </Card>
+      ) : null}
 
       {marks.length ? <P dim small>{t.done.examMarked(marks.join(', '))}</P> : null}
 
@@ -185,6 +216,13 @@ function ResultInner() {
           </Group>
         </Section>
       ) : null}
+      <Sheet testID="story-sheet" visible={story} title={t.story.title} onClose={() => setStory(false)}>
+        <View style={{ alignItems: 'center' }}>
+          <StoryCard ref={storyRef} width={216} data={{ heading, correct: r.correct, total: r.total, percent: r.percent, streak, exam }} />
+        </View>
+        <ErrorBox message={storyErr} />
+        <Button testID="story-share" icon="share" label={t.story.share} onPress={shareStory} />
+      </Sheet>
     </Screen>
   )
 }

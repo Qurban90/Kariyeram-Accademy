@@ -194,3 +194,17 @@ Repoda heç bir real sir yoxdur. Lokal test açarları (`devkey/secret`, Supabas
 2. Sir sızıbsa: dərhal rotasiya (Supabase panel, LiveKit panel), sonra `supabase secrets set`, funksiyaları yenidən deploy.
 3. Hesab bloklama: **Admin otağı → İstifadəçilər → Dayandır** (səbəb məcburidir, audit-ə yazılır; GoTrue qadağası ilə dərhal qüvvəyə minir). Canlı dərsdə `live/ban`.
 4. Kütləvi problem (məs. məlumat sızması, səhv buraxılış): **Admin otağı → Tətbiq → Texniki iş rejimi** bütün API-ni bağlayır (ixrac/silmə istisna); köhnə tətbiq versiyası üçün minimum versiyanı qaldırın.
+
+### 6a. Şəxsi məlumat sızması: kim, nə vaxt, kimə (2026-12-19, Instagram analizi 2, §6)
+
+Hüquqi əsas: Azərbaycan Respublikasının "Fərdi məlumatlar haqqında" Qanunu. Müddətlər və bildiriş forması hüquqşünasla dəqiqləşdirilməlidir; aşağıdakı cədvəl daxili iş qaydasıdır, hüquqi rəy deyil.
+
+| Addım | Nə vaxt | Kim | Nə edir |
+| --- | --- | --- | --- |
+| 1. Aşkarlama | Dərhal | Kim görürsə (tələbə, müəllim, monitorinq) | Sahibə (Qurban) yazır: nə görülüb, harada, ekran şəkli. Faylı və ya cədvəli silmir, dəyişmir |
+| 2. Saxlama | İlk 1 saat | Sahib | Lazım olsa **Texniki iş rejimi** (§6.4); şübhəli açarı fırladır (§6.2); şübhəli hesabı dayandırır (§6.3) |
+| 3. Qiymətləndirmə | İlk 24 saat | Sahib + texniki köməkçi | Hansı məlumat (ad, telefon, e-poçt, nəticə), neçə nəfər, nə vaxtdan. `audit_events` və Supabase jurnalı ixrac olunub saxlanır |
+| 4. Bildiriş | Qiymətləndirmədən sonra, hüquqşünasın dediyi müddətdə | Sahib | Təsirlənən tələbələrə tətbiqdə və e-poçtla qısa, aydın mesaj: nə olub, nə edilib, onlar nə etməlidir. Qanun tələb edirsə səlahiyyətli dövlət orqanına |
+| 5. Düzəliş və qeyd | 7 gün ərzində | Texniki köməkçi | Səbəb düzəldilir, test yazılır; bu fayla və `docs/AI_HANDOFF.md`-yə qısa hadisə qeydi (tarix, səbəb, təsir, düzəliş) |
+
+Əlaqə siyahısı (sahib, texniki köməkçi, hüquqşünas) repoya yazılmır (repo açıqdır): sahibin özündə saxlanır.

@@ -23,9 +23,34 @@ export { Icon, type IconName } from './Icon'
 export { Text } from './Text'
 export { RoomTheme, usePalette, useSheet } from './Theme'
 
+/* ───────────────────────── Hərəkət ───────────────────────── */
+
+/** "Hərəkəti azalt" ayarı: bir dəfə oxunur, sonra yaddaşdan verilir (animasiyalar bu halda dərhal son vəziyyətə keçir). */
+let reduceMotion = false
+try {
+  void AccessibilityInfo.isReduceMotionEnabled?.().then((v) => { reduceMotion = v }, () => {})
+  AccessibilityInfo.addEventListener?.('reduceMotionChanged', (v: boolean) => { reduceMotion = v })
+} catch { /* ayar oxunmadı: animasiyalar adi qaydada */ }
+
+/** Təsdiq nəbzi (Instagram analizi 2, §3): `beat` dəyişəndə uşaq element bir dəfə yüngül böyüyüb qayıdır. */
+export function Pulse({ beat, children, style }: { beat: unknown; children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  const [scale] = useState(() => new Animated.Value(1))
+  const first = useRef(true)
+  useEffect(() => {
+    if (first.current) { first.current = false; if (beat === undefined || beat === null || beat === false) return }
+    if (reduceMotion) return
+    scale.setValue(1)
+    Animated.sequence([
+      Animated.timing(scale, { toValue: 1.08, duration: 110, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+      Animated.spring(scale, { toValue: 1, speed: 18, bounciness: 8, useNativeDriver: true }),
+    ]).start()
+  }, [beat, scale])
+  return <Animated.View style={[style, { transform: [{ scale }] }]}>{children}</Animated.View>
+}
+
 /* ───────────────────────── Konteynerlər ───────────────────────── */
 
-export function Screen({ children, scroll = true, title, titleLabel, back, right, padded = true, glow, tab, avatar, dock, keyboard, band, top }: {
+export function Screen({ children, scroll = true, title, titleLabel, back, right, padded = true, glow, tab, avatar, dock, keyboard, band, top, collapse }: {
   children: ReactNode; scroll?: boolean; title?: string; back?: boolean | (() => void); right?: ReactNode; padded?: boolean
   /** Başlığın ekran oxuyucusu üçün mətni (məs. "1 / 3" əvəzinə "Sual 1, cəmi 3"). */
   titleLabel?: string
@@ -47,13 +72,49 @@ export function Screen({ children, scroll = true, title, titleLabel, back, right
   band?: ReactNode
   /** Başlıq sətrinin yerinə tam xüsusi qızılı zolaq (test ekranı: bağla, irəliləyiş, taymer). `title`/`back`/`band` nəzərə alınmır. */
   top?: ReactNode
+  /**
+   * Yığılan başlıq (tab ekranı, `band` ilə): zolağın məzmunu məzmunla birlikdə yuxarı sürüşür, başlıq sətri sabit qalır,
+   * böyük başlıq kiçilir və altında incə xətt görünür. Klaviaturalı ekranda işləmir.
+   */
+  collapse?: boolean
 }) {
   const colors = usePalette()
   const s = useSheet(makeS)
   const insets = useSafeAreaInsets()
   const activeKeyboard = Boolean(keyboard && scroll && Platform.OS !== 'web')
   const { scrollRef, onInputFocus, onScroll, onContentSizeChange } = useKeyboardScroll(activeKeyboard)
+  const [scrollY] = useState(() => new Animated.Value(0))
   const body = <View style={[padded && s.pad, { gap: space.lg, flexGrow: 1 }]}>{children}</View>
+  if (collapse && band !== undefined && top === undefined && scroll && !activeKeyboard) {
+    const titleScale = scrollY.interpolate({ inputRange: [0, 72], outputRange: [1, 0.8], extrapolate: 'clamp' })
+    const lineOpacity = scrollY.interpolate({ inputRange: [24, 72], outputRange: [0, 1], extrapolate: 'clamp' })
+    return (
+      <SafeAreaView style={[s.screen, { backgroundColor: colors.band }]} edges={tab ? ['top', 'left', 'right'] : ['top', 'left', 'right', 'bottom']}>
+        <StatusBar style="dark" />
+        <View style={[s.band, { paddingBottom: 0, zIndex: 1 }]}>
+          <View style={s.tabHeader}>
+            {avatar ? <ProfileAvatar /> : null}
+            <Animated.View style={{ flex: 1, transform: [{ scale: titleScale }], transformOrigin: 'left center' }}>
+              <Text accessibilityRole="header" numberOfLines={1} style={[s.tabTitle, { color: colors.onBand }]}>{title}</Text>
+            </Animated.View>
+            {right}
+          </View>
+          <Animated.View pointerEvents="none" style={[s.collapseLine, { opacity: lineOpacity }]} />
+        </View>
+        <Animated.ScrollView
+          style={{ flex: 1, backgroundColor: colors.night }} contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled"
+          scrollEventThrottle={16}
+          onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true })}
+        >
+          <View style={[s.band, { paddingTop: band ? space.sm : 0, paddingBottom: band ? space.lg : space.sm }]}>
+            {band ? <View style={s.bandBody}>{band}</View> : null}
+          </View>
+          {body}
+        </Animated.ScrollView>
+        {dock}
+      </SafeAreaView>
+    )
+  }
   return (
     <SafeAreaView style={[s.screen, (band !== undefined || top !== undefined) && { backgroundColor: colors.band }]} edges={tab || top !== undefined ? ['top', 'left', 'right'] : ['top', 'left', 'right', 'bottom']}>
       <StatusBar style="dark" />
@@ -215,6 +276,23 @@ export function ToggleRow({ title, sub, value, onChange, busy, disabled, testID 
 }) {
   const colors = usePalette()
   const s = useSheet(makeS)
+  // Açar "squash": düymə yeni tərəfə sürüşərkən qısa müddət enlənir, sonra yerinə oturur.
+  const [x] = useState(() => new Animated.Value(value ? 1 : 0))
+  const [stretch] = useState(() => new Animated.Value(1))
+  const prev = useRef(value)
+  useEffect(() => {
+    if (prev.current === value) return
+    prev.current = value
+    if (reduceMotion) { x.setValue(value ? 1 : 0); return }
+    Animated.parallel([
+      Animated.spring(x, { toValue: value ? 1 : 0, speed: 22, bounciness: 6, useNativeDriver: true }),
+      Animated.sequence([
+        Animated.timing(stretch, { toValue: 1.35, duration: 90, useNativeDriver: true }),
+        Animated.timing(stretch, { toValue: 1, duration: 140, useNativeDriver: true }),
+      ]),
+    ]).start()
+  }, [value, x, stretch])
+  const knobX = x.interpolate({ inputRange: [0, 1], outputRange: [0, 18] })
   return (
     <Pressable
       testID={testID}
@@ -233,8 +311,8 @@ export function ToggleRow({ title, sub, value, onChange, busy, disabled, testID 
         <Text style={s.rowTitle}>{title}</Text>
         {sub ? <Text style={s.rowSub}>{sub}</Text> : null}
       </View>
-      <View style={[s.toggleTrack, { backgroundColor: value ? colors.btn : colors.lineStrong, alignItems: busy ? 'center' : value ? 'flex-end' : 'flex-start' }]}>
-        {busy ? <ActivityIndicator size="small" color={colors.onBtn} /> : <View style={s.toggleKnob} />}
+      <View style={[s.toggleTrack, { backgroundColor: value ? colors.btn : colors.lineStrong, alignItems: busy ? 'center' : 'flex-start' }]}>
+        {busy ? <ActivityIndicator size="small" color={colors.onBtn} /> : <Animated.View style={[s.toggleKnob, { transform: [{ translateX: knobX }, { scaleX: stretch }] }]} />}
       </View>
     </Pressable>
   )
@@ -252,12 +330,20 @@ export function Sheet({ visible, onClose, title, children, testID }: { visible: 
   const s = useSheet(makeS)
   const { width } = useWindowDimensions()
   const wide = width >= 640
+  // Fokusu səhnələmə: fon tündləşir (fade), pəncərə isə aşağıdan qalxıb yerinə oturur.
+  const [rise] = useState(() => new Animated.Value(0))
+  useEffect(() => {
+    if (!visible) { rise.setValue(0); return }
+    if (reduceMotion) { rise.setValue(1); return }
+    Animated.spring(rise, { toValue: 1, speed: 16, bounciness: 4, useNativeDriver: true }).start()
+  }, [visible, rise])
+  const riseStyle = { opacity: rise.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] }), transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [wide ? 16 : 48, 0] }) }, { scale: rise.interpolate({ inputRange: [0, 1], outputRange: [0.98, 1] }) }] }
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <KeyboardFocusContext.Provider value={null}>
         <View style={[s.scrim, wide ? { justifyContent: 'center', alignItems: 'center', padding: space.xl } : { justifyContent: 'flex-end' }]}>
           <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityRole="button" accessibilityLabel={t.common.close} />
-          <View testID={testID} style={[s.sheet, wide ? s.sheetWide : s.sheetNarrow]} accessibilityViewIsModal role="dialog" aria-modal aria-label={title}>
+          <Animated.View testID={testID} style={[s.sheet, wide ? s.sheetWide : s.sheetNarrow, riseStyle]} accessibilityViewIsModal role="dialog" aria-modal aria-label={title}>
             {!wide ? <View style={s.grabber} /> : null}
             <View style={s.sheetHead}>
               <H level={2} style={{ flex: 1 }}>{title}</H>
@@ -267,7 +353,7 @@ export function Sheet({ visible, onClose, title, children, testID }: { visible: 
               </Pressable>
             </View>
             <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: space.md }} style={{ flexShrink: 1 }}>{children}</ScrollView>
-          </View>
+          </Animated.View>
         </View>
       </KeyboardFocusContext.Provider>
     </Modal>
@@ -405,7 +491,9 @@ export function Chip({ label, selected, onPress, disabled, testID, icon }: {
 
 /** İki-üç seçim arasında keçid (məs. Telefon / E-poçt). */
 export function Segmented<T extends string>({ value, onChange, options }: {
-  value: T; onChange: (v: T) => void; options: { value: T; label: string; testID?: string; icon?: IconName }[]
+  value: T; onChange: (v: T) => void
+  /** `badge`: seçimin üstündə kiçik nişan (məs. girişdə "Son dəfə"). */
+  options: { value: T; label: string; testID?: string; icon?: IconName; badge?: string }[]
 }) {
   const colors = usePalette()
   const s = useSheet(makeS)
@@ -414,10 +502,11 @@ export function Segmented<T extends string>({ value, onChange, options }: {
       {options.map((o) => {
         const on = o.value === value
         return (
-          <Pressable key={o.value} testID={o.testID} accessibilityRole="tab" accessibilityLabel={o.label} aria-selected={on}
+          <Pressable key={o.value} testID={o.testID} accessibilityRole="tab" accessibilityLabel={o.badge ? `${o.label}, ${o.badge}` : o.label} aria-selected={on}
             onPress={() => onChange(o.value)} style={[s.segItem, on && s.segItemOn]}>
             {o.icon ? <Icon name={o.icon} size={16} color={on ? colors.accent : colors.ivoryDim} /> : null}
             <Text style={{ color: on ? colors.onBtn : colors.ivoryDim, fontWeight: on ? '600' : '500', fontSize: font.small + 1 }}>{o.label}</Text>
+            {o.badge ? <View style={s.segBadge} testID={o.testID ? `${o.testID}-last` : undefined}><Text style={s.segBadgeTxt}>{o.badge}</Text></View> : null}
           </Pressable>
         )
       })}
@@ -652,6 +741,7 @@ const makeS = (colors: Palette) => {
   screen: { flex: 1, backgroundColor: colors.night },
   band: { backgroundColor: colors.band, paddingBottom: space.lg },
   topBand: { backgroundColor: colors.band, paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: space.md, gap: space.sm },
+  collapseLine: { position: 'absolute', left: 0, right: 0, bottom: 0, height: StyleSheet.hairlineWidth, backgroundColor: colors.lineStrong },
   bandBody: { paddingHorizontal: space.lg, gap: space.md, maxWidth: 760, width: '100%', alignSelf: 'center' },
   pad: { padding: space.lg, paddingBottom: space.xxl, maxWidth: 760, width: '100%', alignSelf: 'center' },
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.md, minHeight: 60, gap: space.sm },
@@ -703,6 +793,8 @@ const makeS = (colors: Palette) => {
   seg: { flexDirection: 'row', padding: 4, gap: 4, borderRadius: radius.pill, backgroundColor: colors.nightDeep, borderWidth: 1, borderColor: colors.line },
   segItem: { flex: 1, flexDirection: 'row', gap: space.sm, minHeight: touch, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'transparent' },
   segItemOn: { backgroundColor: colors.btn, borderColor: colors.btn },
+  segBadge: { position: 'absolute', top: -9, right: 8, paddingHorizontal: 7, paddingVertical: 1, borderRadius: radius.pill, backgroundColor: colors.gold },
+  segBadgeTxt: { color: colors.onGold, fontSize: 10, fontWeight: '700' },
   check: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: touch, paddingVertical: space.xs + 2 },
   box: { width: 24, height: 24, borderRadius: 7, borderWidth: 1.5, borderColor: colors.ivoryFaint, alignItems: 'center', justifyContent: 'center' },
   boxOn: { backgroundColor: colors.btn, borderColor: colors.btn },

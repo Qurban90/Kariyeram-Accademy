@@ -6,6 +6,21 @@ Son yeniləmə: 2026-12-07. Dəyişməyən qaydalar `CLAUDE.md`-dədir; burada y
 
 Budaq `karyeram/ui-2027` (push edilməyib, `main`-də deyil). Təfərrüat: `docs/vault/UI-2027/00-UI-2027-INDEX.md`, "Kodda 2-ci mərhələ". Yeni test/nəticə/səhvlər axını, sınaq paleti, konspekt oxu, imtahan tarixi və söz, basıb saxla təsdiqi, Şərtlər/Məxfilik səhifələri, 3D məktəb və `three`/`expo-gl` çıxarıldı. Lokal APK bu kompüterdə yığılır (`docs/vault/Android/`). Veb E2E (`tests/e2e/web.e2e.mjs`) köhnə UI-ya (3D, dörd tab) bağlıdır və yenilənməlidir; veb isə yenidən qurulacaq (sahibin qərarı).
 
+### UI 2027, P1 (Instagram analizi 2) və yarıda çıxma pəncərəsi (2026-12-19, commit olunmayıb)
+
+Sahib özü commit və push edəcək. Edilənlər:
+- Testdən/sınaqdan yarıda çıxanda təsdiq pəncərəsi (`leave-sheet`): neçə sual həll olunub və neçəsi qalıb, real "bu gün N tələbə bu fəndən test bitirib" (`stats/today`, 3-dən az olanda göstərilmir), çıxanda nə olur (məşq saxlanır; sınaqda taymer dayanmır). Android geri düyməsi və geri sürüşdürmə `beforeRemove` ilə tutulur; vebdə brauzerin "geri" düyməsini tutmaq olmur.
+- Səhvlərə baxışda "Bu suala verilən N cavabın X%-i düzdür" (`session/review` → `others`, 20-dən az cavabda null).
+- Nəticədə story kartı (1080×1920 PNG, `StoryCard`, react-native-svg `toDataURL`; vebdə yalnız önizləmə) və təxminən iki testdən birində "Bonus: yadda saxla" kartı (düz cavablanan sualın öz izahı).
+- "Sınaq" və "Təkrar" tabına uzun basanda qısayollar (`src/lib/shortcuts.ts`); Fənlər, Təkrar və Profildə sürüşdürəndə kiçilən başlıq (`Screen collapse`); Fənlərin altında axtarış → `/search` (cihazda süzmə, `src/lib/search.ts`).
+- Girişdə son üsula "Son dəfə" nişanı (`src/lib/lastAuth.ts`), profildə hədəf kimliyi ("Gələcək dövlət qulluqçusu").
+- Animasiyalar: pəncərə aşağıdan qalxır, açarda "squash", təsdiq nəbzi (`Pulse`). Hamısı "Hərəkəti azalt" ayarına baxır.
+- Hadisə planı: `docs/SECURITY.md` 6a.
+
+**Server dəyişikliyi deploy olunmayıb:** yeni migrasiya `20261219000001_review_others.sql` (session_review + finished_today) və Edge marşrutu `stats/today`. Deploy olunana qədər tətbiq bu iki cümləni sadəcə göstərmir (köhnə server sahəni qaytarmır). Deploy `deploy-backend` axını ilə, `main`-dən, sahibin icazəsi ilə. DB testi (`01_rpc`) yeniləndi, amma bu kompüterdə işə salınmayıb.
+
+P1-dən edilməyənlər (səbəb): Google/Apple girişi (Google Cloud və Supabase-də provayder ayarı lazımdır, hesab işləri sahibindir); paket ekranı, qiymət, alışın serverdə yoxlanması (sahib sonraya saxladı, məhsul qaydası 10); mini-test → ilk mövzuya irəliləyiş və "ən çox səhv edilən sual" teaseri (server dizaynı lazımdır); kartın genişlənməsi (shared element), bulanıq ikon keçidi, əlfəcin animasiyası (əlfəcin funksiyası yoxdur), yükləmə düyməsi → zolaq (PDF yükləmə düyməsi yoxdur). `ilike` escape artıq var (`admin_find_users`).
+
 ## Yol xəritəsi: 9 tapşırıq (2026-12-07-dən)
 
 Sahibin missiya sənədi ilə üç dalğalı iş gedir: plan, kontraktlar, qərarlar və vəziyyət `docs/vault/`-dadır (Obsidian qovluğu; əvvəl `AGENT_STATE.md` və `DECISIONS.md`-i oxu). İş bölümü: orkestrator (plan, rəy, qapılar), backend işçisi, UI işçisi (Antigravity/Gemini; yalnız öz worktree-sində yazır).

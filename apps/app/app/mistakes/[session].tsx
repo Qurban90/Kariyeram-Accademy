@@ -13,6 +13,7 @@ import { useScreenGuard } from '../../src/components/ScreenGuard'
 import { Badge, Button, Dock, Empty, ErrorBox, Icon, Loading, P, RoomTheme, Screen, usePalette, useSheet } from '../../src/components/ui'
 import { Watermark } from '../../src/components/Watermark'
 import { t } from '../../src/i18n/az'
+import { fmtInt } from '../../src/lib/dates'
 import { api } from '../../src/lib/api'
 import { findKonspekt } from '../../src/lib/konspekt'
 import { useLibrary, useTopics } from '../../src/lib/queries'
@@ -74,6 +75,7 @@ function MistakesInner() {
           <AnswerOptions options={it.options} chosen={it.chosen_display} locked idPrefix={`r${it.position}-`}
             result={{ correctIndex: it.correct_display, explanations: it.option_explanations }} onPick={() => {}} />
           {it.chosen_display === null ? <P small style={{ color: colors.warn }}>{t.mistakes.noAnswer}</P> : null}
+          {it.others ? <P dim small testID="others-pct">{t.mistakes.others(it.others.pct, fmtInt(it.others.n))}</P> : null}
           {it.explanation ? <Text style={st.expl}><Text style={{ fontWeight: '700' }}>{t.test.explanation}: </Text>{it.explanation}</Text> : null}
           {it.law_ref ? <P dim small>{t.test.lawRef}: {it.law_ref}</P> : null}
           {kons ? (

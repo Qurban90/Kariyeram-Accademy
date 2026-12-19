@@ -52,7 +52,7 @@ export default function Review() {
   ) : undefined
 
   return (
-    <Screen tab avatar title={t.review.title} dock={dock} band={band}>
+    <Screen tab avatar collapse title={t.review.title} dock={dock} band={band}>
       <ErrorBox message={progress.error ? (progress.error as Error).message : err} onRetry={progress.error ? () => { void progress.refetch() } : undefined} />
 
       <Section title={t.review.queue}>

@@ -109,6 +109,7 @@ begin
   perform tests.ok(jsonb_array_length(r->'items') = 3, 'icmalda 3 sual');
   perform tests.ok((r->'items'->0->>'chosen_display') = (r->'items'->0->>'correct_display'), 'icmal: seçilən və düzgün variant uyğun');
   perform tests.ok((r->'items'->2->>'chosen_display') is null, 'icmal: boş cavab null');
+  perform tests.ok(r->'items'->0 ? 'others' and jsonb_typeof(r->'items'->0->'others') = 'null', 'icmal: 20-dən az başqa cavabda faiz göstərilmir');
   perform tests.ok(public.session_review('00000000-0000-0000-0000-00000000000b', s)->>'error' = 'not_found', 'başqası icmala baxa bilmir');
 end $$;
 

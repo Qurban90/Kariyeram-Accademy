@@ -42,7 +42,8 @@
 | `question/next` | `device, session` | sual və ya `{done, time_up?}` | Gündəlik limit, sürət yoxlaması |
 | `answer` | `device, session, question, chosen: 0..5\|null, ms, chars` | `{accepted, done, correct?, correct_display?, explanation?, option_explanations?, law_ref?, trap?}` | İmtahanda yalnız `accepted, done` |
 | `session/finish` | `session` | nəticə (`already: true` təkrar çağırışda) + Dalğa 3: `milestones: Milestone[]` | İdempotent. `milestones` = bu sessiya ərzində qazanılan nailiyyətlər (`created_at` sessiyanın başlanğıcı ilə bitməsi arasında, `backfill = false`), təkrar çağırışda da; köhnə klient sahəni nəzərə almır. Gündəliyə və `test_sessions.result`-a yazılmır |
-| `session/review` | `session` | `{watermark, items[]}` | Yalnız bitmiş sessiya, görülmüş suallar |
+| `session/review` | `session` | `{watermark, items[]}` | Yalnız bitmiş sessiya, görülmüş suallar. Hər sualda `others: {n, pct} \| null` (digər tələbələrin cavabları, 20-dən az olanda null) |
+| `stats/today` | `subject` | `{finishers}` | Bu gün bu fəndən test bitirən digər tələbələrin sayı; 3-dən azdırsa 0 |
 | `progress` | yoxdur | `{topics[]: topic_id, subject_id, open, total, seen, correct, due}` | Yalnız saylar; tələbə tokendən götürülür |
 | `question/report` | `question, reason: wrong_answer\|typo\|unclear\|outdated\|other, note?` | `{ok}` | Yalnız tələbəyə göstərilmiş sual; gündə 30; təkrar göndəriş əvvəlkini yeniləyir |
 | `staff/reports` | `subject?` | `{reports[]: question_id, subject_id, topic, stem, count, last_at, reasons[], notes[]}` | Yalnız müəllim/admin; açıq bildirişlər |

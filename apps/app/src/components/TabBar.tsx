@@ -2,19 +2,25 @@
  * Alt naviqasiya (beş tab, ADR 0013): hər tabda ikon və bir sözlük etiket. Hündürlük 66 + təhlükəsiz sahə,
  * hər hədəf ən azı 48×48. Seçilmiş tab rənglə yanaşı fon lövhəsi və qalın yazı ilə fərqlənir.
  * Aktiv tab dəyişdikdə fon lövhəsi yaylı şəkildə sürüşür, seçilmiş ikon isə qısa böyüyüb qayıdır.
+ * "Sınaq" və "Təkrar" tabına uzun basanda qısayollar açılır (`src/lib/shortcuts.ts`).
  */
 import { useEffect, useRef, useState } from 'react'
 import type { BottomTabBarProps } from 'expo-router/js-tabs'
 import { AccessibilityInfo, Animated, Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { t } from '../i18n/az'
-import { useProgress } from '../lib/queries'
+import { ApiFailure } from '../lib/api'
+import { tapLong } from '../lib/haptics'
+import { useProgress, useSubjects } from '../lib/queries'
+import { shortcutsFor, type Shortcut } from '../lib/shortcuts'
+import { startTest } from '../lib/startTest'
 import { useSocialSummary } from '../lib/social'
 import { useTourTarget } from '../lib/tour'
 import { font, radius, space, type Palette } from '../theme'
 import { Icon, type IconName } from './Icon'
 import { Text } from './Text'
 import { usePalette, useSheet } from './Theme'
+import { ErrorBox, Group, ListRow, Sheet } from './ui'
 
 const PILL_W = 60
 const PILL_H = 30
@@ -40,7 +46,30 @@ export function TabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
   const s = useSheet(makeS)
   const insets = useSafeAreaInsets()
   const progress = useProgress()
+  const subjects = useSubjects()
   const summary = useSocialSummary()
+  const [menu, setMenu] = useState<{ tab: string; items: Shortcut[] } | null>(null)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [menuErr, setMenuErr] = useState<string | null>(null)
+  const order = (subjects.data ?? []).map((x) => x.id)
+  const subjectName = (id: string) => subjects.data?.find((x) => x.id === id)?.name ?? id
+  const openMenu = (tab: string) => {
+    const items = shortcutsFor(tab, progress.data ?? [], order)
+    if (!items.length) return
+    tapLong()
+    setMenuErr(null)
+    setMenu({ tab, items })
+  }
+  const runShortcut = async (sc: Shortcut) => {
+    if (busy) return
+    setBusy(sc.kind); setMenuErr(null)
+    try {
+      await startTest({ subject: sc.subject, mode: sc.mode, size: sc.size }, menu?.tab === 'exam' ? 'exam' : 'review')
+      setMenu(null)
+    } catch (e) {
+      setMenuErr(e instanceof ApiFailure ? e.message : String(e))
+    } finally { setBusy(null) }
+  }
   const subjectsRef = useTourTarget('subjects')
   const feedRef = useTourTarget('feed')
   const due = (progress.data ?? []).reduce((a, r) => a + (r.open ? r.due : 0), 0)
@@ -134,9 +163,14 @@ export function TabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
             if (!on && !e.defaultPrevented) navigateToTab(route.key)
           }
           const scale = scales[route.name]
+          const hasMenu = route.name === 'exam' || route.name === 'review'
           return (
             <Pressable key={route.key} ref={route.name === 'subjects' ? subjectsRef : route.name === 'me' ? feedRef : undefined} testID={`tab-${route.name}`} accessibilityRole="tab" aria-selected={on}
               accessibilityLabel={a11yLabel}
+              accessibilityHint={hasMenu ? t.tabs.longHint : undefined}
+              accessibilityActions={hasMenu ? [{ name: 'longpress', label: t.tabs.shortcuts }] : undefined}
+              onAccessibilityAction={hasMenu ? (e) => { if (e.nativeEvent.actionName === 'longpress') openMenu(route.name) } : undefined}
+              onLongPress={hasMenu ? () => openMenu(route.name) : undefined} delayLongPress={400}
               onPress={onPress} style={s.item}>
               <View style={s.pill}>
                 <Animated.View style={scale ? { transform: [{ scale }] } : undefined}>
@@ -149,6 +183,17 @@ export function TabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
           )
         })}
       </View>
+      <Sheet testID="tab-shortcuts" visible={menu !== null} title={t.tabs.shortcuts} onClose={() => setMenu(null)}>
+        <Group>
+          {(menu?.items ?? []).map((sc) => (
+            <ListRow key={sc.kind} testID={`shortcut-${sc.kind}`} icon={sc.kind === 'quick' ? 'timer' : sc.kind === 'today' ? 'repeat' : 'shuffle'}
+              title={t.tabs.sc[sc.kind] ?? sc.kind} sub={`${subjectName(sc.subject)} · ${t.tabs.scCount(sc.count)}`}
+              right={busy === sc.kind ? <Text style={s.label}>{t.common.loading}</Text> : undefined}
+              onPress={() => { void runShortcut(sc) }} />
+          ))}
+        </Group>
+        <ErrorBox message={menuErr} />
+      </Sheet>
     </View>
   )
 }

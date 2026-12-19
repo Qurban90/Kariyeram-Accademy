@@ -4,14 +4,14 @@
  * düz cavab yaşıl başlıqla, səhv cavab neytral "kiçik dərs" (düzgün cavab, izah, konspekt keçidi). Sınaqda palet və bitirmə təsdiqi.
  * Ekran qoruması (SEC-008); kursor serverdədir: tətbiq bağlansa, test eyni yerdən davam edir.
  */
-import { router, useLocalSearchParams } from 'expo-router'
+import { router, useLocalSearchParams, useNavigation } from 'expo-router'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppState, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { AnswerOptions, LETTERS, makeQuestionStyles } from '../../src/components/QuestionParts'
 import { QuestionReportSheet } from '../../src/components/QuestionReport'
 import { Text } from '../../src/components/Text'
 import { useScreenGuard } from '../../src/components/ScreenGuard'
-import { Badge, Button, Dock, ErrorBox, HoldButton, Icon, IconButton, Loading, P, RoomTheme, Screen, Sheet, usePalette, useSheet } from '../../src/components/ui'
+import { Badge, Button, Dock, ErrorBox, HoldButton, Icon, IconButton, Loading, P, Pulse, RoomTheme, Screen, Sheet, usePalette, useSheet } from '../../src/components/ui'
 import { t } from '../../src/i18n/az'
 import { api, ApiFailure, type AnswerResult, type Question } from '../../src/lib/api'
 import { cells, examLog, recordAnswer, tally, toggleMark, type CellState } from '../../src/lib/examLog'
@@ -46,7 +46,12 @@ function TestRunnerInner() {
   const [left, setLeft] = useState<number | null>(null)
   const [reportOpen, setReportOpen] = useState(false)
   const [reportSent, setReportSent] = useState(false)
-  const [sheet, setSheet] = useState<'none' | 'palette' | 'finish'>('none')
+  const [sheet, setSheet] = useState<'none' | 'palette' | 'finish' | 'leave'>('none')
+  const [finishers, setFinishers] = useState<number | null>(null)
+  const navigation = useNavigation()
+  const allowLeave = useRef(false)
+  const guardOn = useRef(false)
+  const pendingLeave = useRef<unknown>(null)
   const [, bump] = useState(0)
   const shownAt = useRef(Date.now())
   const deadline = useRef<number | null>(null)
@@ -58,6 +63,7 @@ function TestRunnerInner() {
   const konspekt = useMemo(() => (topicRow ? findKonspekt(library.data ?? [], { id: topicRow.id, name: topicRow.name }) : null), [topicRow, library.data])
 
   const toResult = useCallback(() => {
+    allowLeave.current = true
     router.replace({ pathname: '/result/[session]', params: { session, subject: subject ?? '', from: from ?? '', topic: topic ?? '' } })
   }, [session, subject, from, topic])
 
@@ -137,6 +143,33 @@ function TestRunnerInner() {
   }
   const close = () => (router.canGoBack() ? router.back() : router.replace('/'))
 
+  // Yarıda çıxma təsdiqi: "Testdən çıx" düyməsi, Android geri düyməsi və geri sürüşdürmə pəncərəni açır.
+  guardOn.current = q !== null && (phase === 'asking' || phase === 'sending' || phase === 'feedback')
+  const openLeave = useCallback(() => {
+    setSheet('leave')
+    if (subject && finishers === null) {
+      // Real say serverdən gəlir; köhnə server və ya şəbəkə xətası olsa cümlə sadəcə görünmür.
+      api.todayFinishers(subject).then((r) => setFinishers(Number(r.finishers) || 0), () => setFinishers(0))
+    }
+  }, [subject, finishers])
+  useEffect(() => (navigation as unknown as {
+    addListener(e: 'beforeRemove', cb: (ev: { preventDefault(): void; data: { action: unknown } }) => void): () => void
+  }).addListener('beforeRemove', (ev) => {
+    if (allowLeave.current || !guardOn.current) return
+    ev.preventDefault()
+    pendingLeave.current = ev.data.action
+    openLeave()
+  }), [navigation, openLeave])
+  const leaveNow = () => {
+    allowLeave.current = true
+    setSheet('none')
+    const action = pendingLeave.current
+    pendingLeave.current = null
+    if (action) (navigation as unknown as { dispatch(a: unknown): void }).dispatch(action)
+    else close()
+  }
+  const stay = () => { pendingLeave.current = null; setSheet('none') }
+
   if (phase === 'loading' || phase === 'finishing') return <Screen back title=""><Loading /></Screen>
 
   if (phase === 'blocked' && err) {
@@ -162,7 +195,7 @@ function TestRunnerInner() {
   const top = (
     <>
       <View style={st.topRow}>
-        <IconButton testID="test-close" icon="x" label={t.run.close} onPress={close} />
+        <IconButton testID="test-close" icon="x" label={t.run.close} onPress={() => (guardOn.current ? openLeave() : close())} />
         <View style={st.track} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: q.total, now: done }}>
           <View style={[st.fill, { width: `${(100 * done) / q.total}%` }]} />
         </View>
@@ -217,8 +250,10 @@ function TestRunnerInner() {
           {q.trap && !exam ? <Badge tone="trap" icon="alert" label={t.test.trap} /> : null}
           <View style={{ flex: 1 }} />
           {exam ? (
-            <Button small testID="exam-mark" variant={marked ? 'primary' : 'ghost'} icon="flag" label={marked ? t.run.marked : t.run.mark}
-              onPress={() => { toggleMark(session, q.position); bump((n) => n + 1) }} />
+            <Pulse beat={marked}>
+              <Button small testID="exam-mark" variant={marked ? 'primary' : 'ghost'} icon="flag" label={marked ? t.run.marked : t.run.mark}
+                onPress={() => { toggleMark(session, q.position); bump((n) => n + 1) }} />
+            </Pulse>
           ) : null}
         </View>
 
@@ -239,6 +274,18 @@ function TestRunnerInner() {
         <Palette states={cells(log, q.total, q.position)} counts={counts} />
         <P dim small>{t.run.paletteNote}</P>
         <Button testID="exam-finish-open" variant="ghost" label={t.run.finishExam} onPress={() => setSheet('finish')} />
+      </Sheet>
+
+      <Sheet testID="leave-sheet" visible={sheet === 'leave'} title={exam ? t.leave.titleExam : t.leave.title} onClose={stay}>
+        <View style={st.tiles}>
+          <View style={st.tile}><Text style={st.tileN}>{done}</Text><Text style={st.tileL}>{t.leave.done}</Text></View>
+          <View style={st.tile}><Text style={st.tileN}>{Math.max(0, q.total - done)}</Text><Text style={st.tileL}>{t.leave.left}</Text></View>
+        </View>
+        <P testID="leave-lead">{t.leave.lead(Math.max(0, q.total - done), exam)}</P>
+        {finishers ? <P testID="leave-others" style={{ color: colors.goldBright, fontWeight: '700' }}>{t.leave.others(finishers)}</P> : null}
+        <P dim small>{exam ? t.leave.keepExam : t.leave.keep}</P>
+        <Button testID="leave-stay" label={exam ? t.leave.stayExam : t.leave.stay} onPress={stay} />
+        <Button testID="leave-go" variant="quiet" label={t.leave.go} onPress={leaveNow} />
       </Sheet>
 
       <Sheet testID="finish-sheet" visible={sheet === 'finish'} title={t.run.finishTitle} onClose={() => setSheet('none')}>
@@ -278,9 +325,9 @@ function FeedbackPanel({ fb, q, blank, konspekt, reportSent, onReport, onNext }:
     <View testID="feedback" style={[st.panel, ok && { backgroundColor: colors.okWash }]} accessibilityLiveRegion="polite">
       <ScrollView style={{ maxHeight: 260 }} contentContainerStyle={{ gap: space.sm }}>
         <View style={st.panelHead}>
-          <View style={[st.verdict, { backgroundColor: ok ? colors.ok : colors.badWash }]}>
+          <Pulse beat={q.question_id} style={[st.verdict, { backgroundColor: ok ? colors.ok : colors.badWash }]}>
             <Icon name={ok ? 'check' : blank ? 'minus' : 'x'} size={18} color={ok ? '#FFFFFF' : colors.bad} strokeWidth={2.6} />
-          </View>
+          </Pulse>
           <Text style={[st.panelTitle, ok && { color: colors.ok }]} accessibilityRole="header">
             {ok ? t.test.correct : ci >= 0 && q.options[ci] !== undefined ? t.run.rightIs(LETTERS[ci]!, q.options[ci]!) : blank ? t.run.blankTitle : t.test.wrong}
           </Text>

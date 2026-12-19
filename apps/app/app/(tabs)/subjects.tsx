@@ -6,7 +6,7 @@ import { router, useFocusEffect } from 'expo-router'
 import { useCallback, useMemo } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
 import { MapCell, MapLegend, SubjectTile } from '../../src/components/Learn'
-import { Badge, ErrorBox, Icon, Loading, Screen, Text, usePalette, useSheet } from '../../src/components/ui'
+import { Badge, Dock, ErrorBox, Icon, Loading, Screen, Text, usePalette, useSheet } from '../../src/components/ui'
 import { t } from '../../src/i18n/az'
 import { bySubject, pathOf } from '../../src/lib/learning'
 import { useProgress, useSubjects, useTopics } from '../../src/lib/queries'
@@ -25,8 +25,19 @@ export default function Subjects() {
   const band = <Text testID="bank-note" style={st.lead}>{t.map.lead}</Text>
   if (subjects.isLoading || progress.isLoading) return <Screen tab avatar title={t.subjects.title} band={band}><Loading /></Screen>
 
+  // Axtarış baş barmağın çatdığı yerdədir (altda); toxunanda ayrıca axtarış ekranı açılır.
+  const dock = (
+    <Dock>
+      <Pressable testID="search-open" accessibilityRole="search" accessibilityLabel={t.search.open}
+        onPress={() => router.push('/search')} style={({ pressed }) => [st.search, pressed && { opacity: 0.85 }]}>
+        <Icon name="search" size={20} color={colors.ivoryDim} />
+        <Text style={st.searchTxt}>{t.search.open}</Text>
+      </Pressable>
+    </Dock>
+  )
+
   return (
-    <Screen tab avatar title={t.subjects.title} band={band}>
+    <Screen tab avatar collapse title={t.subjects.title} band={band} dock={dock}>
       <ErrorBox message={subjects.error ? (subjects.error as Error).message : progress.error ? (progress.error as Error).message : null}
         onRetry={() => { void subjects.refetch(); void progress.refetch() }} />
       {(subjects.data ?? []).map((s) => {
@@ -69,4 +80,6 @@ const makeSt = (colors: Palette) => StyleSheet.create({
   name: { flex: 1, color: colors.ivory, fontSize: font.body, fontWeight: '700' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
   sub: { color: colors.ivoryFaint, fontSize: font.small - 1, lineHeight: 19 },
+  search: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 50, paddingHorizontal: space.lg, borderRadius: radius.pill, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.lineStrong },
+  searchTxt: { color: colors.ivoryDim, fontSize: font.body },
 })
