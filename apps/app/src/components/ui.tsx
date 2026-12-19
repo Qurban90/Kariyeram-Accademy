@@ -504,13 +504,31 @@ export function ErrorBox({ message, onRetry }: { message: string | null | undefi
   )
 }
 
+/**
+ * Yüklənmə (kətan H): fırlanan dairə yerinə ekranın formasına bənzəyən boz bloklar. 300 ms-dən tez gələn məlumat üçün
+ * heç nə göstərilmir (yanıb-sönmə olmasın). Mətn ekran oxuyucusu üçündür və uzun əməllərdə (PDF hazırlanır) görünür.
+ */
 export function Loading({ label = t.common.loading }: { label?: string }) {
   const colors = usePalette()
-  const s = useSheet(makeS)
+  const [shown, setShown] = useState(false)
+  useEffect(() => { const id = setTimeout(() => setShown(true), 300); return () => clearTimeout(id) }, [])
+  const block = (w: number | `${number}%`, h: number, r = 10) => <View style={{ width: w, height: h, borderRadius: r, backgroundColor: colors.surfaceHi }} />
   return (
-    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.md, padding: space.xl }} accessibilityLiveRegion="polite">
-      <ActivityIndicator color={colors.gold} size="large" />
-      <P dim small>{label}</P>
+    <View style={{ flex: 1, gap: space.lg, paddingVertical: space.md }} accessibilityLiveRegion="polite" accessibilityLabel={label} testID="loading">
+      {shown ? (
+        <>
+          <View style={{ gap: space.sm, padding: space.lg, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line }}>
+            {block('60%', 16)}{block('100%', 8, 9)}{block('80%', 12)}{block('70%', 12)}
+          </View>
+          {[0, 1, 2].map((i) => (
+            <View key={i} style={{ flexDirection: 'row', gap: space.md, alignItems: 'center' }}>
+              {block(40, 40, 20)}
+              <View style={{ flex: 1, gap: 6 }}>{block('70%', 14)}{block('40%', 11)}</View>
+            </View>
+          ))}
+          {label !== t.common.loading ? <P dim small style={{ textAlign: 'center' }}>{label}</P> : null}
+        </>
+      ) : null}
     </View>
   )
 }

@@ -11,6 +11,8 @@ import { useLibrary, useSubjects } from '../src/lib/queries'
 import { supabase } from '../src/lib/supabase'
 import { colors, font, space } from '../src/theme'
 import { fmtDate } from '../src/lib/dates'
+import { findKonspekt } from '../src/lib/konspekt'
+import { router } from 'expo-router'
 
 const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F']
 interface StaffQuestion {
@@ -42,6 +44,17 @@ function Reports() {
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const q = useQuery({ queryKey: ['staff-reports'], queryFn: async () => (await api.staffReports()).reports })
+  // Kətan H: bildirişin yanında cari açar, variantlar və mövzunun konspekti (RLS: questions-i yalnız müəllim/admin oxuyur).
+  const ids = (q.data ?? []).map((r) => r.question_id)
+  const keys = useQuery({
+    queryKey: ['staff-report-keys', ids.join(',')], enabled: ids.length > 0,
+    queryFn: async () => {
+      const { data, error } = await supabase.from('questions').select('id, options, answer_index, explanation, law_ref').in('id', ids)
+      if (error) throw new Error(error.message)
+      return new Map((data as { id: string; options: string[]; answer_index: number; explanation: string; law_ref: string | null }[]).map((x) => [x.id, x]))
+    },
+  })
+  const library = useLibrary()
   const resolve = async (r: QuestionReportRow, status: 'fixed' | 'rejected') => {
     setBusy(r.question_id); setErr(null)
     try { await api.resolveReports(r.question_id, status); await qc.invalidateQueries({ queryKey: ['staff-reports'] }) } catch (e) { setErr(msg(e)) } finally { setBusy(null) }
@@ -57,6 +70,21 @@ function Reports() {
           <P>{r.stem}</P>
           <P small>{r.reasons.map((x) => t.report.reasons[x] ?? x).join(', ')}</P>
           {r.notes.map((note, i) => <P key={i} dim small>«{note}»</P>)}
+          {(() => {
+            const k = keys.data?.get(r.question_id)
+            if (!k) return null
+            const kons = findKonspekt(library.data ?? [], { name: r.topic })
+            return (
+              <View style={{ gap: 4, paddingTop: space.xs }} testID={`report-key-${n}`}>
+                <P small style={{ fontWeight: '700' }}>{t.teacher.keyNow(LETTERS[k.answer_index] ?? '?', k.options[k.answer_index] ?? '')}</P>
+                {k.options.map((o, i) => <P key={i} dim={i !== k.answer_index} small>{LETTERS[i]}. {o}</P>)}
+                {k.explanation ? <P dim small>{t.test.explanation}: {k.explanation}</P> : null}
+                {k.law_ref ? <P dim small>{t.test.lawRef}: {k.law_ref}</P> : null}
+                {kons ? <Button small variant="ghost" icon="file" label={t.run.konspekt}
+                  onPress={() => router.push({ pathname: '/library/[id]', params: { id: kons.id, kind: kons.kind, title: kons.title } })} /> : null}
+              </View>
+            )
+          })()}
           <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
             <Button small testID={`report-fixed-${n}`} label={t.report.fixed} loading={busy === r.question_id} onPress={() => resolve(r, 'fixed')} />
             <Button small variant="ghost" testID={`report-rejected-${n}`} label={t.report.rejected} disabled={busy === r.question_id} onPress={() => resolve(r, 'rejected')} />

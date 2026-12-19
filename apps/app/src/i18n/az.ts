@@ -525,6 +525,7 @@ export const t = {
     hidden: 'Adınız başqalarına görünmür.', score: 'bal',
   },
   teacher: {
+    keyNow: (letter: string, text: string) => `Cari açar: ${letter}) ${text}`,
     title: 'Müəllim otağı', open: 'Müəllim otağı', questions: 'Yoxlamada olan suallar', codes: 'Abunə kodları',
     none: 'Yoxlamada sual yoxdur. Sualları CSV ilə idxal edin (docs/DATABASE.md).',
     publish: 'Dərc et', toDraft: 'Qaralamaya', retire: 'Köhnəlmiş', correct: 'düzgün',
