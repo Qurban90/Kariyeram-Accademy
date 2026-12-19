@@ -5,7 +5,7 @@
  */
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { router, useLocalSearchParams } from 'expo-router'
-import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { FlatList, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native'
 import { Text } from '../../src/components/Text'
 import { SafeAreaView } from 'react-native-safe-area-context'
@@ -18,18 +18,8 @@ import { VideoTile } from '../../src/live/VideoTile'
 import { api, ApiFailure, type Hand, type LiveJoin } from '../../src/lib/api'
 import { useAuth } from '../../src/lib/auth'
 import { supabase } from '../../src/lib/supabase'
-import { view3dSupported } from '../../src/lib/view3d'
 import { colors, font, radius, space, touch } from '../../src/theme'
 
-const Classroom3D = lazy(() => import('../../src/school3d/Classroom3D').then((m) => ({ default: m.Classroom3D })))
-// Oxu zalındakı dərslər pilləli auditoriyada göstərilir.
-const HallLive = lazy(() => import('../../src/school3d/Auditorium').then((m) => ({ default: m.HallLive })))
-class GLBoundary extends Component<{ onFail: () => void; children: ReactNode }, { failed: boolean }> {
-  state = { failed: false }
-  static getDerivedStateFromError() { return { failed: true } }
-  componentDidCatch() { this.props.onFail() }
-  render() { return this.state.failed ? null : this.props.children }
-}
 
 interface ChatMsg { id: number; user_id: string | null; body: string; created_at: string }
 
@@ -50,7 +40,6 @@ export default function LiveRoom() {
   const [panel, setPanel] = useState<'none' | 'chat' | 'host'>('none')
   const [onlyHost, setOnlyHost] = useState(true)
   const [chatOn, setChatOn] = useState(true)
-  const [view3d, setView3d] = useState(false)
 
   const info = useQuery({
     queryKey: ['live-session', id],
@@ -205,11 +194,6 @@ export default function LiveRoom() {
     <SafeAreaView style={st.screen} edges={['top', 'left', 'right', 'bottom']}>
       <View style={st.top}>
         <Text style={st.title} numberOfLines={1}>{join.title}</Text>
-        {view3dSupported ? (
-          <Pressable testID="toggle-3d-class" accessibilityRole="button" onPress={() => setView3d(!view3d)} style={st.viewBtn}>
-            <Text style={{ color: colors.chalk, fontWeight: '700', fontSize: font.tiny }}>{view3d ? t.live.view2d : t.live.view3d}</Text>
-          </Pressable>
-        ) : null}
         <View style={st.countBox} accessibilityLabel={`${peers.length}`}><Icon name="users" size={15} color={colors.ivoryDim} /><Text style={st.count}>{peers.length}</Text></View>
       </View>
       {lk.state.status === 'reconnecting' && <Banner text={t.live.reconnecting} />}
@@ -220,18 +204,8 @@ export default function LiveRoom() {
 
       <View style={{ flex: 1, flexDirection: wide ? 'row' : 'column' }}>
         <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: space.md, gap: space.md }}>
-          {view3d ? (
-            <View style={[st.class3d, { aspectRatio: wide ? 16 / 9 : 1.05 }]} testID="classroom-3d">
-              <GLBoundary onFail={() => { setView3d(false); setErr(t.live.gl3dFailed) }}>
-                <Suspense fallback={<Loading />}>
-                  {info.data?.venues?.kind === 'hall' ? <HallLive peers={peers} raised={raised} /> : <Classroom3D peers={peers} raised={raised} capacity={capacity} />}
-                </Suspense>
-              </GLBoundary>
-            </View>
-          ) : (<>
-            {stage}
-            {seats}
-          </>)}
+          {stage}
+          {seats}
         </ScrollView>
         {panel !== 'none' && (
           <View style={[st.side, wide ? { width: 360, borderLeftWidth: 1 } : { height: 320, borderTopWidth: 1 }]}>
@@ -435,8 +409,6 @@ const st = StyleSheet.create({
   count: { color: colors.ivoryDim, fontWeight: '600', fontVariant: ['tabular-nums'] },
   countBox: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   endIcon: { width: 72, height: 72, borderRadius: 36, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.goldWash, borderWidth: 1, borderColor: colors.goldLine },
-  viewBtn: { minHeight: 36, paddingHorizontal: space.md, justifyContent: 'center', borderRadius: radius.pill, borderWidth: 1, borderColor: colors.lineStrong },
-  class3d: { width: '100%', maxWidth: 1100, maxHeight: 620, alignSelf: 'center', borderRadius: radius.md, overflow: 'hidden', borderWidth: 1, borderColor: colors.boardLine },
   banner: { marginHorizontal: space.md, marginBottom: space.sm, padding: space.sm, borderRadius: radius.md, borderWidth: 1, backgroundColor: colors.panel },
   audioBtn: { flexDirection: 'row', alignItems: 'center', gap: space.sm, alignSelf: 'center', backgroundColor: colors.gold, paddingHorizontal: space.lg, minHeight: touch, justifyContent: 'center', borderRadius: radius.pill, marginBottom: space.sm },
   board: { aspectRatio: 16 / 9, width: '100%', maxWidth: 1100, alignSelf: 'center', backgroundColor: colors.nightDeep, borderWidth: 1, borderColor: colors.lineStrong, borderRadius: radius.lg, overflow: 'hidden' },

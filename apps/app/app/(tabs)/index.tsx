@@ -22,7 +22,6 @@ import { useMyProfile } from '../../src/lib/social'
 import { startTest } from '../../src/lib/startTest'
 import { takeTourReplay } from '../../src/lib/tour'
 import { markTourDone, readTourFlag, shouldShowTour } from '../../src/lib/tourState'
-import { setView3d } from '../../src/lib/view3d'
 import { font, space, type as fontType, type Palette } from '../../src/theme'
 
 /** Lokal bitmiş tur statusunu serverə təkrar göndərməyin bir dəfəlik qoruyucusu. */
@@ -53,9 +52,8 @@ export default function Home() {
     { target: 'avatar', title: t.tour.avatarTitle, body: t.tour.avatarBody, shape: 'circle' },
   ], [])
 
-  // Testdən və ya 3D turdan qayıdanda rəqəmlər təzələnir; 3D rejimi bu ekranda həmişə sönülüdür.
+  // Testdən qayıdanda rəqəmlər təzələnir.
   useFocusEffect(useCallback(() => {
-    setView3d(false)
     void active.refetch(); void progress.refetch(); void diary.refetch(); void me.refetch()
     void rescheduleReminders(qc)
   }, [active.refetch, progress.refetch, diary.refetch, me.refetch, qc]))

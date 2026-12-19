@@ -1,9 +1,6 @@
 import { t } from '../src/i18n/az'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { queryClient } from '../src/lib/queryClient'
-import { Fraunces_500Medium } from '@expo-google-fonts/fraunces/500Medium'
-import { Fraunces_500Medium_Italic } from '@expo-google-fonts/fraunces/500Medium_Italic'
-import { Fraunces_600SemiBold } from '@expo-google-fonts/fraunces/600SemiBold'
 import { HankenGrotesk_400Regular } from '@expo-google-fonts/hanken-grotesk/400Regular'
 import { HankenGrotesk_500Medium } from '@expo-google-fonts/hanken-grotesk/500Medium'
 import { HankenGrotesk_600SemiBold } from '@expo-google-fonts/hanken-grotesk/600SemiBold'
@@ -146,9 +143,8 @@ export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
 }
 
 export default function RootLayout() {
-  // Brend şriftləri (başlıq: Fraunces, mətn: Hanken Grotesk). Yüklənməsə sistem şrifti ilə davam edirik.
+  // Brend şrifti: yalnız Hanken Grotesk (ADR 0013). Yüklənməsə sistem şrifti ilə davam edirik.
   const [fontsLoaded, fontError] = useFonts({
-    Fraunces_500Medium, Fraunces_500Medium_Italic, Fraunces_600SemiBold,
     HankenGrotesk_400Regular, HankenGrotesk_500Medium, HankenGrotesk_600SemiBold, HankenGrotesk_700Bold,
   })
   const [crash, clearCrash] = useCrash()
