@@ -39,6 +39,14 @@ jobs:
       EXPO_PUBLIC_AUTH_METHODS: ${{ vars.AUTH_METHODS || 'email' }}
       # Diaqnostika izlərində yığımı tanımaq üçün (sirr deyil).
       EXPO_PUBLIC_BUILD: ${{ github.sha }}
+      # Play hər yükləmədə daha böyük versionCode istəyir; run_number hər işə salmada artır.
+      ANDROID_VERSION_CODE: ${{ github.run_number }}
+      # Reklam (AdMob). ID-lər sirr deyil (Settings → Secrets and variables → Actions → Variables).
+      # Verilməsə Google-un test reklamları göstərilir. ADS=0 reklamı tam söndürür.
+      EXPO_PUBLIC_ADS: ${{ vars.ADS || '1' }}
+      ADMOB_ANDROID_APP_ID: ${{ vars.ADMOB_ANDROID_APP_ID }}
+      EXPO_PUBLIC_ADMOB_BANNER_ANDROID: ${{ vars.ADMOB_BANNER_ANDROID }}
+      EXPO_PUBLIC_ADMOB_INTERSTITIAL_ANDROID: ${{ vars.ADMOB_INTERSTITIAL_ANDROID }}
       # push hadisəsində input boşdur → pilot.
       BUILD_TYPE: ${{ inputs.build_type || 'pilot' }}
     steps:

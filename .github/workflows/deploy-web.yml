@@ -42,6 +42,7 @@ jobs:
           npx expo export --platform web --output-dir dist
           cp dist/index.html dist/404.html   # SPA: birbaşa açılan daxili ünvanlar da tətbiqi yükləsin
           mkdir -p dist/account-delete && cp dist/index.html dist/account-delete/index.html   # Google Play: /account-delete birbaşa açılış 200
+          for d in privacy terms; do mkdir -p dist/legal/$d && cp dist/index.html dist/legal/$d/index.html; done   # Google Play: məxfilik siyasəti ünvanı birbaşa açılış 200
           touch dist/.nojekyll
       - uses: actions/upload-pages-artifact@v3
         with:

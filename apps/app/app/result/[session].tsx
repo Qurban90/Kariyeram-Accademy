@@ -9,6 +9,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import RA from 'react-native-reanimated'
 import type Svg from 'react-native-svg'
+import { AdBanner } from '../../src/components/AdBanner'
 import { BandPill } from '../../src/components/Learn'
 import { Text } from '../../src/components/Text'
 import { MilestoneIcon } from '../../src/components/social'
@@ -16,6 +17,7 @@ import { enter } from '../../src/components/Motion'
 import { StoryCard } from '../../src/components/StoryCard'
 import { Bar, Button, Card, Dock, ErrorBox, Group, H, Icon, IconButton, ListRow, Loading, P, RoomTheme, Screen, Section, Sheet, usePalette, useSheet } from '../../src/components/ui'
 import { t } from '../../src/i18n/az'
+import { maybeShowInterstitial, onTestFinished } from '../../src/lib/adsRuntime'
 import { api, ApiFailure } from '../../src/lib/api'
 import { pickBonus } from '../../src/lib/bonus'
 import { canShareImage, sharePng } from '../../src/lib/imageShare'
@@ -24,7 +26,8 @@ import { examLog } from '../../src/lib/examLog'
 import { tapResult } from '../../src/lib/haptics'
 import { pathOf } from '../../src/lib/learning'
 import { msTitle } from '../../src/lib/milestones'
-import { useProgress, useSubjects, useTopics } from '../../src/lib/queries'
+import { isPremium } from '../../src/lib/premium'
+import { useEnrollments, useProgress, useSubjects, useTopics } from '../../src/lib/queries'
 import { rescheduleReminders } from '../../src/lib/reminderSync'
 import { useSettings } from '../../src/lib/settings'
 import { invalidateAfter, useMyProfile } from '../../src/lib/social'
@@ -50,6 +53,8 @@ function ResultInner() {
   const [storyErr, setStoryErr] = useState<string | null>(null)
   const storyRef = useRef<Svg>(null)
   const buzzed = useRef(false)
+  const enr = useEnrollments()
+  const premium = isPremium(enr.data, new Date())
 
   useEffect(() => {
     if (!res.data) return
@@ -60,6 +65,8 @@ function ResultInner() {
         .catch(() => {})
       void progress.refetch()
       void me.refetch()
+      // Reklam: bitən test sayılır və tam ekran reklam əvvəlcədən yüklənir (göstərilməsi çıxışdadır).
+      onTestFinished(premium)
     }
     if ((res.data.milestones?.length ?? 0) > 0 && !buzzed.current) {
       buzzed.current = true
@@ -86,6 +93,7 @@ function ResultInner() {
   const marks = exam ? [...examLog(session).marks].sort((a, b) => a - b) : []
 
   const toRoom = () => {
+    maybeShowInterstitial(premium)
     // Test hansı ekrandan başlanıbsa o ekran hələ altdadır: geri qayıdırıq ki, tab ikinci dəfə açılmasın.
     if ((from === 'room' || from === 'home' || from === 'review' || from === 'exam') && router.canGoBack()) router.back()
     else if (from === 'review') router.replace('/review')
@@ -222,6 +230,7 @@ function ResultInner() {
           </Group>
         </Section>
       ) : null}
+      <AdBanner />
       <Sheet testID="story-sheet" visible={story} title={t.story.title} onClose={() => setStory(false)}>
         <View style={{ alignItems: 'center' }}>
           <StoryCard ref={storyRef} width={216} data={{ heading, correct: r.correct, total: r.total, percent: r.percent, streak, exam }} />

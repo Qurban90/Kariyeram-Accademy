@@ -8,6 +8,9 @@
 -keep class com.oney.WebRTCModule.** { *; }
 -dontwarn org.webrtc.**
 -dontwarn com.livekit.reactnative.**
+# LiveKit WebRTC paylanmasının JNI körpüsü (livekit.org.*): R8 "Missing class JniZeroJni" ilə dayanırdı.
+-keep class livekit.org.** { *; }
+-dontwarn livekit.org.**
 
 # --- react-native-screens (Fragment/view reflection) ---
 -keep class com.swmansion.rnscreens.** { *; }
@@ -27,3 +30,14 @@
 -keep @com.facebook.react.bridge.ReactModule class * { *; }
 -keepclassmembers class * { @com.facebook.react.uimanager.annotations.ReactProp <methods>; }
 -keepclassmembers class * { @com.facebook.react.bridge.ReactMethod <methods>; }
+# --- react-native-reanimated 4 + react-native-worklets (JNI və worklet runtime) ---
+-keep class com.swmansion.reanimated.** { *; }
+-keep class com.swmansion.worklets.** { *; }
+-dontwarn com.swmansion.reanimated.**
+-dontwarn com.swmansion.worklets.**
+
+# --- Room / WorkManager (AdMob və bildirişlər işlədir) ---
+# Room bazanı adla (refleksiya) yaradır: R8 `WorkDatabase_Impl`-in boş konstruktorunu silirdi və tətbiq
+# açılışda çökürdü ("Failed to create an instance of androidx.work.impl.WorkDatabase", 2026-12-19, emulyator).
+-keep class * extends androidx.room.RoomDatabase { <init>(); }
+-keep class androidx.work.impl.WorkDatabase_Impl { *; }
