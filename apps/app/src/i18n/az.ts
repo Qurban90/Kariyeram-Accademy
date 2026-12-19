@@ -418,6 +418,7 @@ export const t = {
     contact: (phone: string) => `Sual üçün: ${phone}`,
   },
   hold: { hint: 'Təsdiq üçün basıb saxla', hintReader: 'Təsdiq üçün toxun' },
+  ads: { label: 'Reklam' },
   run: {
     close: 'Testdən çıx',
     practice: (where: string, p: number, n: number) => `Məşq · ${where} · ${p} / ${n}`,

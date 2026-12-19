@@ -31,6 +31,17 @@ P1-dən edilməyənlər (səbəb): Google/Apple girişi (Google Cloud və Supaba
 - Tapılan köhnə xəta düzəldi: `Screen scroll={false}` ekranlarında (Bülleten, Dostlar, Sorğular, Bildirişlər) siyahı sürüşmürdü (məzmun hündürlüyə bağlanmırdı).
 - P2-dən qalan: həftəlik canlı sınaq (sahibin qərarı + server), AI izahı üçün prompt injection qorunması (AI funksiyası yoxdur).
 
+### Play-ə hazırlıq və reklam (2026-12-19, commit olunmayıb)
+
+UI 2027 `main`-dədir (PR #5, `15bfa63`); `deploy-backend` №9 uğurlu (migrasiya `20261219000001` istehsalda). Bu blokda:
+- **AdMob** (ADR 0015): nəticədə banner, hər 3 testdən bir tam ekran reklam (8 dəq ara). Test ID-ləri ilə emulyatorda banner yüklənir.
+- **Store yığımı (AAB, R8):** lokal yoxlandı. İki R8 qaydası əlavə olundu: LiveKit (`livekit.org.**`, yığım dayanırdı) və Room/WorkManager (açılışda çökürdü).
+  `versionCode` CI-də `github.run_number`-dan (`app.config.js`, `ANDROID_VERSION_CODE`).
+- **Veb:** `/legal/privacy/` və `/legal/terms/` birbaşa 200 (Play məxfilik ünvanı); `deploy-web` hələ işə salınmayıb.
+- Play materialları (repoda deyil): `KARYERAM ACC/UI_Yenilenme/Play_Store/` (8 ekran şəkli, feature graphic, ikon, Console mətnləri və formalar).
+- Sahibdən gözləyən: yükləmə açarı + 4 `ANDROID_KEYSTORE_*` sirri, AdMob hesabı və 3 dəyişən, dəstək e-poçtu, yoxlayıcı üçün parollu test hesabı. `APP_ORIGINS` əlavə olunub (2026-12-19), backend təkrar deploy olunmalıdır.
+- Açıq qərar: OTA yeniləmə (`expo-updates`) qoşulmayıb; kiçik düzəliş də mağaza yeniləməsi tələb edir.
+
 ## Yol xəritəsi: 9 tapşırıq (2026-12-07-dən)
 
 Sahibin missiya sənədi ilə üç dalğalı iş gedir: plan, kontraktlar, qərarlar və vəziyyət `docs/vault/`-dadır (Obsidian qovluğu; əvvəl `AGENT_STATE.md` və `DECISIONS.md`-i oxu). İş bölümü: orkestrator (plan, rəy, qapılar), backend işçisi, UI işçisi (Antigravity/Gemini; yalnız öz worktree-sində yazır).
