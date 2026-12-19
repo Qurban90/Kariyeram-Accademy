@@ -27,3 +27,11 @@ export function tapResult(correct: boolean): void {
     void h?.notificationAsync(correct ? h.NotificationFeedbackType.Success : h.NotificationFeedbackType.Error).catch(() => {})
   } catch { /* titrəmə mütləq deyil */ }
 }
+
+/** Uzun basma ilə menyu açılanda orta güclü toxunuş. */
+export function tapLong(): void {
+  try {
+    const h = load()
+    void h?.impactAsync(h.ImpactFeedbackStyle.Medium).catch(() => {})
+  } catch { /* titrəmə mütləq deyil */ }
+}

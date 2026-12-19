@@ -90,3 +90,52 @@ export function nextStep(input: {
 export function reviewSize(due: number): 10 | 20 | 30 | 50 {
   return due <= 10 ? 10 : due <= 20 ? 20 : due <= 30 ? 30 : 50
 }
+
+/** Mövzunun vəziyyəti (bilik xəritəsi və yol): 0 başlanmayıb, 1 başlanıb, 2 yarıdan çox, 3 mənimsənib (≥80% düz). */
+export type TopicLevel = 0 | 1 | 2 | 3
+
+export function topicLevel(r: Pick<TopicProgress, 'total' | 'seen' | 'correct'> | undefined): TopicLevel {
+  if (!r || r.total <= 0 || r.seen === 0) return 0
+  const p = r.correct / r.total
+  return p >= 0.8 ? 3 : p >= 0.5 ? 2 : 1
+}
+
+export interface PathNode {
+  id: string
+  name: string
+  level: TopicLevel
+  open: boolean
+  total: number
+  correct: number
+  /** Tələbənin "buradasan" nöqtəsi: sırada mənimsənməmiş ilk açıq mövzu. */
+  current: boolean
+  /** Solma (0..1): işlənmiş sualların neçə hissəsinin FSRS təkrar vaxtı çatıb. Bilik xəritəsində xana bu qədər solur. */
+  fade: number
+}
+
+/**
+ * Solan bilik xəritəsi (Instagram analizi 2, §2: Tamagotchi əvəzi). Maskot yoxdur: mövzunun xanası təkrar edilmədikcə solur.
+ * Rəqəm uydurulmur: FSRS-in "təkrar vaxtı çatıb" sayı (`due`) işlənmiş suallara (`seen`) bölünür.
+ */
+export function fadeOf(r: Pick<TopicProgress, 'seen' | 'due'> | undefined): number {
+  if (!r || r.seen <= 0 || r.due <= 0) return 0
+  return Math.min(1, r.due / r.seen)
+}
+
+/** Xana "solur" sayılır (kəsik xətli çərçivə və siyahıdakı say): işlənmiş sualların ən azı dörddə biri təkrar gözləyir. */
+export const FADING = 0.25
+
+/** Fənnin mövzu yolu: mövzular sıra ilə, hər birinin vəziyyəti və tək "buradasan" nöqtəsi. Sualı olmayan mövzu yolda yoxdur. */
+export function pathOf(topics: { id: string; name: string; sort: number }[], rows: TopicProgress[]): PathNode[] {
+  const by = new Map(rows.map((r) => [r.topic_id, r]))
+  const nodes = [...topics]
+    .sort((a, b) => a.sort - b.sort)
+    .filter((tp) => (by.get(tp.id)?.total ?? 0) > 0)
+    .map((tp) => {
+      const r = by.get(tp.id)!
+      return { id: tp.id, name: tp.name, level: topicLevel(r), open: r.open, total: r.total, correct: r.correct, current: false, fade: fadeOf(r) }
+    })
+  const cur = nodes.find((n) => n.open && n.level < 3)
+  if (cur) cur.current = true
+  return nodes
+}

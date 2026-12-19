@@ -33,7 +33,7 @@ Cari vəziyyət, növbəti işlər və açıq problemlər: `docs/AI_HANDOFF.md`.
 | `.github/workflows` | `ci.yml`, `deploy-backend.yml`, `deploy-web.yml`, `android-apk.yml` |
 | `docs/` | Arxitektura, tələblər, API, DB, təhlükəsizlik, testlər, deploy, ADR-lər |
 
-Texnologiya: Expo SDK 58, React Native 0.88, React 19, TypeScript, Supabase (Postgres, Auth OTP, Realtime, Storage, Edge Functions), LiveKit, three.js / react-three-fiber (3D dəhliz və sinif), Vitest, Playwright.
+Texnologiya: Expo SDK 58, React Native 0.88, React 19, TypeScript, Supabase (Postgres, Auth OTP, Realtime, Storage, Edge Functions), LiveKit, Vitest, Playwright.
 
 ## Əmrlər
 
@@ -62,14 +62,15 @@ npm run db:test
 - E2E `testID`-lərə bağlıdır: mövcud `testID`-ləri dəyişmə, yeni interaktiv elementə `testID` ver.
 - Hər interaktiv element: `accessibilityRole`, etiket, ən azı 44 px toxunma sahəsi. Kontrast WCAG AA.
 
-## Naviqasiya və 3D məktəb turu (ADR 0009)
+## Naviqasiya (ADR 0013)
 
-- Tətbiq dörd tabla açılır (`apps/app/app/(tabs)/`): Əsas, Fənlər, Təkrar, Paket; yol xəritəsinin Dalğa 3-ü beşinci tabı (Bülleten) əlavə edir. Beşdən çox tab olmaz; hər tabda ikon və bir sözlük etiket var (`src/components/TabBar.tsx`). Profil tab deyil: tab ekranlarının yuxarı sol küncündəki profil şəklindən açılır (`Screen avatar`).
+- Tətbiq beş tabla açılır (`apps/app/app/(tabs)/`, ADR 0013): Əsas (mövzu yolu), Fənlər (bilik xəritəsi), Sınaq, Təkrar, Profil. Bülleten və Paket marşrutları qalır, Profildən açılır. Beşdən çox tab olmaz; hər tabda ikon və bir sözlük etiket var (`src/components/TabBar.tsx`, sürüşən fon lövhəsi). Profil həm beşinci tabdır, həm də tab ekranlarının yuxarı sol küncündəki profil şəklindən açılır (`Screen avatar`).
 - Hər ekranda bir əsas əməl var və o, altda sabit durur (`StepDock`, `Dock`). "Növbəti addım"ı saf funksiya seçir (`src/lib/learning.ts`); rəqəmlər `progress` marşrutundan gəlir.
-- 3D məktəb gündəlik axında deyil: yalnız vebdə, Paket tabındakı "3D məktəb turu" sətrindən açılır (`app/school.tsx`). Rejim seans daxilindədir (`src/lib/view3d.ts`), saxlanmır. Kod: `apps/app/src/school3d/` (`walk.ts` saf məntiq, `Corridor3D`/`SchoolCorridor` dəhliz, `Room3D` oturulan məkan, `walls.tsx`, `WalkPad`, `Hud`).
-- **Telefonda (native) 3D söndürülüb** (`view3dSupported`): Android-də 3D modulu yüklənəndə tətbiq `undefined is not a function` ilə çökür (cihaz izi ilə sübut olunub). 3D kitabxanasını (`three`, `@react-three/fiber`) birbaşa və ya dolayı yükləyən faylı ekran faylına statik `import` etmə: yalnız `lazy(() => import(...))`. Səbəbi tapıb real telefonda yoxlamadan native 3D-ni geri qaytarma.
-- Qapıdan keçid portal olmamalıdır: qapı açılanda arxasında o tayın öz interyeri çəkilir və tələbə qapıdan yeriyib keçir.
-- 3D-də şəkil və şrift faylı yüklənmir (prosedur teksturalar, `texgen.ts`); mətn ekran üstü qatda (HUD) göstərilir. 3D-də olan hər funksiya sadə görünüşdə də əlçatan olmalıdır.
+- Test axını: `test/[session]` (üstdə qızılı zolaq `Screen top`; məşqdə cavabdan sonra rəy paneli, sınaqda palet və bitirmə təsdiqi) → `result/[session]` (bayram/sınaq nəticəsi) → `mistakes/[session]` (səhvlərə baxış). "Konspektdə oxu" keçidi `src/lib/konspekt.ts` ilə tapılır.
+- Geri dönməyən əməl (sınağı bitir, hesabı sil, ilk açılışdakı söz) `HoldButton` ilə basıb saxlamaqla təsdiqlənir.
+- Testdən yarıda çıxmaq `leave-sheet` ilə təsdiqlənir (geri düyməsi də, `beforeRemove`). Motivasiya cümləsindəki hər say bazadan gəlir (`stats/today`); "başqası bitirdi" kimi saxta say yazılmır.
+- "Sınaq" və "Təkrar" tabına uzun basanda qısayollar açılır; Fənlər, Təkrar, Profil başlığı sürüşdürəndə kiçilir (`Screen collapse`); axtarış `/search`-dədir (Fənlərin altındakı sətir).
+- **3D məktəb 2026-12-19-da tamamilə çıxarıldı** (`three`, `@react-three/fiber`, `expo-gl` paketləri də): kətan qərarı (UI 2027). Geri qaytarmaq üçün yeni ADR lazımdır; tarixçə `git log -- apps/app/src/school3d`.
 
 ## Məhsul qaydaları (hər ekran üçün məcburi)
 
@@ -89,12 +90,13 @@ Bu qaydalar səthi, şablon ekranların qarşısını alır. Yeni ekran və ya k
 
 ## Dizayn sistemi (dəyişmə, genişləndir)
 
-- Mənbə: `apps/app/src/theme.ts`. İki palitra: `colors` (gecə: dəhliz, giriş, canlı dərs) və `roomColors` (işıqlı sinif: fənn otağı, test, nəticə, konspekt). Qızılı yalnız seçimi və növbəti addımı göstərir.
+- Mənbə: `apps/app/src/theme.ts`. Bir işıqlı palitra (ADR 0013, krem-qızılı): krem fon, ağımtıl kart, tünd qəhvəyi mətn, qızılı başlıq zolağı (`band`). `roomColors` köhnə ad kimi eyni palitranı göstərir. Əsas düymə həmişə tünddür (`btn`); qızılı yalnız zolaq, irəliləyiş və seçimdir. Fənn rəngi: `subjectColor`.
 - Komponentlər yalnız `apps/app/src/components/ui.tsx`-dən: `Screen` (`tab`, `dock`), `Section`, `Card`, `Group`, `ListRow`, `SelectRow`, `Sheet` (modal), `Button`, `Chip`, `Segmented`, `Field`, `Badge`, `Stat`, `Bar`, `Meter`, `StepDock`, `Dock`, `Empty`. Kart içində kart qoyma.
 - Figma faylı (tokenlər, komponentlər, altı ekran; ünvan və vəziyyət `docs/AI_HANDOFF.md`-də) koddan sonra gəlir: mənbə həmişə `theme.ts` və `ui.tsx`-dir.
 - Rəng: komponent daxilində `usePalette()`, stil cədvəli `useSheet(makeStyles)`. Sabit hex yazma.
-- Mətn: `react-native`-in `Text`-i yox, `src/components/Text.tsx` (şrift çəkisini düzgün fayla çevirir). Şriftlər: Fraunces (başlıq), Hanken Grotesk (mətn).
+- Mətn: `react-native`-in `Text`-i yox, `src/components/Text.tsx` (şrift çəkisini düzgün fayla çevirir). Şrift: yalnız Hanken Grotesk (başlıqlar qalın); Fraunces işlənmir.
 - İkon: emoji yox, `Icon` (`src/components/Icon.tsx`).
+- Animasiya: əl ilə yazılmır, hazır bloklardan (`src/components/Motion.tsx`, react-native-reanimated 4, ADR 0014): giriş bloku `entering={enter.list(i)}`, vəziyyət dəyişikliyi CSS keçidi. RN `Animated` yeni kodda işlənmir.
 - Ad hər yerdə "Karyeram Accademy" (iki C, loqodakı kimi).
 
 ## İşin gedişi (addım-addım)

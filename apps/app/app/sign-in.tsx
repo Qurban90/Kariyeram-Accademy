@@ -3,6 +3,7 @@
  * Yeni istifadəçi avtomatik yaradılır; profil DB trigger-i ilə qurulur.
  * Parolla giriş ikinci variantdır (H4); yeni hesab yalnız kodla açılır.
  */
+import { LegalLinks } from '../src/components/LegalLinks'
 import { isEmail, normalizeAzPhone } from '@karyeram/core/src/phone.ts'
 import { useLocalSearchParams } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
@@ -14,6 +15,7 @@ import { t } from '../src/i18n/az'
 import { config } from '../src/config'
 import { ApiFailure, api } from '../src/lib/api'
 import { markWelcomeSeen } from '../src/lib/guest'
+import { readLastAuth, saveLastAuth } from '../src/lib/lastAuth'
 import { passwordSignIn } from '../src/lib/settings'
 import { supabase } from '../src/lib/supabase'
 import { font, space } from '../src/theme'
@@ -47,8 +49,22 @@ export default function SignIn() {
   const [error, setError] = useState<string | null>(null)
   const [left, setLeft] = useState(0)
   const timer = useRef<ReturnType<typeof setInterval> | null>(null)
+  const [last, setLast] = useState<Method | null>(null)
+  const touched = useRef(false)
 
   useEffect(() => () => { if (timer.current) clearInterval(timer.current) }, [])
+  // Son giriş üsulu: nişan göstərilir və tələbə hələ seçməyibsə ekran o üsulla açılır.
+  useEffect(() => {
+    let alive = true
+    void readLastAuth().then((m) => {
+      if (!alive || !m) return
+      const allowed = m === 'phone' ? config.authPhone : config.authEmail
+      if (!allowed) return
+      setLast(m)
+      if (!touched.current) setMethod(m)
+    })
+    return () => { alive = false }
+  }, [])
   const startCountdown = () => {
     setLeft(RESEND_S)
     if (timer.current) clearInterval(timer.current)
@@ -90,6 +106,7 @@ export default function SignIn() {
     const { error: e } = await supabase.auth.verifyOtp(params)
     if (e) { crumb('otp_verify_fail', e.status ?? ''); setBusy(false); setError(authErrorText(e)); return }
     crumb('otp_verify_ok')
+    await saveLastAuth(method)
     // Mövcud hesab çıxış etdikdən sonra qarşılama axınına düşməsin.
     await markWelcomeSeen()
     // Açıq giriş aktı: bu cihazı aktiv et (köhnə cihaz audit ilə deaktiv olur). Razılıq yoxdursa onboarding-dən sonra təkrarlanır.
@@ -118,6 +135,7 @@ export default function SignIn() {
       return
     }
     crumb('pw_signin_ok')
+    await saveLastAuth(method)
     // Mövcud hesab çıxış etdikdən sonra qarşılama axınına düşməsin.
     await markWelcomeSeen()
     // Açıq giriş aktı: bu cihazı aktiv et (köhnə cihaz audit ilə deaktiv olur). Razılıq yoxdursa onboarding-dən sonra təkrarlanır.
@@ -135,14 +153,18 @@ export default function SignIn() {
         <View style={{ gap: space.lg, paddingTop: space.md }}>
           <Lockup variant="row" />
           <H style={st.headline}>{intent === 'save' ? t.auth.saveTagline : t.auth.tagline}</H>
+          <P dim>{t.auth.value}</P>
         </View>
 
         <View style={{ flex: 1, justifyContent: 'flex-end', gap: space.lg }}>
           {!sentTo ? (
             <>
               {config.authPhone && config.authEmail ? (
-                <Segmented value={method} onChange={(m) => { setMethod(m); setFieldErr(null); setError(null) }}
-                  options={[{ value: 'phone', label: t.auth.phoneTab, testID: 'tab-phone', icon: 'phone' }, { value: 'email', label: t.auth.emailTab, testID: 'tab-email', icon: 'mail' }]} />
+                <Segmented value={method} onChange={(m) => { touched.current = true; setMethod(m); setFieldErr(null); setError(null) }}
+                  options={[
+                    { value: 'phone', label: t.auth.phoneTab, testID: 'tab-phone', icon: 'phone', badge: last === 'phone' ? t.auth.lastUsed : undefined },
+                    { value: 'email', label: t.auth.emailTab, testID: 'tab-email', icon: 'mail', badge: last === 'email' ? t.auth.lastUsed : undefined },
+                  ]} />
               ) : null}
               {method === 'phone' ? (
                 <Field testID="phone" label={t.auth.phoneLabel} placeholder={t.auth.phoneHint} value={phone} onChangeText={setPhone}
@@ -156,7 +178,7 @@ export default function SignIn() {
                   <ErrorBox message={error} />
                   <Button testID="send-code" label={t.auth.sendCode} onPress={send} loading={busy} />
                   <Button small variant="quiet" testID="use-password" label={t.pw.useInstead} onPress={() => { setMode('password'); setError(null) }} />
-                  <P dim small>{t.auth.privacyNote}</P>
+                  <LegalLinks lead={t.auth.privacyNote} />
                 </>
               ) : (
                 <>

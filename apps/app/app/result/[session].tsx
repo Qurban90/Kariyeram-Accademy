@@ -1,36 +1,54 @@
-/** Nəticə və icmal: düz/səhv/boş, mövzu üzrə, hər sualın seçilən və düzgün variantı, hər variantın izahı. */
+/**
+ * Nəticə (ADR 0013, kətan D "bayram" və G "sınaq nəticəsi"): qızılı zolaqda böyük nəticə, altında nəticənin mənası
+ * (səhvlər Təkrara düşdü, fənndə neçə mövzu mənimsənib, növbəti mövzu) və mövzular üzrə bölgü. Sualların izahı ayrıca
+ * səhvlərə baxış ekranındadır (`/mistakes/[session]`). Bütün rəqəmlər serverdən gəlir.
+ */
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { router, useLocalSearchParams } from 'expo-router'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
+import RA from 'react-native-reanimated'
+import type Svg from 'react-native-svg'
+import { BandPill } from '../../src/components/Learn'
 import { Text } from '../../src/components/Text'
-import { useScreenGuard } from '../../src/components/ScreenGuard'
 import { MilestoneIcon } from '../../src/components/social'
-import { Badge, Bar, Button, Card, ErrorBox, H, Icon, Loading, P, RoomTheme, Screen, usePalette, useSheet } from '../../src/components/ui'
-import { Watermark } from '../../src/components/Watermark'
+import { enter } from '../../src/components/Motion'
+import { StoryCard } from '../../src/components/StoryCard'
+import { Bar, Button, Card, Dock, ErrorBox, Group, H, Icon, IconButton, ListRow, Loading, P, RoomTheme, Screen, Section, Sheet, usePalette, useSheet } from '../../src/components/ui'
 import { t } from '../../src/i18n/az'
-import { api, ApiFailure, type ReviewItem } from '../../src/lib/api'
+import { api, ApiFailure } from '../../src/lib/api'
+import { pickBonus } from '../../src/lib/bonus'
+import { canShareImage, sharePng } from '../../src/lib/imageShare'
+import { fmtDate } from '../../src/lib/dates'
+import { examLog } from '../../src/lib/examLog'
 import { tapResult } from '../../src/lib/haptics'
+import { pathOf } from '../../src/lib/learning'
 import { msTitle } from '../../src/lib/milestones'
+import { useProgress, useSubjects, useTopics } from '../../src/lib/queries'
 import { rescheduleReminders } from '../../src/lib/reminderSync'
 import { useSettings } from '../../src/lib/settings'
-import { invalidateAfter } from '../../src/lib/social'
-import { font, radius, space, type Palette } from '../../src/theme'
-
-const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F']
+import { invalidateAfter, useMyProfile } from '../../src/lib/social'
+import { font, space, type as fontType, type Palette } from '../../src/theme'
 
 function ResultInner() {
   const colors = usePalette()
   const st = useSheet(makeSt)
-  const { session, subject, from } = useLocalSearchParams<{ session: string; subject?: string; from?: string }>()
-  useScreenGuard('review')
+  const { session, subject, from, topic } = useLocalSearchParams<{ session: string; subject?: string; from?: string; topic?: string }>()
   const res = useQuery({ queryKey: ['result', session], queryFn: () => api.finish(session) })
-  const rev = useQuery({ queryKey: ['review', session], queryFn: () => api.review(session) })
-  const [busy, setBusy] = useState(false)
+  const subjects = useSubjects()
+  const topics = useTopics(subject || undefined)
+  const progress = useProgress()
+  const me = useMyProfile()
+  const [busy, setBusy] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const qc = useQueryClient()
   const settings = useSettings()
   const finished = useRef(false)
+  const review = useQuery({ queryKey: ['review', session], queryFn: () => api.review(session), enabled: !!res.data && res.data.mode !== 'exam' })
+  const bonus = useMemo(() => (review.data ? pickBonus(review.data.items, session) : null), [review.data, session])
+  const [story, setStory] = useState(false)
+  const [storyErr, setStoryErr] = useState<string | null>(null)
+  const storyRef = useRef<Svg>(null)
   const buzzed = useRef(false)
 
   useEffect(() => {
@@ -40,6 +58,8 @@ function ResultInner() {
       void invalidateAfter(qc, { kind: 'sessionFinish' })
         .then(() => rescheduleReminders(qc))
         .catch(() => {})
+      void progress.refetch()
+      void me.refetch()
     }
     if ((res.data.milestones?.length ?? 0) > 0 && !buzzed.current) {
       buzzed.current = true
@@ -47,135 +67,188 @@ function ResultInner() {
     }
   }, [res.data, qc])
 
+  // Fənnin yolu: neçə mövzu mənimsənib və növbəti mövzu (bitən mövzudan sonra gələn ilk açıq, mənimsənməmiş mövzu).
+  const path = useMemo(() => pathOf(topics.data ?? [], progress.data ?? []), [topics.data, progress.data])
+  const at = topic ? path.findIndex((n) => n.id === topic) : -1
+  const next = (at >= 0 ? path.slice(at + 1).find((n) => n.open && n.level < 3) : undefined) ?? path.find((n) => n.current && n.id !== topic)
+
   if (res.isLoading) return <Screen back title={t.result.title}><Loading /></Screen>
   if (res.error || !res.data) return <Screen back title={t.result.title}><ErrorBox message={(res.error as Error)?.message} onRetry={() => res.refetch()} /></Screen>
   const r = res.data
-  const tone = r.percent >= 80 ? colors.ok : r.percent >= 50 ? colors.warn : colors.bad
+  const exam = r.mode === 'exam'
   const ms = r.milestones ?? []
+  const misses = r.wrong + r.blank
+  const subjectName = subjects.data?.find((s) => s.id === subject)?.name ?? ''
+  const topicName = topic ? (topics.data ?? []).find((x) => x.id === topic)?.name : undefined
+  const streak = me.data?.stats?.streak_current ?? 0
+  const mastered = path.filter((n) => n.level === 3).length
+  const byTopic = Object.entries(r.by_topic)
+  const marks = exam ? [...examLog(session).marks].sort((a, b) => a - b) : []
 
   const toRoom = () => {
     // Test hansı ekrandan başlanıbsa o ekran hələ altdadır: geri qayıdırıq ki, tab ikinci dəfə açılmasın.
-    if ((from === 'room' || from === 'home' || from === 'review') && router.canGoBack()) router.back()
+    if ((from === 'room' || from === 'home' || from === 'review' || from === 'exam') && router.canGoBack()) router.back()
     else if (from === 'review') router.replace('/review')
+    else if (from === 'exam') router.replace('/exam')
     else if (from === 'home' || !subject) router.replace('/')
     else router.replace({ pathname: '/room/[subject]', params: { subject } })
   }
-
-  const retryMistakes = async () => {
-    if (!subject) return
-    setBusy(true); setErr(null)
+  const start = async (key: string, b: { mode: 'topic' | 'mistakes'; topicIds?: string[]; size: number }) => {
+    if (!subject || busy) return
+    setBusy(key); setErr(null)
     try {
-      const s = await api.start({ subject, mode: 'mistakes', size: 20 })
-      router.replace({ pathname: '/test/[session]', params: { session: s.session_id, subject, from: from ?? '' } })
+      const s = await api.start({ subject, ...b })
+      const tp = b.topicIds?.length === 1 ? b.topicIds[0]! : ''
+      router.replace({ pathname: '/test/[session]', params: { session: s.session_id, subject, from: from ?? '', topic: tp } })
     } catch (e) {
       setErr(e instanceof ApiFailure ? e.message : String(e))
-    } finally { setBusy(false) }
+    } finally { setBusy(null) }
   }
+  const shareStory = () => {
+    setStoryErr(null)
+    if (!canShareImage) { setStoryErr(t.story.webOnly); return }
+    const svg = storyRef.current
+    if (!svg) { setStoryErr(t.story.failed); return }
+    try {
+      svg.toDataURL((b64) => { void sharePng(b64, `karyeram-netice-${session.slice(0, 8)}`, t.story.title).then((ok) => { if (!ok) setStoryErr(t.story.failed) }) }, { width: 1080, height: 1920 })
+    } catch { setStoryErr(t.story.failed) }
+  }
+  const seeMistakes = () => router.push({ pathname: '/mistakes/[session]', params: { session, subject: subject ?? '' } })
+  const goNext = next ? () => start('next', { mode: 'topic', topicIds: [next.id], size: 10 }) : null
+
+  const heading = exam
+    ? t.done.examTitle(subjectName, fmtDate(new Date().toISOString()))
+    : topicName ? t.done.topicDone(topicName) : t.done.sessionDone(subjectName, t.done.modes[r.mode] ?? '')
+
+  const top = (
+    <View style={st.hero}>
+      <View style={st.heroTop}>
+        <IconButton testID="result-close" icon="x" label={t.common.back} onPress={toRoom} />
+        <Text style={st.heading} numberOfLines={2} accessibilityRole="header">{heading}</Text>
+      </View>
+      <RA.View entering={enter.pop(120)} style={st.scoreRow} accessible accessibilityLabel={`${r.correct} / ${r.total}. ${t.done.percent(Math.round(r.percent))}`}>
+        <Text style={st.score} testID="score">{r.correct}</Text>
+        <Text style={st.scoreOf}>{exam ? t.done.examOf(r.total) : t.done.of(r.total)}</Text>
+      </RA.View>
+      <RA.View entering={enter.up(320)} style={st.pills}>
+        <BandPill testID="percent" icon="target" label={t.done.percent(Math.round(r.percent))} />
+        {streak > 0 ? <BandPill dark icon="flame" label={t.path.streakPill(streak)} /> : null}
+      </RA.View>
+    </View>
+  )
+
+  const primary = misses > 0
+    ? <Button testID="see-mistakes" label={t.done.seeMistakes(misses)} onPress={seeMistakes} style={st.dockBtn} />
+    : goNext && !exam
+      ? <Button testID="next-topic" label={t.done.nextTopic} loading={busy === 'next'} onPress={goNext} style={st.dockBtn} />
+      : <Button testID="result-back" label={exam ? t.done.backExam : t.result.backHome} onPress={toRoom} style={st.dockBtn} />
+  const secondary = misses > 0
+    ? (goNext && !exam
+        ? <Button testID="next-topic" variant="quiet" label={t.done.nextTopic} loading={busy === 'next'} onPress={goNext} />
+        : <Button testID="result-back" variant="quiet" label={exam ? t.done.backExam : t.result.backHome} onPress={toRoom} />)
+    : goNext && !exam ? <Button testID="result-back" variant="quiet" label={t.result.backHome} onPress={toRoom} /> : null
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.board }}>
-      <Screen back={toRoom} title={t.result.title}>
-        <Card style={{ alignItems: 'center', paddingVertical: space.xl }} tone="gold">
-          <Text style={[st.pct, { color: tone }]} testID="percent">{r.percent}%</Text>
-          <View style={st.row}>
-            <Stat label={t.result.correct} value={r.correct} color={colors.ok} />
-            <Stat label={t.result.wrong} value={r.wrong} color={colors.bad} />
-            <Stat label={t.result.blank} value={r.blank} color={colors.chalkDim} />
+    <Screen top={top} dock={<Dock>{primary}{secondary}</Dock>}>
+      <ErrorBox message={err} />
+      <RA.View entering={enter.list(2)}>
+      <Group>
+        <ListRow icon="repeat" title={misses > 0 ? t.done.mistakesAdded(misses) : t.done.noMistakes} />
+        {!exam && subject && path.length ? (
+          <View style={st.pathRow}>
+            <View style={st.pathHead}>
+              <Icon name="flag" size={18} color={colors.goldBright} />
+              <Text style={st.pathName} numberOfLines={1}>{subjectName}</Text>
+              <Text style={st.pathNum}>{t.done.subjectTopics(mastered, path.length)}</Text>
+            </View>
+            <Bar value={(100 * mastered) / path.length} color={colors.btn} />
           </View>
-        </Card>
+        ) : null}
+        {!exam && next ? <ListRow testID="next-row" icon="chevron" title={t.done.next(next.name)} onPress={goNext ?? undefined} /> : null}
+        {r.wrong + r.blank > 0 && subject && !exam ? (
+          <ListRow testID="retry-mistakes" icon="shuffle" title={t.result.retryMistakes} onPress={() => start('mis', { mode: 'mistakes', size: 20 })} />
+        ) : null}
+        <ListRow testID="all-questions" icon="bookOpen" title={t.done.allQuestions}
+          onPress={() => router.push({ pathname: '/mistakes/[session]', params: { session, subject: subject ?? '', all: '1' } })} />
+        <ListRow testID="story-open" icon="share" title={t.story.row} sub={t.story.rowSub} onPress={() => { setStoryErr(null); setStory(true) }} />
+      </Group>
+      </RA.View>
 
-        {ms.length > 0 ? (
-          <Card tone="gold" testID="new-milestones">
-            <H level={3}>{t.ms.newTitle}</H>
-            {ms.map((m) => (
-              <View key={m.id} style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-                <MilestoneIcon kind={m.kind} />
-                <P style={{ flex: 1 }}>{msTitle(m)}</P>
+      {bonus ? (
+        <RA.View entering={enter.list(4)}>
+        <Card tone="gold" testID="bonus-card">
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+            <Icon name="star" size={18} color={colors.goldBright} />
+            <H level={3}>{t.bonus.title}</H>
+          </View>
+          <P dim small>{t.bonus.sub(bonus.topic)}</P>
+          <P>{bonus.text}</P>
+          {bonus.lawRef ? <P dim small>{t.test.lawRef}: {bonus.lawRef}</P> : null}
+        </Card>
+        </RA.View>
+      ) : null}
+
+      {marks.length ? <P dim small>{t.done.examMarked(marks.join(', '))}</P> : null}
+
+      {ms.length > 0 ? (
+        <Card tone="gold" testID="new-milestones">
+          <H level={3}>{t.ms.newTitle}</H>
+          {ms.map((m) => (
+            <View key={m.id} style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
+              <MilestoneIcon kind={m.kind} />
+              <P style={{ flex: 1 }}>{msTitle(m)}</P>
+            </View>
+          ))}
+          {settings.data ? (
+            <P dim small>{settings.data.show_in_feed ? t.ms.newFeed : t.ms.newProfile}</P>
+          ) : settings.isError ? (
+            <P dim small>{t.ms.newProfile}</P>
+          ) : null}
+        </Card>
+      ) : null}
+
+      {byTopic.length > 1 || exam ? (
+        <Section title={t.result.byTopic}>
+          <Group>
+            {byTopic.map(([id, x]) => (
+              <View key={id} style={st.topicRow}>
+                <View style={st.pathHead}>
+                  <Text style={st.pathName} numberOfLines={2}>{x.name}</Text>
+                  <Text style={st.pathNum}>{x.correct} / {x.total}</Text>
+                </View>
+                <Bar value={x.total ? (100 * x.correct) / x.total : 0} color={x.correct / Math.max(1, x.total) >= 0.7 ? colors.ok : colors.warn} />
               </View>
             ))}
-            {settings.data ? (
-              <P dim small>{settings.data.show_in_feed ? t.ms.newFeed : t.ms.newProfile}</P>
-            ) : settings.isError ? (
-              <P dim small>{t.ms.newProfile}</P>
-            ) : null}
-          </Card>
-        ) : null}
-
-        <H level={2}>{t.result.byTopic}</H>
-        {Object.entries(r.by_topic).map(([id, x]) => (
-          <View key={id} style={{ gap: 4 }}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-              <P small>{x.name}</P><P small dim>{x.correct}/{x.total}</P>
-            </View>
-            <Bar value={x.total ? (100 * x.correct) / x.total : 0} color={x.correct / Math.max(1, x.total) >= 0.7 ? colors.ok : colors.warn} />
-          </View>
-        ))}
-
-        <ErrorBox message={err} />
-        {r.wrong + r.blank > 0 && subject ? <Button testID="retry-mistakes" label={t.result.retryMistakes} onPress={retryMistakes} loading={busy} /> : null}
-        <Button variant="ghost" testID="result-back" label={from === 'home' || from === 'review' ? t.result.backHome : t.result.backToRoom} onPress={toRoom} />
-
-        <H level={2}>{t.result.review}</H>
-        {rev.isLoading && <Loading />}
-        <ErrorBox message={rev.error ? (rev.error as Error).message : null} onRetry={() => rev.refetch()} />
-        {(rev.data?.items ?? []).map((it) => <ReviewCard key={it.question_id} it={it} />)}
-      </Screen>
-      <Watermark value={rev.data?.watermark} />
-    </View>
-  )
-}
-
-function Stat({ label, value, color }: { label: string; value: number; color: string }) {
-  const colors = usePalette()
-  const st = useSheet(makeSt)
-  return (
-    <View style={{ alignItems: 'center', minWidth: 72 }}>
-      <Text style={{ color, fontSize: font.title, fontFamily: font.serif, fontVariant: ['tabular-nums'] }}>{value}</Text>
-      <P dim small>{label}</P>
-    </View>
-  )
-}
-
-function ReviewCard({ it }: { it: ReviewItem }) {
-  const colors = usePalette()
-  const st = useSheet(makeSt)
-  return (
-    <Card tone={it.trap ? 'trap' : 'plain'} testID={`review-${it.position}`}>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: space.sm }}>
-        <P small dim>{it.position}. {it.topic}</P>
-        <Icon name={it.correct ? 'check' : it.chosen_display === null ? 'minus' : 'x'} size={18} strokeWidth={2.4}
-          color={it.correct ? colors.ok : it.chosen_display === null ? colors.warn : colors.bad} />
-      </View>
-      {it.trap && <Badge tone="trap" icon="alert" label={t.test.trap} />}
-      <Text style={st.stem} selectable={false}>{it.stem}</Text>
-      {it.options.map((o, i) => {
-        const right = i === it.correct_display, mine = i === it.chosen_display
-        return (
-          <View key={i} style={[st.opt, right && { borderColor: colors.ok }, mine && !right && { borderColor: colors.bad }]}>
-            <Text style={[st.optTxt, right && { color: colors.ok }, mine && !right && { color: colors.bad }]} selectable={false}>
-              {LETTERS[i]}. {o}{mine ? `  (${t.result.yourAnswer})` : ''}
-            </Text>
-            {it.option_explanations[i] ? <Text style={st.exp}>{it.option_explanations[i]}</Text> : null}
-          </View>
-        )
-      })}
-      {it.chosen_display === null && <P small dim>{t.result.noAnswer}</P>}
-      {it.explanation ? <P small><Text style={{ fontWeight: '700' }}>{t.test.explanation}: </Text>{it.explanation}</P> : null}
-      {it.law_ref ? <P small dim>{t.test.lawRef}: {it.law_ref}</P> : null}
-    </Card>
+          </Group>
+        </Section>
+      ) : null}
+      <Sheet testID="story-sheet" visible={story} title={t.story.title} onClose={() => setStory(false)}>
+        <View style={{ alignItems: 'center' }}>
+          <StoryCard ref={storyRef} width={216} data={{ heading, correct: r.correct, total: r.total, percent: r.percent, streak, exam }} />
+        </View>
+        <ErrorBox message={storyErr} />
+        <Button testID="story-share" icon="share" label={t.story.share} onPress={shareStory} />
+      </Sheet>
+    </Screen>
   )
 }
 
 const makeSt = (colors: Palette) => StyleSheet.create({
-  pct: { fontSize: 64, lineHeight: 72, fontFamily: font.serif, fontVariant: ['tabular-nums'], letterSpacing: -1 },
-  row: { flexDirection: 'row', gap: space.xl, justifyContent: 'center' },
-  stem: { color: colors.ivory, fontSize: font.body, fontWeight: '500', lineHeight: 24 },
-  opt: { borderWidth: 1, borderColor: colors.line, borderRadius: radius.md, padding: space.md, gap: 3 },
-  optTxt: { color: colors.ivory, fontSize: font.small, lineHeight: 20 },
-  exp: { color: colors.ivoryDim, fontSize: font.tiny + 1, lineHeight: 18 },
+  hero: { gap: space.md, paddingBottom: space.sm },
+  heroTop: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  heading: { flex: 1, color: colors.onBand, fontSize: font.body, fontWeight: '700', lineHeight: 21 },
+  scoreRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', gap: 4, paddingTop: space.sm },
+  score: { color: colors.onBand, fontFamily: fontType.bold, fontSize: 84, lineHeight: 92, letterSpacing: -2, fontVariant: ['tabular-nums'] },
+  scoreOf: { color: colors.onBand, fontSize: 30, fontWeight: '600', opacity: 0.65, fontVariant: ['tabular-nums'] },
+  pills: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, justifyContent: 'center' },
+  dockBtn: { minHeight: 54 },
+  pathRow: { paddingHorizontal: space.lg, paddingVertical: space.md + 2, gap: space.sm },
+  topicRow: { paddingHorizontal: space.lg, paddingVertical: space.md, gap: space.sm },
+  pathHead: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  pathName: { flex: 1, color: colors.ivory, fontSize: font.body - 1, fontWeight: '600' },
+  pathNum: { color: colors.ivory, fontSize: font.small, fontWeight: '700', fontVariant: ['tabular-nums'] },
 })
 
-/** Qapının arxası işıqlı sinifdir: bu ekran sinif palitrası ilə açılır. */
 export default function Result() {
   return <RoomTheme><ResultInner /></RoomTheme>
 }

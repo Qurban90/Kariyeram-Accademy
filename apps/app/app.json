@@ -5,12 +5,12 @@
     "scheme": "karyeram",
     "version": "1.0.0",
     "orientation": "default",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "light",
     "icon": "./assets/icon.png",
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#0B0A09"
+      "backgroundColor": "#F8F1E3"
     },
     "ios": {
       "bundleIdentifier": "az.karyeram.accademy",
@@ -40,6 +40,7 @@
     },
     "plugins": [
       "expo-router",
+      "./plugins/withCmakeVersion",
       "expo-secure-store",
       "expo-font",
       "expo-sharing",

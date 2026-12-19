@@ -158,6 +158,8 @@ export interface ReviewItem {
   position: number; question_id: string; topic: string; stem: string; options: string[]
   chosen_display: number | null; correct_display: number; correct: boolean
   explanation: string; option_explanations: string[]; trap: boolean; law_ref: string | null
+  /** Digər tələbələrin bu suala cavabları (20-dən azdırsa və ya köhnə serverdə yoxdur/null). */
+  others?: { n: number; pct: number } | null
 }
 
 export interface LiveJoin {
@@ -305,6 +307,7 @@ export const api = {
   review: (session: string) => call<{ watermark: number | string; items: ReviewItem[] }>('session/review', { session }),
   /** Mövzu üzrə saylar (dərc olunmuş, görülmüş, düz, təkrar vaxtı çatmış). Sual mətni yoxdur. */
   progress: () => call<{ topics: TopicProgress[] }>('progress'),
+  todayFinishers: (subject: string) => call<{ finishers: number }>('stats/today', { subject }),
   reportQuestion: (question: string, reason: ReportReason, note?: string) =>
     call<{ ok: boolean }>('question/report', note ? { question, reason, note } : { question, reason }),
   staffReports: (subject?: string) => call<{ reports: QuestionReportRow[] }>('staff/reports', subject ? { subject } : {}),

@@ -80,7 +80,7 @@ npx supabase functions deploy api
 npx supabase functions deploy livekit-webhook --no-verify-jwt
 ```
 
-`APP_ORIGINS` boş qalarsa CORS `*` olur (risk R-08) — istehsalda mütləq təyin edin.
+`APP_ORIGINS` boş qalarsa `Access-Control-Allow-Origin` başlığı **ümumiyyətlə göndərilmir** (R-08, 2026-11-20-dən): native tətbiq işləyir, amma **brauzer veb tətbiqin bütün Edge API sorğularını bloklayır** (giriş və PostgREST işləyir, testlər, irəliləyiş, mini test işləmir). Veb üçün məcburidir: GitHub → Settings → Secrets and variables → Actions → Variables → `APP_ORIGINS` = veb tətbiqin mənbəyi (yolsuz, məs. `https://qurban90.github.io`; bir neçəsi vergüllə), sonra `deploy-backend`. Yoxlama: `curl -s -D - -o /dev/null -X OPTIONS "$URL/functions/v1/api/health" -H 'origin: <veb mənbəyi>' -H 'access-control-request-method: POST'` cavabında `access-control-allow-origin` olmalıdır.
 İlk deploy-da yoxlanmalı: funksiyaların `packages/core` və `_vendor/ts-fsrs`-i düzgün paketləməsi (`deno.json` importları).
 
 ## 3. LiveKit

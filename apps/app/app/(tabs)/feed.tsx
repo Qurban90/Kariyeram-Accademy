@@ -10,6 +10,7 @@ import { Button, Card, Empty, ErrorBox, Group, IconButton, ListRow, P, Screen, T
 import { t } from '../../src/i18n/az'
 import { errorMessage } from '../../src/lib/errorMsg'
 import { useSettings } from '../../src/lib/settings'
+import { nextCompact, setTabCompact } from '../../src/lib/tabBarMode'
 import { useFeed, useMyProfile, useSocialSummary, type FeedItem } from '../../src/lib/social'
 import { space, type Palette } from '../../src/theme'
 
@@ -73,6 +74,10 @@ function FeedSkeleton() {
 }
 
 export default function FeedScreen() {
+  const lastY = useRef(0)
+  const compactNow = useRef(false)
+  // Ekrandan çıxanda tab bar adi halına qayıdır (başqa tablarda yığcam qalmasın).
+  useFocusEffect(useCallback(() => () => { compactNow.current = false; lastY.current = 0; setTabCompact(false) }, []))
   const colors = usePalette()
   const s = useSheet(makeStyles)
   const feed = useFeed()
@@ -226,6 +231,14 @@ export default function FeedScreen() {
         contentContainerStyle={s.content}
         onEndReachedThreshold={0.5}
         onEndReached={handleEndReached}
+        // Uzun lent: aşağı sürüşəndə tab bar yığcamlaşır, yuxarı sürüşəndə qayıdır.
+        scrollEventThrottle={32}
+        onScroll={(e) => {
+          const y = e.nativeEvent.contentOffset.y
+          compactNow.current = nextCompact(lastY.current, y, compactNow.current)
+          setTabCompact(compactNow.current)
+          lastY.current = y
+        }}
         refreshControl={
           <RefreshControl
             refreshing={feed.isRefetching && !feed.isFetchingNextPage}

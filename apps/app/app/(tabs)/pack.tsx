@@ -2,12 +2,10 @@
  * Paket: hazırkı status və pulsuz versiya ilə paketin müqayisəsi.
  * Tətbiqdə qiymət, alış düyməsi, mağaza keçidi və kod sahəsi yoxdur (mağaza qaydaları, H2).
  */
-import { router } from 'expo-router'
 import { Card, ErrorBox, Group, H, ListRow, Loading, P, Screen, Section } from '../../src/components/ui'
 import { t } from '../../src/i18n/az'
 import { fmtDate } from '../../src/lib/dates'
 import { isFreeAccess, useEnrollments, useSubjects } from '../../src/lib/queries'
-import { view3dSupported } from '../../src/lib/view3d'
 
 export default function Pack() {
   const enr = useEnrollments()
@@ -56,13 +54,6 @@ export default function Pack() {
         </Group>
       </Section>
 
-      {view3dSupported ? (
-        <Section title={t.pack.more}>
-          <Group>
-            <ListRow testID="toggle-3d" icon="cube" title={t.pack.tour} sub={t.pack.tourSub} onPress={() => router.push('/school')} />
-          </Group>
-        </Section>
-      ) : null}
     </Screen>
   )
 }

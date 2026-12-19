@@ -1,27 +1,28 @@
 /**
- * Əsas ekran. Yuxarıda yalnız oxunan vəziyyət (hazırlıq, seriya), ortada fənlər,
+ * Əsas ekran (ADR 0013): qızılı zolaqda seriya və hazırlıq, ortada fənnin mövzu yolu ("sən buradasan"),
  * altda baş barmağın çatdığı yerdə tək "növbəti addım". Bütün rəqəmlər bazadan gəlir.
  */
 import { useQueryClient } from '@tanstack/react-query'
 import { router, useFocusEffect } from 'expo-router'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { StyleSheet, View } from 'react-native'
+import { Pressable, StyleSheet, View } from 'react-native'
 import { CoachMark, type TourStep } from '../../src/components/CoachMark'
 import { SyncPendingRow } from '../../src/components/GuestSync'
-import { Badge, ErrorBox, Group, Icon, ListRow, Loading, Meter, Screen, Section, StepDock, Text, usePalette, useSheet } from '../../src/components/ui'
+import { BandMeter, BandPill, TopicPath } from '../../src/components/Learn'
+import { Badge, Button, Chip, ErrorBox, Field, Group, ListRow, Loading, Screen, Sheet, StepDock, Text, usePalette, useSheet } from '../../src/components/ui'
 import { t } from '../../src/i18n/az'
 import { ApiFailure } from '../../src/lib/api'
 import { useAuth } from '../../src/lib/auth'
 import { crumb } from '../../src/lib/diag'
-import { bySubject, nextStep, readiness, reviewSize } from '../../src/lib/learning'
+import { daysUntil, maskDate, parseDate, useExamDate } from '../../src/lib/examDate'
+import { bySubject, nextStep, pathOf, readiness, reviewSize, type PathNode } from '../../src/lib/learning'
 import { progressFrom } from '../../src/lib/progress'
-import { useActiveSession, useDiary, useLiveSessions, useProgress, useSubjects } from '../../src/lib/queries'
+import { useActiveSession, useDiary, useLiveSessions, useProgress, useSubjects, useTopics } from '../../src/lib/queries'
 import { rescheduleReminders } from '../../src/lib/reminderSync'
 import { useMyProfile } from '../../src/lib/social'
 import { startTest } from '../../src/lib/startTest'
 import { takeTourReplay } from '../../src/lib/tour'
 import { markTourDone, readTourFlag, shouldShowTour } from '../../src/lib/tourState'
-import { setView3d } from '../../src/lib/view3d'
 import { font, space, type as fontType, type Palette } from '../../src/theme'
 
 /** Lokal bitmiş tur statusunu serverə təkrar göndərməyin bir dəfəlik qoruyucusu. */
@@ -39,10 +40,16 @@ export default function Home() {
   const diary = useDiary()
   const live = useLiveSessions()
   const me = useMyProfile()
+  const topics = useTopics()
   const qc = useQueryClient()
+  const [pick, setPick] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [tourOn, setTourOn] = useState(false)
+  const exam = useExamDate()
+  const [dateOpen, setDateOpen] = useState(false)
+  const [dateTxt, setDateTxt] = useState('')
+  const [dateErr, setDateErr] = useState<string | null>(null)
 
   const HOME_TOUR = useMemo<TourStep[]>(() => [
     { target: 'subjects', title: t.tour.subjectsTitle, body: t.tour.subjectsBody, shape: 'rect' },
@@ -50,9 +57,8 @@ export default function Home() {
     { target: 'avatar', title: t.tour.avatarTitle, body: t.tour.avatarBody, shape: 'circle' },
   ], [])
 
-  // Testdən və ya 3D turdan qayıdanda rəqəmlər təzələnir; 3D rejimi bu ekranda həmişə sönülüdür.
+  // Testdən qayıdanda rəqəmlər təzələnir.
   useFocusEffect(useCallback(() => {
-    setView3d(false)
     void active.refetch(); void progress.refetch(); void diary.refetch(); void me.refetch()
     void rescheduleReminders(qc)
   }, [active.refetch, progress.refetch, diary.refetch, me.refetch, qc]))
@@ -96,7 +102,7 @@ export default function Home() {
   const first = profile?.display_name?.split(' ')[0] || ''
   const title = first ? t.hall.greeting(first) : t.home.hello
 
-  if (loading) return <Screen tab avatar title={title}><Loading /></Screen>
+  if (loading) return <Screen tab avatar title={title} band={null}><Loading /></Screen>
 
   const list = subjects.data ?? []
   const withContent = list.filter((s) => (per.get(s.id)?.total ?? 0) > 0)
@@ -141,39 +147,56 @@ export default function Home() {
     )
   }
 
-  return (
-    <Screen tab avatar title={title} dock={dock}>
-      {streak !== null ? (
-        <Badge testID="streak" tone={streak ? 'gold' : 'neutral'} icon="flame" label={streak ? t.diary.streak(streak) : t.home.streakNone} />
-      ) : null}
-      <Meter testID="readiness" label={t.home.readiness} value={readiness(rows)}
-        caption={seen ? t.home.readinessSub(correct, seen) : t.home.readinessNone} />
+  // Yol: seçilmiş fənn (defolt: növbəti addımın fənni, yoxsa məzmunu olan ilk fənn).
+  const pathSubject = (pick && withContent.some((s) => s.id === pick) ? pick : null)
+    ?? (step && 'subjectId' in step && withContent.some((s) => s.id === step.subjectId) ? step.subjectId : withContent[0]?.id ?? null)
+  const nodes = pathSubject ? pathOf((topics.data ?? []).filter((x) => x.subject_id === pathSubject), rows) : []
+  const curIdx = Math.max(0, nodes.findIndex((n) => n.current))
+  const from = Math.max(0, Math.min(curIdx - 1, nodes.length - 6))
+  const shown = nodes.slice(from, from + 6)
+  const rest = nodes.length - (from + shown.length)
+  const openNode = (n: PathNode) => {
+    if (!pathSubject) return
+    if (!n.open) { router.push('/pack'); return }
+    void run(() => startTest({ subject: pathSubject, mode: 'topic', topicIds: [n.id], size: 10 }, 'home'))
+  }
 
+  const band = (
+    <>
+      <View style={st.pills}>
+        {streak !== null ? <BandPill testID="streak" dark={streak > 0} icon="flame" label={streak ? t.path.streakPill(streak) : t.home.streakNone} /> : null}
+        <Pressable testID="exam-date" accessibilityRole="button" onPress={() => { setDateTxt(''); setDateErr(null); setDateOpen(true) }}
+          accessibilityLabel={exam.date ? t.home.examIn(daysUntil(exam.date)) : t.home.examSet}>
+          <BandPill icon="calendar" label={exam.date ? t.home.examIn(daysUntil(exam.date)) : t.home.examSet} />
+        </Pressable>
+        {liveNow ? <BandPill icon="volume" label={t.home.liveNow} /> : null}
+      </View>
+      <BandMeter testID="readiness" label={t.home.readiness} value={readiness(rows)}
+        caption={seen ? t.home.readinessSub(correct, seen) : t.home.readinessNone} />
+    </>
+  )
+
+  return (
+    <Screen tab avatar title={title} dock={dock} band={band}>
       <ErrorBox message={subjects.error ? (subjects.error as Error).message : progress.error ? (progress.error as Error).message : err}
         onRetry={subjects.error || progress.error ? () => { void subjects.refetch(); void progress.refetch() } : undefined} />
 
       <SyncPendingRow />
 
-      {withContent.length > 0 ? (
-        <Section title={t.home.subjects}>
-          <Group>
-            {withContent.map((s) => {
-              const p = per.get(s.id)
-              if (!p) return null
-              return (
-                <ListRow key={s.id} testID={`door-${s.id}`} title={s.name}
-                  sub={t.home.subjectSub(p.topics, p.seen)}
-                  right={(
-                    <View style={st.right}>
-                      <Text style={st.pct}>{p.percent}%</Text>
-                      <Icon name="chevron" size={18} color={colors.ivoryFaint} />
-                    </View>
-                  )}
-                  onPress={() => router.push({ pathname: '/room/[subject]', params: { subject: s.id } })} />
-              )
-            })}
-          </Group>
-        </Section>
+      {pathSubject ? (
+        <View style={{ gap: space.md }}>
+          <View style={st.pathHead}>
+            <Text accessibilityRole="header" style={st.pathTitle} numberOfLines={1}>{t.path.title(name(pathSubject))}</Text>
+            <Text testID={`door-${pathSubject}`} accessibilityRole="link" onPress={() => router.push({ pathname: '/room/[subject]', params: { subject: pathSubject } })} style={st.link}>{t.path.openRoom}</Text>
+          </View>
+          {withContent.length > 1 ? (
+            <View style={st.chips}>
+              {withContent.map((s) => <Chip key={s.id} testID={`path-subject-${s.id}`} label={s.name} selected={s.id === pathSubject} onPress={() => setPick(s.id)} />)}
+            </View>
+          ) : null}
+          {shown.length ? <TopicPath nodes={shown} start={from} onPick={openNode} /> : <Loading />}
+          {rest > 0 ? <Text style={st.more}>{t.path.more(rest)}</Text> : null}
+        </View>
       ) : null}
 
       {hasLive ? (
@@ -183,12 +206,27 @@ export default function Home() {
         </Group>
       ) : null}
 
+      <Sheet testID="exam-date-sheet" visible={dateOpen} title={t.welcome.dateQ} onClose={() => setDateOpen(false)}>
+        <Field testID="exam-date-field" label={t.welcome.dateLabel} placeholder="24.01.2027" value={dateTxt} error={dateErr} keyboardType="number-pad" maxLength={10}
+          onChangeText={(v) => { setDateTxt(maskDate(v)); setDateErr(null) }} />
+        <Button testID="exam-date-save" label={t.common.save} disabled={dateTxt.length < 10} onPress={() => {
+          const iso = parseDate(dateTxt)
+          if (!iso) { setDateErr(t.welcome.dateBad); return }
+          void exam.set(iso); setDateOpen(false)
+        }} />
+        {exam.date ? <Button testID="exam-date-clear" variant="quiet" label={t.home.examClear} onPress={() => { void exam.set(null); setDateOpen(false) }} /> : null}
+      </Sheet>
+
       {tourOn ? <CoachMark steps={HOME_TOUR} onClose={() => { setTourOn(false); void markTourDone() }} onUnavailable={() => setTourOn(false)} /> : null}
     </Screen>
   )
 }
 
 const makeSt = (colors: Palette) => StyleSheet.create({
-  right: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  pct: { color: colors.ivoryDim, fontFamily: fontType.semibold, fontSize: font.body, fontVariant: ['tabular-nums'] },
+  pills: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  pathHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md },
+  pathTitle: { flex: 1, color: colors.ivory, fontFamily: fontType.display, fontSize: 18, letterSpacing: -0.2 },
+  link: { color: colors.goldBright, fontWeight: '700', fontSize: font.small, paddingVertical: space.sm },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  more: { color: colors.ivoryFaint, fontSize: font.small, paddingLeft: 56 },
 })

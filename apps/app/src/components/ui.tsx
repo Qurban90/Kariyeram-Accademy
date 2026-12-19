@@ -1,20 +1,22 @@
 /**
  * Ortaq UI elementləri. Hər interaktiv element: accessibilityRole, label və ≥44px toxunma sahəsi.
- * Vizual qayda: səthlər sakit və tünddür, qızılı yalnız seçimi və növbəti addımı göstərir (bax theme.ts).
+ * Vizual qayda (ADR 0013): krem fon, ağımtıl kart, əsas düymə tünd; qızılı yalnız zolaq, irəliləyiş və seçimdir.
  */
 import { router } from 'expo-router'
-import { useContext, useRef, useState, type ComponentRef, type ReactNode } from 'react'
+import { useContext, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react'
 import {
-  ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions,
+  AccessibilityInfo, ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions,
   type StyleProp, type TextInputProps, type TextStyle, type ViewStyle,
 } from 'react-native'
-import { SafeAreaView } from 'react-native-safe-area-context'
+import RA, { interpolate, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from 'react-native-reanimated'
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { t } from '../i18n/az'
 import { useTourTarget, type TourTarget } from '../lib/tour'
 import { StatusBar } from 'expo-status-bar'
 import { font, fx, fxOf, radius, roomColors, space, touch, type, type Palette } from '../theme'
 import { ProfileAvatar } from './Avatar'
 import { Icon, type IconName } from './Icon'
+import { PULSE, enter, springCurve } from './Motion'
 import { KeyboardFocusContext, useKeyboardScroll } from './KeyboardScroll'
 import { Text } from './Text'
 import { usePalette, useSheet } from './Theme'
@@ -23,9 +25,26 @@ export { Icon, type IconName } from './Icon'
 export { Text } from './Text'
 export { RoomTheme, usePalette, useSheet } from './Theme'
 
+/* ───────────────────────── Hərəkət ───────────────────────── */
+
+/** Təsdiq nəbzi (Instagram analizi 2, §3; blok `PULSE`, `Motion.tsx`): `beat` dəyişəndə uşaq element bir dəfə yüngül böyüyüb qayıdır. */
+export function Pulse({ beat, children, style }: { beat: unknown; children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  const [n, setN] = useState(0)
+  const first = useRef(true)
+  useEffect(() => {
+    if (first.current) { first.current = false; if (beat === undefined || beat === null || beat === false) return }
+    setN((x) => x + 1)
+  }, [beat])
+  return (
+    <RA.View key={n} style={[style, n > 0 && { animationName: PULSE, animationDuration: '280ms', animationTimingFunction: 'ease-out' }]}>
+      {children}
+    </RA.View>
+  )
+}
+
 /* ───────────────────────── Konteynerlər ───────────────────────── */
 
-export function Screen({ children, scroll = true, title, titleLabel, back, right, padded = true, glow, tab, avatar, dock, keyboard }: {
+export function Screen({ children, scroll = true, title, titleLabel, back, right, padded = true, glow, tab, avatar, dock, keyboard, band, top, collapse }: {
   children: ReactNode; scroll?: boolean; title?: string; back?: boolean | (() => void); right?: ReactNode; padded?: boolean
   /** Başlığın ekran oxuyucusu üçün mətni (məs. "1 / 3" əvəzinə "Sual 1, cəmi 3"). */
   titleLabel?: string
@@ -43,17 +62,73 @@ export function Screen({ children, scroll = true, title, titleLabel, back, right
    * `scroll={false}` olduqda və vebdə təsiri yoxdur.
    */
   keyboard?: boolean
+  /** Tab ekranının qızılı başlıq zolağı: başlıq sətri zolağın içində, altında bu məzmun (seriya, göstəricilər). */
+  band?: ReactNode
+  /** Başlıq sətrinin yerinə tam xüsusi qızılı zolaq (test ekranı: bağla, irəliləyiş, taymer). `title`/`back`/`band` nəzərə alınmır. */
+  top?: ReactNode
+  /**
+   * Yığılan başlıq (tab ekranı, `band` ilə): zolağın məzmunu məzmunla birlikdə yuxarı sürüşür, başlıq sətri sabit qalır,
+   * böyük başlıq kiçilir və altında incə xətt görünür. Klaviaturalı ekranda işləmir.
+   */
+  collapse?: boolean
 }) {
   const colors = usePalette()
   const s = useSheet(makeS)
+  const insets = useSafeAreaInsets()
   const activeKeyboard = Boolean(keyboard && scroll && Platform.OS !== 'web')
   const { scrollRef, onInputFocus, onScroll, onContentSizeChange } = useKeyboardScroll(activeKeyboard)
-  const body = <View style={[padded && s.pad, { gap: space.lg, flexGrow: 1 }]}>{children}</View>
+  // Yığılan başlıq: sürüşmə məsafəsi UI axınında oxunur (Reanimated), başlıq və xətt ona görə dəyişir.
+  // (Scroll handler, ref yox: ref yalnız `collapse` ekranında qoşulur, digər ekranlarda boş ref xəbərdarlıq verirdi.)
+  const offset = useSharedValue(0)
+  const onCollapseScroll = useAnimatedScrollHandler((e) => { offset.value = e.contentOffset.y })
+  const titleAnim = useAnimatedStyle(() => ({ transform: [{ scale: interpolate(offset.value, [0, 72], [1, 0.8], 'clamp') }] }))
+  const lineAnim = useAnimatedStyle(() => ({ opacity: interpolate(offset.value, [24, 72], [0, 1], 'clamp') }))
+  // Sürüşməyən ekranda (öz FlatList-i olan) məzmun ekran hündürlüyünə bağlanır (flex: 1, minHeight: 0): əks halda
+  // siyahı öz uzunluğu qədər böyüyür, aşağısı kəsilir və sürüşmür (Bülleten, Dostlar, Bildirişlər).
+  const body = <View style={[padded && s.pad, scroll ? { gap: space.lg, flexGrow: 1 } : { gap: space.lg, flex: 1, minHeight: 0 }]}>{children}</View>
+  if (collapse && band !== undefined && top === undefined && scroll && !activeKeyboard) {
+    return (
+      <SafeAreaView style={[s.screen, { backgroundColor: colors.band }]} edges={tab ? ['top', 'left', 'right'] : ['top', 'left', 'right', 'bottom']}>
+        <StatusBar style="dark" />
+        <View style={[s.band, { paddingBottom: 0, zIndex: 1 }]}>
+          <View style={s.tabHeader}>
+            {avatar ? <ProfileAvatar /> : null}
+            <RA.View style={[{ flex: 1, transformOrigin: 'left center' }, titleAnim]}>
+              <Text accessibilityRole="header" numberOfLines={1} style={[s.tabTitle, { color: colors.onBand }]}>{title}</Text>
+            </RA.View>
+            {right}
+          </View>
+          <RA.View pointerEvents="none" style={[s.collapseLine, lineAnim]} />
+        </View>
+        <RA.ScrollView
+          onScroll={onCollapseScroll}
+          style={{ flex: 1, backgroundColor: colors.night }} contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled"
+          scrollEventThrottle={16}
+        >
+          <View style={[s.band, { paddingTop: band ? space.sm : 0, paddingBottom: band ? space.lg : space.sm }]}>
+            {band ? <View style={s.bandBody}>{band}</View> : null}
+          </View>
+          {body}
+        </RA.ScrollView>
+        {dock}
+      </SafeAreaView>
+    )
+  }
   return (
-    <SafeAreaView style={s.screen} edges={tab ? ['top', 'left', 'right'] : ['top', 'left', 'right', 'bottom']}>
-      <StatusBar style={colors === roomColors ? 'dark' : 'light'} />
-      {glow ? <View style={s.lamp} /> : null}
-      {avatar && tab ? (
+    <SafeAreaView style={[s.screen, (band !== undefined || top !== undefined) && { backgroundColor: colors.band }]} edges={tab || top !== undefined ? ['top', 'left', 'right'] : ['top', 'left', 'right', 'bottom']}>
+      <StatusBar style="dark" />
+      {top !== undefined ? (
+        <View style={s.topBand}>{top}</View>
+      ) : band !== undefined ? (
+        <View style={s.band}>
+          <View style={s.tabHeader}>
+            {avatar ? <ProfileAvatar /> : null}
+            <Text accessibilityRole="header" numberOfLines={1} style={[s.tabTitle, { color: colors.onBand }]}>{title}</Text>
+            {right}
+          </View>
+          {band ? <View style={s.bandBody}>{band}</View> : null}
+        </View>
+      ) : avatar && tab ? (
         <View style={s.tabHeader}>
           <ProfileAvatar />
           <Text accessibilityRole="header" numberOfLines={1} style={s.tabTitle}>{title}</Text>
@@ -91,9 +166,10 @@ export function Screen({ children, scroll = true, title, titleLabel, back, right
           </KeyboardFocusContext.Provider>
         </KeyboardAvoidingView>
       ) : scroll ? (
-        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled">{body}</ScrollView>
-      ) : body}
+        <ScrollView style={{ flex: 1, backgroundColor: colors.night }} contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled">{body}</ScrollView>
+      ) : <View style={{ flex: 1, backgroundColor: colors.night }}>{body}</View>}
       {dock}
+      {top !== undefined && insets.bottom > 0 ? <View style={{ height: insets.bottom, backgroundColor: dock ? colors.surface : colors.night }} /> : null}
     </SafeAreaView>
   )
 }
@@ -153,7 +229,7 @@ export function ListRow({ icon, title, sub, onPress, right, testID, label }: {
   const s = useSheet(makeS)
   const inner = (
     <>
-      {icon ? <View style={s.rowIcon}><Icon name={icon} size={20} color={colors.gold} /></View> : null}
+      {icon ? <View style={s.rowIcon}><Icon name={icon} size={20} color={colors.goldBright} /></View> : null}
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={s.rowTitle}>{title}</Text>
         {sub ? <Text style={s.rowSub}>{sub}</Text> : null}
@@ -186,7 +262,7 @@ export function SelectRow({ title, sub, selected, onPress, disabled, locked, tes
       </View>
       {locked ? <Icon name="lock" size={18} color={colors.ivoryFaint} /> : (
         <View style={[s.box, selected && s.boxOn]}>
-          {selected ? <Icon name="check" size={16} color={colors.onGold} strokeWidth={2.6} /> : null}
+          {selected ? <Icon name="check" size={16} color={colors.onBtn} strokeWidth={2.6} /> : null}
         </View>
       )}
     </Pressable>
@@ -217,8 +293,10 @@ export function ToggleRow({ title, sub, value, onChange, busy, disabled, testID 
         <Text style={s.rowTitle}>{title}</Text>
         {sub ? <Text style={s.rowSub}>{sub}</Text> : null}
       </View>
-      <View style={[s.toggleTrack, { backgroundColor: value ? colors.gold : colors.lineStrong, alignItems: busy ? 'center' : value ? 'flex-end' : 'flex-start' }]}>
-        {busy ? <ActivityIndicator size="small" color={colors.ivory} /> : <View style={s.toggleKnob} />}
+      <View style={[s.toggleTrack, { backgroundColor: value ? colors.btn : colors.lineStrong, alignItems: busy ? 'center' : 'flex-start' }]}>
+        {busy ? <ActivityIndicator size="small" color={colors.onBtn} /> : (
+          <RA.View style={[s.toggleKnob, { transform: [{ translateX: value ? 18 : 0 }], transitionProperty: 'transform', transitionDuration: 220, transitionTimingFunction: springCurve }]} />
+        )}
       </View>
     </Pressable>
   )
@@ -236,12 +314,13 @@ export function Sheet({ visible, onClose, title, children, testID }: { visible: 
   const s = useSheet(makeS)
   const { width } = useWindowDimensions()
   const wide = width >= 640
+  // Fokusu səhnələmə: fon tündləşir (Modal fade), pəncərə giriş bloku ilə aşağıdan qalxır (`enter.sheet`).
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <KeyboardFocusContext.Provider value={null}>
         <View style={[s.scrim, wide ? { justifyContent: 'center', alignItems: 'center', padding: space.xl } : { justifyContent: 'flex-end' }]}>
           <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityRole="button" accessibilityLabel={t.common.close} />
-          <View testID={testID} style={[s.sheet, wide ? s.sheetWide : s.sheetNarrow]} accessibilityViewIsModal role="dialog" aria-modal aria-label={title}>
+          <RA.View entering={wide ? enter.up() : enter.sheet()} testID={testID} style={[s.sheet, wide ? s.sheetWide : s.sheetNarrow]} accessibilityViewIsModal role="dialog" aria-modal aria-label={title}>
             {!wide ? <View style={s.grabber} /> : null}
             <View style={s.sheetHead}>
               <H level={2} style={{ flex: 1 }}>{title}</H>
@@ -251,7 +330,7 @@ export function Sheet({ visible, onClose, title, children, testID }: { visible: 
               </Pressable>
             </View>
             <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: space.md }} style={{ flexShrink: 1 }}>{children}</ScrollView>
-          </View>
+          </RA.View>
         </View>
       </KeyboardFocusContext.Provider>
     </Modal>
@@ -281,7 +360,7 @@ export function Button({ label, onPress, variant = 'primary', disabled, loading,
   const colors = usePalette()
   const s = useSheet(makeS)
   const off = disabled || loading
-  const fg = variant === 'primary' ? colors.onGold : variant === 'danger' ? '#FFFFFF' : colors.ivory
+  const fg = variant === 'primary' ? colors.onBtn : variant === 'danger' ? '#FFFFFF' : colors.ivory
   return (
     <Pressable
       testID={testID} accessibilityRole="button" accessibilityLabel={label} aria-disabled={!!off} aria-busy={!!loading} disabled={!!off}
@@ -295,6 +374,54 @@ export function Button({ label, onPress, variant = 'primary', disabled, loading,
         </View>
       )}
     </Pressable>
+  )
+}
+
+/**
+ * Basıb saxla, təsdiq et: geri dönməyən əməl üçün (sınağı bitir, hesabı sil). Barmaq 1,2 s saxlanır, zolaq dolur;
+ * tez buraxılsa zolaq geri boşalır və heç nə olmur. Ekran oxuyucusu açıqdırsa adi toxunuş kifayətdir (saxlamaq olmur).
+ */
+export function HoldButton({ label, hint, onConfirm, variant = 'primary', disabled, loading, testID, ms = 1200 }: {
+  label: string; hint: string; onConfirm: () => void; variant?: 'primary' | 'danger'; disabled?: boolean; loading?: boolean; testID?: string; ms?: number
+}) {
+  const colors = usePalette()
+  const s = useSheet(makeS)
+  // Doldurma zolağı CSS keçididir: basılı saxlayanda `ms` ərzində 100%-ə, buraxanda tez 0-a qayıdır; təsdiq taymerlədir.
+  const [holding, setHolding] = useState(false)
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [reader, setReader] = useState(false)
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current) }, [])
+  useEffect(() => {
+    let alive = true
+    // react-native-web həmişə `true` qaytarır: vebdə saxlamaq tələb olunur.
+    if (Platform.OS !== 'web') void AccessibilityInfo.isScreenReaderEnabled().then((v) => { if (alive) setReader(v) }).catch(() => {})
+    return () => { alive = false }
+  }, [])
+  const off = !!(disabled || loading)
+  const fg = variant === 'primary' ? colors.onBtn : '#FFFFFF'
+  const start = () => {
+    if (off || reader) return
+    setHolding(true)
+    if (timer.current) clearTimeout(timer.current)
+    timer.current = setTimeout(() => { timer.current = null; setHolding(false); onConfirm() }, ms)
+  }
+  const stop = () => {
+    if (timer.current) { clearTimeout(timer.current); timer.current = null }
+    setHolding(false)
+  }
+  return (
+    <View style={{ gap: 6 }}>
+      <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint} aria-disabled={off} disabled={off}
+        onPressIn={start} onPressOut={stop} onPress={reader && !off ? onConfirm : undefined}
+        style={[s.btn, s[`btn_${variant}`], off && s.btnOff, { overflow: 'hidden' }]}>
+        <RA.View pointerEvents="none" style={[StyleSheet.absoluteFill, {
+          backgroundColor: 'rgba(255,255,255,0.22)', width: holding ? '100%' : '0%',
+          transitionProperty: 'width', transitionDuration: holding ? ms : 180, transitionTimingFunction: holding ? 'linear' : 'ease-out',
+        }]} />
+        {loading ? <ActivityIndicator color={fg} /> : <Text style={[s.btnTxt, { color: fg }]}>{label}</Text>}
+      </Pressable>
+      <Text style={{ color: colors.ivoryFaint, fontSize: font.tiny, textAlign: 'center' }}>{hint}</Text>
+    </View>
   )
 }
 
@@ -331,11 +458,11 @@ export function Chip({ label, selected, onPress, disabled, testID, icon }: {
 }) {
   const colors = usePalette()
   const s = useSheet(makeS)
-  const fg = selected ? colors.goldBright : colors.ivory
+  const fg = selected ? colors.onBtn : colors.ivory
   return (
     <Pressable testID={testID} accessibilityRole="checkbox" accessibilityLabel={label} aria-checked={!!selected} aria-disabled={!!disabled} disabled={!!disabled}
       onPress={disabled ? undefined : onPress}
-      style={({ pressed }) => [s.chip, selected && s.chipOn, disabled && { opacity: 0.4 }, pressed && !disabled && { backgroundColor: selected ? colors.goldWash : colors.surfaceHi }]}>
+      style={({ pressed }) => [s.chip, selected && s.chipOn, disabled && { opacity: 0.4 }, pressed && !disabled && { opacity: 0.85 }]}>
       {icon ? <Icon name={icon} size={16} color={fg} /> : null}
       <Text style={{ color: fg, fontWeight: selected ? '600' : '500', fontSize: font.small + 1, flexShrink: 1 }}>{label}</Text>
     </Pressable>
@@ -344,7 +471,9 @@ export function Chip({ label, selected, onPress, disabled, testID, icon }: {
 
 /** İki-üç seçim arasında keçid (məs. Telefon / E-poçt). */
 export function Segmented<T extends string>({ value, onChange, options }: {
-  value: T; onChange: (v: T) => void; options: { value: T; label: string; testID?: string; icon?: IconName }[]
+  value: T; onChange: (v: T) => void
+  /** `badge`: seçimin üstündə kiçik nişan (məs. girişdə "Son dəfə"). */
+  options: { value: T; label: string; testID?: string; icon?: IconName; badge?: string }[]
 }) {
   const colors = usePalette()
   const s = useSheet(makeS)
@@ -353,10 +482,11 @@ export function Segmented<T extends string>({ value, onChange, options }: {
       {options.map((o) => {
         const on = o.value === value
         return (
-          <Pressable key={o.value} testID={o.testID} accessibilityRole="tab" accessibilityLabel={o.label} aria-selected={on}
+          <Pressable key={o.value} testID={o.testID} accessibilityRole="tab" accessibilityLabel={o.badge ? `${o.label}, ${o.badge}` : o.label} aria-selected={on}
             onPress={() => onChange(o.value)} style={[s.segItem, on && s.segItemOn]}>
-            {o.icon ? <Icon name={o.icon} size={16} color={on ? colors.goldBright : colors.ivoryDim} /> : null}
-            <Text style={{ color: on ? colors.ivory : colors.ivoryDim, fontWeight: on ? '600' : '500', fontSize: font.small + 1 }}>{o.label}</Text>
+            {o.icon ? <Icon name={o.icon} size={16} color={on ? colors.accent : colors.ivoryDim} /> : null}
+            <Text style={{ color: on ? colors.onBtn : colors.ivoryDim, fontWeight: on ? '600' : '500', fontSize: font.small + 1 }}>{o.label}</Text>
+            {o.badge ? <View style={s.segBadge} testID={o.testID ? `${o.testID}-last` : undefined}><Text style={s.segBadgeTxt}>{o.badge}</Text></View> : null}
           </Pressable>
         )
       })}
@@ -371,7 +501,7 @@ export function Check({ label, value, onChange, testID }: { label: string; value
     <Pressable testID={testID} accessibilityRole="checkbox" accessibilityLabel={label} aria-checked={value}
       onPress={() => onChange(!value)} style={s.check}>
       <View style={[s.box, value && s.boxOn]}>
-        {value ? <Icon name="check" size={16} color={colors.onGold} strokeWidth={2.6} /> : null}
+        {value ? <Icon name="check" size={16} color={colors.onBtn} strokeWidth={2.6} /> : null}
       </View>
       <Text style={[s.p, { flex: 1 }]}>{label}</Text>
     </Pressable>
@@ -443,13 +573,31 @@ export function ErrorBox({ message, onRetry }: { message: string | null | undefi
   )
 }
 
+/**
+ * Yüklənmə (kətan H): fırlanan dairə yerinə ekranın formasına bənzəyən boz bloklar. 300 ms-dən tez gələn məlumat üçün
+ * heç nə göstərilmir (yanıb-sönmə olmasın). Mətn ekran oxuyucusu üçündür və uzun əməllərdə (PDF hazırlanır) görünür.
+ */
 export function Loading({ label = t.common.loading }: { label?: string }) {
   const colors = usePalette()
-  const s = useSheet(makeS)
+  const [shown, setShown] = useState(false)
+  useEffect(() => { const id = setTimeout(() => setShown(true), 300); return () => clearTimeout(id) }, [])
+  const block = (w: number | `${number}%`, h: number, r = 10) => <View style={{ width: w, height: h, borderRadius: r, backgroundColor: colors.surfaceHi }} />
   return (
-    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.md, padding: space.xl }} accessibilityLiveRegion="polite">
-      <ActivityIndicator color={colors.gold} size="large" />
-      <P dim small>{label}</P>
+    <View style={{ flex: 1, gap: space.lg, paddingVertical: space.md }} accessibilityLiveRegion="polite" accessibilityLabel={label} testID="loading">
+      {shown ? (
+        <>
+          <View style={{ gap: space.sm, padding: space.lg, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line }}>
+            {block('60%', 16)}{block('100%', 8, 9)}{block('80%', 12)}{block('70%', 12)}
+          </View>
+          {[0, 1, 2].map((i) => (
+            <View key={i} style={{ flexDirection: 'row', gap: space.md, alignItems: 'center' }}>
+              {block(40, 40, 20)}
+              <View style={{ flex: 1, gap: 6 }}>{block('70%', 14)}{block('40%', 11)}</View>
+            </View>
+          ))}
+          {label !== t.common.loading ? <P dim small style={{ textAlign: 'center' }}>{label}</P> : null}
+        </>
+      ) : null}
     </View>
   )
 }
@@ -460,10 +608,10 @@ type Tone = 'neutral' | 'gold' | 'ok' | 'bad' | 'trap' | 'live' | 'warn'
 const toneOf = (colors: Palette): Record<Tone, { fg: string; bg: string; line: string }> => ({
   neutral: { fg: colors.ivoryDim, bg: 'transparent', line: colors.lineStrong },
   gold: { fg: colors.goldBright, bg: colors.goldWash, line: colors.goldLine },
-  ok: { fg: colors.ok, bg: colors.okWash, line: 'rgba(140,203,160,0.4)' },
-  bad: { fg: colors.bad, bg: colors.badWash, line: 'rgba(236,130,114,0.4)' },
-  warn: { fg: colors.warn, bg: 'rgba(232,154,91,0.12)', line: 'rgba(232,154,91,0.4)' },
-  trap: { fg: colors.trap, bg: 'rgba(200,162,232,0.12)', line: 'rgba(200,162,232,0.45)' },
+  ok: { fg: colors.ok, bg: colors.okWash, line: 'rgba(36,102,63,0.35)' },
+  bad: { fg: colors.bad, bg: colors.badWash, line: 'rgba(166,52,38,0.35)' },
+  warn: { fg: colors.warn, bg: 'rgba(154,85,22,0.08)', line: 'rgba(154,85,22,0.35)' },
+  trap: { fg: colors.trap, bg: 'rgba(110,68,166,0.08)', line: 'rgba(110,68,166,0.35)' },
   live: { fg: '#FFFFFF', bg: colors.badSolid, line: colors.live },
 })
 
@@ -557,7 +705,7 @@ export function Empty({ icon, title, sub, action, onAction, testID }: {
   const s = useSheet(makeS)
   return (
     <View style={s.empty} testID={testID}>
-      <View style={s.rowIcon}><Icon name={icon} size={20} color={colors.gold} /></View>
+      <View style={s.rowIcon}><Icon name={icon} size={20} color={colors.goldBright} /></View>
       <View style={{ gap: 4 }}>
         <H level={3}>{title}</H>
         {sub ? <P dim small>{sub}</P> : null}
@@ -571,26 +719,29 @@ const makeS = (colors: Palette) => {
   const f = fxOf(colors)
   return StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.night },
-  lamp: { position: 'absolute', top: 0, left: 0, right: 0, height: 420, backgroundImage: fx.lamp, pointerEvents: 'none' },
+  band: { backgroundColor: colors.band, paddingBottom: space.lg },
+  topBand: { backgroundColor: colors.band, paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: space.md, gap: space.sm },
+  collapseLine: { position: 'absolute', left: 0, right: 0, bottom: 0, height: StyleSheet.hairlineWidth, backgroundColor: colors.lineStrong },
+  bandBody: { paddingHorizontal: space.lg, gap: space.md, maxWidth: 760, width: '100%', alignSelf: 'center' },
   pad: { padding: space.lg, paddingBottom: space.xxl, maxWidth: 760, width: '100%', alignSelf: 'center' },
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.md, minHeight: 60, gap: space.sm },
   backBtn: { width: touch, height: touch, borderRadius: touch / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line },
-  headerTitle: { flex: 1, color: colors.ivory, fontFamily: type.display, fontSize: 19, textAlign: 'center' },
+  headerTitle: { flex: 1, color: colors.ivory, fontFamily: type.display, fontSize: 18, textAlign: 'center' },
   tabHeader: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingTop: space.sm, minHeight: 60, maxWidth: 760, width: '100%', alignSelf: 'center' },
-  tabTitle: { flex: 1, color: colors.ivory, fontFamily: type.display, fontSize: 24, lineHeight: 30, letterSpacing: -0.2 },
+  tabTitle: { flex: 1, color: colors.ivory, fontFamily: type.display, fontSize: 22, lineHeight: 28, letterSpacing: -0.3 },
   sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md, flexWrap: 'wrap' },
 
-  card: { backgroundColor: colors.surface, boxShadow: f.cardShadow, borderRadius: radius.lg, padding: space.lg + 2, borderWidth: 1, borderColor: colors.line, gap: space.sm },
-  cardGold: { borderColor: colors.goldLine, backgroundImage: f.beam },
+  card: { backgroundColor: colors.surface, boxShadow: f.cardShadow, borderRadius: radius.lg, padding: space.lg, borderWidth: 1, borderColor: colors.line, gap: space.sm },
+  cardGold: { borderColor: colors.goldLine, backgroundColor: colors.soft },
   cardPressed: { backgroundColor: colors.surfaceHi, transform: [{ scale: 0.992 }] },
-  group: { backgroundColor: colors.surface, boxShadow: f.cardShadow, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, overflow: 'hidden' },
+  group: { backgroundColor: colors.surface, boxShadow: f.cardShadow, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.line, overflow: 'hidden' },
   groupLine: { height: 1, backgroundColor: colors.line, marginLeft: space.lg },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.md + 2, minHeight: touch + 16 },
   rowIcon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.goldWash },
   rowTitle: { color: colors.ivory, fontSize: font.body, fontWeight: '600' },
   rowSub: { color: colors.ivoryDim, fontSize: font.small, lineHeight: 19 },
   toggleTrack: { width: 44, height: 26, borderRadius: 13, padding: 3, justifyContent: 'center', flexShrink: 0 },
-  toggleKnob: { width: 20, height: 20, borderRadius: 10, backgroundColor: colors.ivory },
+  toggleKnob: { width: 20, height: 20, borderRadius: 10, backgroundColor: colors.surfaceTop },
 
   scrim: { flex: 1, backgroundColor: colors.overlay },
   sheet: { backgroundColor: colors.surfaceTop, borderColor: colors.lineStrong, borderWidth: 1, padding: space.xl, gap: space.lg, maxHeight: '88%', boxShadow: f.lift },
@@ -600,46 +751,48 @@ const makeS = (colors: Palette) => {
   grabber: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: colors.lineStrong },
   closeBtn: { width: touch, height: touch, borderRadius: touch / 2, alignItems: 'center', justifyContent: 'center' },
 
-  h1: { color: colors.ivory, fontFamily: type.display, fontSize: 30, lineHeight: 37, letterSpacing: -0.3 },
-  h2: { color: colors.ivory, fontFamily: type.display, fontSize: font.h2, lineHeight: 28, letterSpacing: -0.1 },
+  h1: { color: colors.ivory, fontFamily: type.display, fontSize: 28, lineHeight: 34, letterSpacing: -0.5 },
+  h2: { color: colors.ivory, fontFamily: type.display, fontSize: 19, lineHeight: 25, letterSpacing: -0.2 },
   h3: { color: colors.ivory, fontSize: font.h3, lineHeight: 23, fontWeight: '600' },
   p: { color: colors.ivory, fontSize: font.body, lineHeight: 24 },
   pSmall: { fontSize: font.small, lineHeight: 20 },
 
-  btn: { minHeight: touch + 8, paddingHorizontal: space.xl, borderRadius: radius.md + 2, alignItems: 'center', justifyContent: 'center' },
+  btn: { minHeight: touch + 8, paddingHorizontal: space.xl, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   btnSmall: { minHeight: touch, paddingHorizontal: space.lg, borderRadius: radius.md },
   btnInner: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  btn_primary: { backgroundColor: '#E9B23C', backgroundImage: fx.goldFill, boxShadow: f.goldGlow },
-  btn_ghost: { borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: 'transparent' },
+  btn_primary: { backgroundColor: colors.btn },
+  btn_ghost: { borderWidth: 1.5, borderColor: colors.line, backgroundColor: colors.surface },
   btn_danger: { backgroundColor: colors.badSolid },
   btn_quiet: { backgroundColor: colors.surfaceHi },
   btnOff: { opacity: 0.42, boxShadow: 'none' },
   btnPressed: { opacity: 0.86, transform: [{ scale: 0.985 }] },
-  btnTxt: { fontSize: font.body, fontWeight: '600', letterSpacing: 0.1 },
+  btnTxt: { fontSize: font.body, fontWeight: '700', letterSpacing: 0.1 },
 
   chip: { flexDirection: 'row', gap: space.sm, minHeight: touch, minWidth: touch, paddingHorizontal: space.lg, paddingVertical: space.sm, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.lineStrong, alignItems: 'center', justifyContent: 'center' },
-  chipOn: { backgroundColor: colors.goldWash, borderColor: colors.gold },
+  chipOn: { backgroundColor: colors.btn, borderColor: colors.btn },
   seg: { flexDirection: 'row', padding: 4, gap: 4, borderRadius: radius.pill, backgroundColor: colors.nightDeep, borderWidth: 1, borderColor: colors.line },
   segItem: { flex: 1, flexDirection: 'row', gap: space.sm, minHeight: touch, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'transparent' },
-  segItemOn: { backgroundColor: colors.surfaceTop, borderColor: colors.goldLine },
+  segItemOn: { backgroundColor: colors.btn, borderColor: colors.btn },
+  segBadge: { position: 'absolute', top: -9, right: 8, paddingHorizontal: 7, paddingVertical: 1, borderRadius: radius.pill, backgroundColor: colors.gold },
+  segBadgeTxt: { color: colors.onGold, fontSize: 10, fontWeight: '700' },
   check: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: touch, paddingVertical: space.xs + 2 },
   box: { width: 24, height: 24, borderRadius: 7, borderWidth: 1.5, borderColor: colors.ivoryFaint, alignItems: 'center', justifyContent: 'center' },
-  boxOn: { backgroundColor: colors.gold, borderColor: colors.gold },
+  boxOn: { backgroundColor: colors.btn, borderColor: colors.btn },
 
   label: { color: colors.ivoryDim, fontSize: font.small, fontWeight: '500' },
   input: { minHeight: touch + 8, borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: colors.nightDeep, color: colors.ivory, borderRadius: radius.sm + 2, paddingHorizontal: space.lg, fontSize: 17, fontFamily: type.body, outlineWidth: 0 },
   inputFocus: { borderColor: colors.gold, boxShadow: f.focusRing },
   err: { color: colors.bad, fontSize: font.small },
   hint: { color: colors.ivoryFaint, fontSize: font.tiny },
-  errBox: { flexDirection: 'row', alignItems: 'center', gap: space.md, backgroundColor: colors.badWash, borderColor: 'rgba(236,130,114,0.4)', borderWidth: 1, borderRadius: radius.md, padding: space.md },
+  errBox: { flexDirection: 'row', alignItems: 'center', gap: space.md, backgroundColor: colors.badWash, borderColor: 'rgba(166,52,38,0.35)', borderWidth: 1, borderRadius: radius.md, padding: space.md },
 
   badge: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', borderWidth: 1, borderRadius: 6, paddingHorizontal: 10, paddingVertical: 4 },
   bar: { height: 6, borderRadius: radius.pill, backgroundColor: colors.line, overflow: 'hidden' },
 
-  dock: { backgroundColor: colors.surfaceHi, borderTopWidth: 1, borderTopColor: colors.goldLine, paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: space.md },
+  dock: { backgroundColor: colors.night, borderTopWidth: 1, borderTopColor: colors.line, paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: space.md },
   dockPlain: { backgroundColor: colors.surface, borderTopColor: colors.line },
   dockIn: { gap: space.md, maxWidth: 760 - space.lg * 2, width: '100%', alignSelf: 'center' },
-  dockTitle: { color: colors.ivory, fontFamily: type.display, fontSize: 21, lineHeight: 27, letterSpacing: -0.1 },
+  dockTitle: { color: colors.ivory, fontFamily: type.display, fontSize: 17, lineHeight: 23, letterSpacing: -0.2 },
   dockBtn: { minHeight: 54 },
   meterHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: space.md },
   meterValue: { color: colors.ivory, fontFamily: type.display, fontSize: font.h2, lineHeight: 26, fontVariant: ['tabular-nums'] },

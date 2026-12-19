@@ -5,7 +5,7 @@ import { useRef, useState } from 'react'
 import { ActivityIndicator } from 'react-native'
 import { LinkIdentity } from '../../src/components/LinkIdentity'
 import { MfaSetup } from '../../src/components/Mfa'
-import { Button, ErrorBox, Field, Group, ListRow, P, Screen, Section, Sheet, usePalette } from '../../src/components/ui'
+import { Button, ErrorBox, Field, Group, ListRow, P, Screen, Section, Sheet, usePalette, HoldButton } from '../../src/components/ui'
 import { errorText, t } from '../../src/i18n/az'
 import { ApiFailure, api } from '../../src/lib/api'
 import { useAuth } from '../../src/lib/auth'
@@ -187,12 +187,13 @@ export default function AccountSettings() {
           autoCorrect={false}
         />
         <ErrorBox message={deleteErr} />
-        <Button
+        <HoldButton
           variant="danger"
           testID="delete-go"
           label={t.profile.deleteBtn}
+          hint={t.hold.hint}
           disabled={!isDeleteWord(del) || busy === 'delete'}
-          onPress={() => { void deleteAccount() }}
+          onConfirm={() => { void deleteAccount() }}
           loading={busy === 'delete'}
         />
         <Button
