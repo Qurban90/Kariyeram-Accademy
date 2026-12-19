@@ -3,9 +3,9 @@
  * Vizual qayda (ADR 0013): krem fon, ağımtıl kart, əsas düymə tünd; qızılı yalnız zolaq, irəliləyiş və seçimdir.
  */
 import { router } from 'expo-router'
-import { useContext, useRef, useState, type ComponentRef, type ReactNode } from 'react'
+import { useContext, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react'
 import {
-  ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions,
+  AccessibilityInfo, ActivityIndicator, Animated, Easing, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions,
   type StyleProp, type TextInputProps, type TextStyle, type ViewStyle,
 } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -311,6 +311,51 @@ export function Button({ label, onPress, variant = 'primary', disabled, loading,
         </View>
       )}
     </Pressable>
+  )
+}
+
+/**
+ * Basıb saxla, təsdiq et: geri dönməyən əməl üçün (sınağı bitir, hesabı sil). Barmaq 1,2 s saxlanır, zolaq dolur;
+ * tez buraxılsa zolaq geri boşalır və heç nə olmur. Ekran oxuyucusu açıqdırsa adi toxunuş kifayətdir (saxlamaq olmur).
+ */
+export function HoldButton({ label, hint, onConfirm, variant = 'primary', disabled, loading, testID, ms = 1200 }: {
+  label: string; hint: string; onConfirm: () => void; variant?: 'primary' | 'danger'; disabled?: boolean; loading?: boolean; testID?: string; ms?: number
+}) {
+  const colors = usePalette()
+  const s = useSheet(makeS)
+  const fill = useRef(new Animated.Value(0)).current
+  const [reader, setReader] = useState(false)
+  const done = useRef(false)
+  useEffect(() => {
+    let alive = true
+    // react-native-web həmişə `true` qaytarır: vebdə saxlamaq tələb olunur.
+    if (Platform.OS !== 'web') void AccessibilityInfo.isScreenReaderEnabled().then((v) => { if (alive) setReader(v) }).catch(() => {})
+    return () => { alive = false }
+  }, [])
+  const off = !!(disabled || loading)
+  const fg = variant === 'primary' ? colors.onBtn : '#FFFFFF'
+  const start = () => {
+    if (off || reader) return
+    done.current = false
+    Animated.timing(fill, { toValue: 1, duration: ms, easing: Easing.linear, useNativeDriver: false }).start(({ finished }) => {
+      if (finished && !done.current) { done.current = true; fill.setValue(0); onConfirm() }
+    })
+  }
+  const stop = () => {
+    if (done.current) return
+    fill.stopAnimation()
+    Animated.timing(fill, { toValue: 0, duration: 180, useNativeDriver: false }).start()
+  }
+  return (
+    <View style={{ gap: 6 }}>
+      <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint} aria-disabled={off} disabled={off}
+        onPressIn={start} onPressOut={stop} onPress={reader && !off ? onConfirm : undefined}
+        style={[s.btn, s[`btn_${variant}`], off && s.btnOff, { overflow: 'hidden' }]}>
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(255,255,255,0.22)', width: fill.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }) }]} />
+        {loading ? <ActivityIndicator color={fg} /> : <Text style={[s.btnTxt, { color: fg }]}>{label}</Text>}
+      </Pressable>
+      <Text style={{ color: colors.ivoryFaint, fontSize: font.tiny, textAlign: 'center' }}>{hint}</Text>
+    </View>
   )
 }
 

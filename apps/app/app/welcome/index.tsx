@@ -1,18 +1,21 @@
 /**
- * İlk açılış qarşılama ekranı: üç qısa bir-toxunuşlu sualla hədəf, gündəlik vaxt və səviyyəni toplayır.
- * Cavablar lokal yaddaşda saxlanır və istifadəçi girişsiz səviyyə testinə yönləndirilir.
+ * İlk açılış qarşılama ekranı: hədəf, imtahan tarixi, gündəlik vaxt və səviyyə (bir toxunuşlu suallar), sonda
+ * "Gündə N dəqiqə oxuyacağam" sözü basıb saxlamaqla verilir (öhdəlik). Cavablar lokal yaddaşda saxlanır və istifadəçi
+ * girişsiz səviyyə testinə yönləndirilir. Hər addımda "Keç" var.
  */
 import { router } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
 import { AccessibilityInfo, StyleSheet, View } from 'react-native'
 import { Lockup } from '../../src/components/Brand'
-import { Button, Group, H, Icon, ListRow, P, Screen, usePalette, type IconName } from '../../src/components/ui'
+import { Button, Field, Group, H, HoldButton, Icon, ListRow, P, Screen, usePalette, type IconName } from '../../src/components/ui'
 import { t } from '../../src/i18n/az'
 import type { DailyMinutes, Goal, StudyLevel } from '../../src/lib/api'
+import { maskDate, parseDate, saveExamDate } from '../../src/lib/examDate'
 import { clearGuest, markWelcomeSeen, saveHooks } from '../../src/lib/guest'
 import { motion, space } from '../../src/theme'
 
-type Step = 1 | 2 | 3
+type Step = 1 | 2 | 3 | 4 | 5
+const STEPS = 5
 type Row<T> = { icon: IconName; title: string; value: T; testID: string }
 
 const GOAL_ROWS: readonly Row<Goal>[] = [
@@ -56,6 +59,8 @@ export default function Welcome() {
   const [goal, setGoal] = useState<Goal | null>(null)
   const [minutes, setMinutes] = useState<DailyMinutes | null>(null)
   const [level, setLevel] = useState<StudyLevel | null>(null)
+  const [dateTxt, setDateTxt] = useState('')
+  const [dateErr, setDateErr] = useState<string | null>(null)
 
   const goalRef = useRef<Goal | null>(null)
   const minutesRef = useRef<DailyMinutes | null>(null)
@@ -86,7 +91,7 @@ export default function Welcome() {
     }
   }, [])
 
-  const advance = (next: 2 | 3, announcement: string) => {
+  const advance = (next: Step, announcement: string) => {
     pendingRef.current = true
     timerRef.current = setTimeout(() => {
       timerRef.current = null
@@ -101,39 +106,54 @@ export default function Welcome() {
     if (pendingRef.current || exitingRef.current) return
     goalRef.current = v
     setGoal(v)
-    advance(2, t.welcome.timeQ)
+    advance(2, t.welcome.dateQ)
   }
 
   const pickMinutes = (v: DailyMinutes) => {
     if (pendingRef.current || exitingRef.current) return
     minutesRef.current = v
     setMinutes(v)
-    advance(3, t.welcome.levelQ)
+    advance(4, t.welcome.levelQ)
   }
 
   const pickLevel = (v: StudyLevel) => {
     if (pendingRef.current || exitingRef.current) return
     setLevel(v)
+    advance(5, t.welcome.promiseQ)
+  }
+
+  // İmtahan tarixi: "Hələ bilmirəm" seçilsə tarix yazılmır (plan tarixsiz qalır).
+  const pickDate = (unknown: boolean) => {
+    if (pendingRef.current || exitingRef.current) return
+    if (!unknown) {
+      const iso = parseDate(dateTxt)
+      if (!iso) { setDateErr(t.welcome.dateBad); return }
+      void saveExamDate(iso)
+    } else void saveExamDate(null)
+    setDateErr(null)
+    advance(3, t.welcome.timeQ)
+  }
+
+  // Sonuncu addım: söz verilir (və ya keçilir), cavablar saxlanır, səviyyə testinə keçilir.
+  const toTest = () => {
+    if (pendingRef.current || exitingRef.current) return
     pendingRef.current = true
     const gen = genRef.current
-    timerRef.current = setTimeout(() => {
-      timerRef.current = null
-      void (async () => {
-        try {
-          const g = goalRef.current
-          const m = minutesRef.current
-          if (g !== null && m !== null) await saveHooks({ goal: g, dailyMinutes: m, level: v })
-          if (aliveRef.current && genRef.current === gen) router.push('/welcome/test')
-        } finally {
-          pendingRef.current = false
-        }
-      })()
-    }, motion.base)
+    void (async () => {
+      try {
+        const g = goalRef.current
+        const m = minutesRef.current
+        if (g !== null && m !== null && level !== null) await saveHooks({ goal: g, dailyMinutes: m, level })
+        if (aliveRef.current && genRef.current === gen) router.push('/welcome/test')
+      } finally {
+        pendingRef.current = false
+      }
+    })()
   }
 
   const goBack = () => {
     clearPending()
-    setN((cur) => (cur === 3 ? 2 : 1))
+    setN((cur) => (cur > 1 ? ((cur - 1) as Step) : 1))
   }
 
   // Yarımçıq qalmış cavablar saxlanmasın: bütün qonaq məlumatı təmizlənir və testə keçilir.
@@ -161,13 +181,13 @@ export default function Welcome() {
     }
   }
 
-  const question = n === 1 ? t.welcome.goalQ : n === 2 ? t.welcome.timeQ : t.welcome.levelQ
+  const question = n === 1 ? t.welcome.goalQ : n === 2 ? t.welcome.dateQ : n === 3 ? t.welcome.timeQ : n === 4 ? t.welcome.levelQ : t.welcome.promiseQ
 
   return (
     <Screen
       glow
-      title={t.welcome.step(n, 3)}
-      titleLabel={t.welcome.stepA11y(n, 3)}
+      title={t.welcome.step(n, STEPS)}
+      titleLabel={t.welcome.stepA11y(n, STEPS)}
       back={n > 1 ? goBack : undefined}
       right={<Button small variant="quiet" testID="welcome-skip" label={t.common.skip} onPress={skip} />}
     >
@@ -180,16 +200,37 @@ export default function Welcome() {
 
       <View style={st.question}>
         <H>{question}</H>
-        {n === 2 ? <P dim small>{t.welcome.timeHint}</P> : null}
+        {n === 2 ? <P dim small>{t.welcome.dateHint}</P> : null}
+        {n === 3 ? <P dim small>{t.welcome.timeHint}</P> : null}
+        {n === 5 ? <P dim small>{t.welcome.promiseHint}</P> : null}
       </View>
 
-      <Group>
-        {n === 1
-          ? renderRows(GOAL_ROWS, goal, pickGoal, colors.gold)
-          : n === 2
-            ? renderRows(TIME_ROWS, minutes, pickMinutes, colors.gold)
-            : renderRows(LEVEL_ROWS, level, pickLevel, colors.gold)}
-      </Group>
+      {n === 2 ? (
+        <View style={st.question}>
+          <Field testID="welcome-date" label={t.welcome.dateLabel} placeholder="24.01.2027" value={dateTxt} error={dateErr}
+            keyboardType="number-pad" maxLength={10} onChangeText={(v) => { setDateTxt(maskDate(v)); setDateErr(null) }}
+            onSubmitEditing={() => pickDate(false)} />
+          <Button testID="welcome-date-next" label={t.common.continue} disabled={dateTxt.length < 10} onPress={() => pickDate(false)} />
+          <Button testID="welcome-date-unknown" variant="quiet" label={t.welcome.dateUnknown} onPress={() => pickDate(true)} />
+        </View>
+      ) : n === 5 ? (
+        <View style={st.question}>
+          <View style={[st.promise, { backgroundColor: colors.soft, borderColor: colors.goldLine }]}>
+            <Icon name="flame" size={28} color={colors.goldBright} />
+            <H level={2}>{t.welcome.promise(minutes ?? 20)}</H>
+          </View>
+          <HoldButton testID="welcome-promise" label={t.welcome.promiseBtn} hint={t.hold.hint} onConfirm={toTest} />
+          <Button testID="welcome-promise-skip" variant="quiet" label={t.welcome.promiseSkip} onPress={toTest} />
+        </View>
+      ) : (
+        <Group>
+          {n === 1
+            ? renderRows(GOAL_ROWS, goal, pickGoal, colors.gold)
+            : n === 3
+              ? renderRows(TIME_ROWS, minutes, pickMinutes, colors.gold)
+              : renderRows(LEVEL_ROWS, level, pickLevel, colors.gold)}
+        </Group>
+      )}
 
       {n === 1 ? (
         <View style={st.bottom}>
@@ -204,4 +245,5 @@ const st = StyleSheet.create({
   intro: { gap: space.md },
   question: { gap: space.xs },
   bottom: { marginTop: 'auto', paddingTop: space.md },
+  promise: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.lg, borderRadius: 18, borderWidth: 1 },
 })

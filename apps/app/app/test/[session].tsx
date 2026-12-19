@@ -11,7 +11,7 @@ import { AnswerOptions, LETTERS, makeQuestionStyles } from '../../src/components
 import { QuestionReportSheet } from '../../src/components/QuestionReport'
 import { Text } from '../../src/components/Text'
 import { useScreenGuard } from '../../src/components/ScreenGuard'
-import { Badge, Button, Dock, ErrorBox, Icon, IconButton, Loading, P, RoomTheme, Screen, Sheet, usePalette, useSheet } from '../../src/components/ui'
+import { Badge, Button, Dock, ErrorBox, HoldButton, Icon, IconButton, Loading, P, RoomTheme, Screen, Sheet, usePalette, useSheet } from '../../src/components/ui'
 import { t } from '../../src/i18n/az'
 import { api, ApiFailure, type AnswerResult, type Question } from '../../src/lib/api'
 import { cells, examLog, recordAnswer, tally, toggleMark, type CellState } from '../../src/lib/examLog'
@@ -251,7 +251,7 @@ function TestRunnerInner() {
         {counts.blankList.length && counts.blankList.length <= 30 ? <P dim small>{t.run.blankList(counts.blankList.join(', '))}</P> : null}
         {counts.marked.length ? <P dim small>{t.run.markedList(counts.marked.join(', '))}</P> : null}
         <Button testID="finish-back" label={t.run.backToQuestions} onPress={() => setSheet('none')} />
-        <Button testID="finish-now" variant="quiet" label={t.run.finishNow} loading={phase === 'sending'} onPress={async () => {
+        <HoldButton testID="finish-now" variant="danger" label={t.run.finishNow} hint={t.hold.hint} loading={phase === 'sending'} onConfirm={async () => {
           // Sonuncu sualdakı seçim itməsin: əvvəl göndərilir, sonra sessiya bağlanır.
           if (q.position >= q.total && phase === 'asking') {
             setSheet('none')

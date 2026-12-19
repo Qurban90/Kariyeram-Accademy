@@ -29,7 +29,7 @@ crumb('app_start')
 
 const PUBLIC = new Set(['sign-in', 'welcome'])
 // Hər kəsə açıq səhifələr (girişli və girişsiz): Google Play tələbi ilə hesab silmə səhifəsi.
-const OPEN = new Set(['account-delete'])
+const OPEN = new Set(['account-delete', 'legal'])
 // Kök naviqasiya yığınının ortaq parametrləri (başlıqsız, tünd fon, sağdan keçid).
 const STACK_OPTIONS = { headerShown: false, contentStyle: { backgroundColor: colors.board }, animation: 'slide_from_right' } as const
 

@@ -1,4 +1,5 @@
 /** Razılıqlar (FR-004, PRIV-003): şərtlər, məxfilik, 18+ məcburi; marketinq və dərs yazısı istəyə bağlı. Versiya serverdə qeyd olunur. */
+import { LegalLinks } from '../src/components/LegalLinks'
 import { router } from 'expo-router'
 import { useRef, useState } from 'react'
 import { View } from 'react-native'
@@ -76,6 +77,7 @@ export default function Onboarding() {
         <Check label={t.onboarding.marketing} value={opt.marketing} onChange={(v) => setOpt({ ...opt, marketing: v })} />
         <Check label={t.onboarding.recording} value={opt.recording} onChange={(v) => setOpt({ ...opt, recording: v })} />
       </View>
+      <LegalLinks />
       <P dim small>{t.onboarding.minorNote}</P>
       <ErrorBox message={err} />
       <Button testID="enter-school" label={t.onboarding.submit} onPress={submit} loading={busy} />

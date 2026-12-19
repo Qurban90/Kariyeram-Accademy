@@ -5,15 +5,16 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { router, useFocusEffect } from 'expo-router'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { StyleSheet, View } from 'react-native'
+import { Pressable, StyleSheet, View } from 'react-native'
 import { CoachMark, type TourStep } from '../../src/components/CoachMark'
 import { SyncPendingRow } from '../../src/components/GuestSync'
 import { BandMeter, BandPill, TopicPath } from '../../src/components/Learn'
-import { Badge, Chip, ErrorBox, Group, ListRow, Loading, Screen, StepDock, Text, usePalette, useSheet } from '../../src/components/ui'
+import { Badge, Button, Chip, ErrorBox, Field, Group, ListRow, Loading, Screen, Sheet, StepDock, Text, usePalette, useSheet } from '../../src/components/ui'
 import { t } from '../../src/i18n/az'
 import { ApiFailure } from '../../src/lib/api'
 import { useAuth } from '../../src/lib/auth'
 import { crumb } from '../../src/lib/diag'
+import { daysUntil, maskDate, parseDate, useExamDate } from '../../src/lib/examDate'
 import { bySubject, nextStep, pathOf, readiness, reviewSize, type PathNode } from '../../src/lib/learning'
 import { progressFrom } from '../../src/lib/progress'
 import { useActiveSession, useDiary, useLiveSessions, useProgress, useSubjects, useTopics } from '../../src/lib/queries'
@@ -45,6 +46,10 @@ export default function Home() {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [tourOn, setTourOn] = useState(false)
+  const exam = useExamDate()
+  const [dateOpen, setDateOpen] = useState(false)
+  const [dateTxt, setDateTxt] = useState('')
+  const [dateErr, setDateErr] = useState<string | null>(null)
 
   const HOME_TOUR = useMemo<TourStep[]>(() => [
     { target: 'subjects', title: t.tour.subjectsTitle, body: t.tour.subjectsBody, shape: 'rect' },
@@ -160,6 +165,10 @@ export default function Home() {
     <>
       <View style={st.pills}>
         {streak !== null ? <BandPill testID="streak" dark={streak > 0} icon="flame" label={streak ? t.path.streakPill(streak) : t.home.streakNone} /> : null}
+        <Pressable testID="exam-date" accessibilityRole="button" onPress={() => { setDateTxt(''); setDateErr(null); setDateOpen(true) }}
+          accessibilityLabel={exam.date ? t.home.examIn(daysUntil(exam.date)) : t.home.examSet}>
+          <BandPill icon="calendar" label={exam.date ? t.home.examIn(daysUntil(exam.date)) : t.home.examSet} />
+        </Pressable>
         {liveNow ? <BandPill icon="volume" label={t.home.liveNow} /> : null}
       </View>
       <BandMeter testID="readiness" label={t.home.readiness} value={readiness(rows)}
@@ -196,6 +205,17 @@ export default function Home() {
             right={liveNow ? <Badge tone="live" dot label={t.live.liveNow} /> : undefined} onPress={() => router.push('/live')} />
         </Group>
       ) : null}
+
+      <Sheet testID="exam-date-sheet" visible={dateOpen} title={t.welcome.dateQ} onClose={() => setDateOpen(false)}>
+        <Field testID="exam-date-field" label={t.welcome.dateLabel} placeholder="24.01.2027" value={dateTxt} error={dateErr} keyboardType="number-pad" maxLength={10}
+          onChangeText={(v) => { setDateTxt(maskDate(v)); setDateErr(null) }} />
+        <Button testID="exam-date-save" label={t.common.save} disabled={dateTxt.length < 10} onPress={() => {
+          const iso = parseDate(dateTxt)
+          if (!iso) { setDateErr(t.welcome.dateBad); return }
+          void exam.set(iso); setDateOpen(false)
+        }} />
+        {exam.date ? <Button testID="exam-date-clear" variant="quiet" label={t.home.examClear} onPress={() => { void exam.set(null); setDateOpen(false) }} /> : null}
+      </Sheet>
 
       {tourOn ? <CoachMark steps={HOME_TOUR} onClose={() => { setTourOn(false); void markTourDone() }} onUnavailable={() => setTourOn(false)} /> : null}
     </Screen>

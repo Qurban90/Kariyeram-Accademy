@@ -3,6 +3,7 @@
  * Yeni istifadəçi avtomatik yaradılır; profil DB trigger-i ilə qurulur.
  * Parolla giriş ikinci variantdır (H4); yeni hesab yalnız kodla açılır.
  */
+import { LegalLinks } from '../src/components/LegalLinks'
 import { isEmail, normalizeAzPhone } from '@karyeram/core/src/phone.ts'
 import { useLocalSearchParams } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
@@ -135,6 +136,7 @@ export default function SignIn() {
         <View style={{ gap: space.lg, paddingTop: space.md }}>
           <Lockup variant="row" />
           <H style={st.headline}>{intent === 'save' ? t.auth.saveTagline : t.auth.tagline}</H>
+          <P dim>{t.auth.value}</P>
         </View>
 
         <View style={{ flex: 1, justifyContent: 'flex-end', gap: space.lg }}>
@@ -156,7 +158,7 @@ export default function SignIn() {
                   <ErrorBox message={error} />
                   <Button testID="send-code" label={t.auth.sendCode} onPress={send} loading={busy} />
                   <Button small variant="quiet" testID="use-password" label={t.pw.useInstead} onPress={() => { setMode('password'); setError(null) }} />
-                  <P dim small>{t.auth.privacyNote}</P>
+                  <LegalLinks lead={t.auth.privacyNote} />
                 </>
               ) : (
                 <>
