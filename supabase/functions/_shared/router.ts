@@ -193,6 +193,8 @@ export const routes: Record<string, Handler> = {
   'session/review': (c, b) => reviewSession(c.db, c.userId, { session: uuid(b, 'session') }),
   // Yarıda çıxma pəncərəsi: bu gün bu fəndən test bitirən digər tələbələrin sayı (3-dən azdırsa 0).
   'stats/today': async (c, b) => ({ finishers: await c.db.rpc<number>('finished_today', { p_student: c.userId, p_subject: str(b, 'subject', 1, 40)! }) }),
+  // Seriya qoruyucusu: mükafatlı video bitəndə (gündə 1, əldə ən çox 2; ADR 0015).
+  'streak/freeze': async (c) => unwrap(await c.db.rpc<Record<string, unknown>>('streak_freeze_earn', { p_user: c.userId })),
 
   // İrəliləyiş xülasəsi (mövzu üzrə saylar: sual mətni və cavab yoxdur) və sual xətası bildirişi
   'progress': async (c) => ({ topics: await c.db.rpc<unknown[]>('my_progress', { p_student: c.userId }) }),

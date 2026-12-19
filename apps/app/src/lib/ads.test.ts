@@ -16,8 +16,8 @@ describe('unitsFor', () => {
     expect(unitsFor('ios', {})).toEqual(TEST_UNITS.ios)
   })
   it('düzgün formatlı real ID işlənir, zədəlisi rədd olunur', () => {
-    const u = unitsFor('android', { banner: 'ca-app-pub-123/456', interstitial: 'ca-app-pub-123~456' })
-    expect(u.banner).toBe('ca-app-pub-123/456')
+    const u = unitsFor('android', { rewarded: 'ca-app-pub-123/456', interstitial: 'ca-app-pub-123~456' })
+    expect(u.rewarded).toBe('ca-app-pub-123/456')
     expect(u.interstitial).toBe(TEST_UNITS.android.interstitial)
   })
 })

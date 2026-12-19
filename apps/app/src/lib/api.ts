@@ -308,6 +308,8 @@ export const api = {
   /** Mövzu üzrə saylar (dərc olunmuş, görülmüş, düz, təkrar vaxtı çatmış). Sual mətni yoxdur. */
   progress: () => call<{ topics: TopicProgress[] }>('progress'),
   todayFinishers: (subject: string) => call<{ finishers: number }>('stats/today', { subject }),
+  /** Mükafatlı video bitəndən sonra seriya qoruyucusu (gündə 1, əldə ən çox 2). */
+  streakFreeze: () => call<{ freeze_left: number }>('streak/freeze', {}),
   reportQuestion: (question: string, reason: ReportReason, note?: string) =>
     call<{ ok: boolean }>('question/report', note ? { question, reason, note } : { question, reason }),
   staffReports: (subject?: string) => call<{ reports: QuestionReportRow[] }>('staff/reports', subject ? { subject } : {}),

@@ -9,6 +9,7 @@ import { Pressable, StyleSheet, View } from 'react-native'
 import { CoachMark, type TourStep } from '../../src/components/CoachMark'
 import { SyncPendingRow } from '../../src/components/GuestSync'
 import { BandMeter, BandPill, TopicPath } from '../../src/components/Learn'
+import { StreakFreezeSheet } from '../../src/components/StreakFreeze'
 import { Badge, Button, Chip, ErrorBox, Field, Group, ListRow, Loading, Screen, Sheet, StepDock, Text, usePalette, useSheet } from '../../src/components/ui'
 import { t } from '../../src/i18n/az'
 import { ApiFailure } from '../../src/lib/api'
@@ -46,6 +47,7 @@ export default function Home() {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [tourOn, setTourOn] = useState(false)
+  const [freezeOpen, setFreezeOpen] = useState(false)
   const exam = useExamDate()
   const [dateOpen, setDateOpen] = useState(false)
   const [dateTxt, setDateTxt] = useState('')
@@ -164,7 +166,12 @@ export default function Home() {
   const band = (
     <>
       <View style={st.pills}>
-        {streak !== null ? <BandPill testID="streak" dark={streak > 0} icon="flame" label={streak ? t.path.streakPill(streak) : t.home.streakNone} /> : null}
+        {streak !== null ? (
+          <Pressable testID="streak-open" accessibilityRole="button" accessibilityLabel={`${streak ? t.path.streakPill(streak) : t.home.streakNone}. ${t.freeze.open}`}
+            disabled={!me.data?.stats} onPress={() => setFreezeOpen(true)}>
+            <BandPill testID="streak" dark={streak > 0} icon="flame" label={streak ? t.path.streakPill(streak) : t.home.streakNone} />
+          </Pressable>
+        ) : null}
         <Pressable testID="exam-date" accessibilityRole="button" onPress={() => { setDateTxt(''); setDateErr(null); setDateOpen(true) }}
           accessibilityLabel={exam.date ? t.home.examIn(daysUntil(exam.date)) : t.home.examSet}>
           <BandPill icon="calendar" label={exam.date ? t.home.examIn(daysUntil(exam.date)) : t.home.examSet} />
@@ -206,6 +213,7 @@ export default function Home() {
         </Group>
       ) : null}
 
+      <StreakFreezeSheet visible={freezeOpen} onClose={() => setFreezeOpen(false)} stats={me.data?.stats} />
       <Sheet testID="exam-date-sheet" visible={dateOpen} title={t.welcome.dateQ} onClose={() => setDateOpen(false)}>
         <Field testID="exam-date-field" label={t.welcome.dateLabel} placeholder="24.01.2027" value={dateTxt} error={dateErr} keyboardType="number-pad" maxLength={10}
           onChangeText={(v) => { setDateTxt(maskDate(v)); setDateErr(null) }} />
