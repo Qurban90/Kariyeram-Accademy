@@ -34,7 +34,7 @@ P1-dən edilməyənlər (səbəb): Google/Apple girişi (Google Cloud və Supaba
 ### Play-ə hazırlıq və reklam (2026-12-19, commit olunmayıb)
 
 UI 2027 `main`-dədir (PR #5, `15bfa63`); `deploy-backend` №9 uğurlu (migrasiya `20261219000001` istehsalda). Bu blokda:
-- **AdMob** (ADR 0015): nəticədə banner, hər 3 testdən bir tam ekran reklam (8 dəq ara). Test ID-ləri ilə emulyatorda banner yüklənir.
+- **AdMob** (ADR 0015): banner yoxdur (sahibin rəyi). Hər 3 testdən bir nəticədən çıxanda tam ekran video (8 dəq ara) və mükafatlı video → seriya qoruyucusu (Əsas → seriya nişanı; `streak/freeze`, migrasiya `20261219000002`, DB testi 39). Emulyatorda mükafatlı test videosu işləyib; qoruyucu marşrutu deploy olunmayıb.
 - **Store yığımı (AAB, R8):** lokal yoxlandı. İki R8 qaydası əlavə olundu: LiveKit (`livekit.org.**`, yığım dayanırdı) və Room/WorkManager (açılışda çökürdü).
   `versionCode` CI-də `github.run_number`-dan (`app.config.js`, `ANDROID_VERSION_CODE`).
 - **Veb:** `/legal/privacy/` və `/legal/terms/` birbaşa 200 (Play məxfilik ünvanı); `deploy-web` hələ işə salınmayıb.

@@ -9,7 +9,6 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import RA from 'react-native-reanimated'
 import type Svg from 'react-native-svg'
-import { AdBanner } from '../../src/components/AdBanner'
 import { BandPill } from '../../src/components/Learn'
 import { Text } from '../../src/components/Text'
 import { MilestoneIcon } from '../../src/components/social'
@@ -230,7 +229,6 @@ function ResultInner() {
           </Group>
         </Section>
       ) : null}
-      <AdBanner />
       <Sheet testID="story-sheet" visible={story} title={t.story.title} onClose={() => setStory(false)}>
         <View style={{ alignItems: 'center' }}>
           <StoryCard ref={storyRef} width={216} data={{ heading, correct: r.correct, total: r.total, percent: r.percent, streak, exam }} />

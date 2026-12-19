@@ -22,7 +22,7 @@ export type UserCard = { no: number; name: string; username: string | null; avat
 /** Baxanın hədəfə münasibəti. "Hədəf məni bloklayıb / yoxdur" ayrıca vəziyyət deyil: server `404 not_found` qaytarır. */
 export type Relation = 'self' | 'friend' | 'incoming' | 'outgoing' | 'none' | 'blocked_by_me'
 /** `correct_total` yalnız `relation = 'self'` olanda rəqəmdir. `study_minutes = floor(study_ms / 60000)`. */
-export type Stats = { answered_total: number; correct_total: number | null; study_minutes: number; konspekt_opened: number; tests_finished: number; active_days: number; streak_current: number; streak_longest: number; last_active_day: string | null }
+export type Stats = { answered_total: number; correct_total: number | null; study_minutes: number; konspekt_opened: number; tests_finished: number; active_days: number; streak_current: number; streak_longest: number; last_active_day: string | null; freeze_left?: number | null; freeze_today?: boolean | null }
 export type MilestoneKind = 'solved' | 'streak' | 'exam' | 'topic_done'
 export type Milestone = { id: number; kind: MilestoneKind; scope: string; level: number; payload: Record<string, unknown>; at: string }
 /** `full: false` (qapalı profil, bloklanan): `stats`, `milestones`, `friends_count` null. */
