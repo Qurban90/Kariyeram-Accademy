@@ -8,7 +8,7 @@ import {
   ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions,
   type StyleProp, type TextInputProps, type TextStyle, type ViewStyle,
 } from 'react-native'
-import { SafeAreaView } from 'react-native-safe-area-context'
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { t } from '../i18n/az'
 import { useTourTarget, type TourTarget } from '../lib/tour'
 import { StatusBar } from 'expo-status-bar'
@@ -25,7 +25,7 @@ export { RoomTheme, usePalette, useSheet } from './Theme'
 
 /* ───────────────────────── Konteynerlər ───────────────────────── */
 
-export function Screen({ children, scroll = true, title, titleLabel, back, right, padded = true, glow, tab, avatar, dock, keyboard, band }: {
+export function Screen({ children, scroll = true, title, titleLabel, back, right, padded = true, glow, tab, avatar, dock, keyboard, band, top }: {
   children: ReactNode; scroll?: boolean; title?: string; back?: boolean | (() => void); right?: ReactNode; padded?: boolean
   /** Başlığın ekran oxuyucusu üçün mətni (məs. "1 / 3" əvəzinə "Sual 1, cəmi 3"). */
   titleLabel?: string
@@ -45,16 +45,21 @@ export function Screen({ children, scroll = true, title, titleLabel, back, right
   keyboard?: boolean
   /** Tab ekranının qızılı başlıq zolağı: başlıq sətri zolağın içində, altında bu məzmun (seriya, göstəricilər). */
   band?: ReactNode
+  /** Başlıq sətrinin yerinə tam xüsusi qızılı zolaq (test ekranı: bağla, irəliləyiş, taymer). `title`/`back`/`band` nəzərə alınmır. */
+  top?: ReactNode
 }) {
   const colors = usePalette()
   const s = useSheet(makeS)
+  const insets = useSafeAreaInsets()
   const activeKeyboard = Boolean(keyboard && scroll && Platform.OS !== 'web')
   const { scrollRef, onInputFocus, onScroll, onContentSizeChange } = useKeyboardScroll(activeKeyboard)
   const body = <View style={[padded && s.pad, { gap: space.lg, flexGrow: 1 }]}>{children}</View>
   return (
-    <SafeAreaView style={[s.screen, band !== undefined && { backgroundColor: colors.band }]} edges={tab ? ['top', 'left', 'right'] : ['top', 'left', 'right', 'bottom']}>
+    <SafeAreaView style={[s.screen, (band !== undefined || top !== undefined) && { backgroundColor: colors.band }]} edges={tab || top !== undefined ? ['top', 'left', 'right'] : ['top', 'left', 'right', 'bottom']}>
       <StatusBar style="dark" />
-      {band !== undefined ? (
+      {top !== undefined ? (
+        <View style={s.topBand}>{top}</View>
+      ) : band !== undefined ? (
         <View style={s.band}>
           <View style={s.tabHeader}>
             {avatar ? <ProfileAvatar /> : null}
@@ -104,6 +109,7 @@ export function Screen({ children, scroll = true, title, titleLabel, back, right
         <ScrollView style={{ flex: 1, backgroundColor: colors.night }} contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled">{body}</ScrollView>
       ) : <View style={{ flex: 1, backgroundColor: colors.night }}>{body}</View>}
       {dock}
+      {top !== undefined && insets.bottom > 0 ? <View style={{ height: insets.bottom, backgroundColor: dock ? colors.surface : colors.night }} /> : null}
     </SafeAreaView>
   )
 }
@@ -582,6 +588,7 @@ const makeS = (colors: Palette) => {
   return StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.night },
   band: { backgroundColor: colors.band, paddingBottom: space.lg },
+  topBand: { backgroundColor: colors.band, paddingHorizontal: space.lg, paddingTop: space.md, paddingBottom: space.md, gap: space.sm },
   bandBody: { paddingHorizontal: space.lg, gap: space.md, maxWidth: 760, width: '100%', alignSelf: 'center' },
   pad: { padding: space.lg, paddingBottom: space.xxl, maxWidth: 760, width: '100%', alignSelf: 'center' },
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.md, minHeight: 60, gap: space.sm },

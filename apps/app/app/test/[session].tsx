@@ -1,63 +1,82 @@
 /**
- * Test ekranı. Suallar serverdən bir-bir gəlir; cavab açarı klientdə yoxdur, yalnız cavabdan sonra (imtahanda — sonda) gəlir.
- * Ekran qoruması (SEC-008); su nişanı bu ekranda göstərilmir, nəticə baxışında qalır. Kursor serverdədir: tətbiq bağlansa, test eyni yerdən davam edir.
+ * Test ekranı (ADR 0013, kətan D və G). Suallar serverdən bir-bir gəlir; cavab açarı klientdə yoxdur, yalnız cavabdan sonra
+ * (sınaqda — sonda) gəlir. Üstdə qızılı zolaq: bağla, irəliləyiş, taymer. Məşqdə cavabdan sonra altda rəy paneli:
+ * düz cavab yaşıl başlıqla, səhv cavab neytral "kiçik dərs" (düzgün cavab, izah, konspekt keçidi). Sınaqda palet və bitirmə təsdiqi.
+ * Ekran qoruması (SEC-008); kursor serverdədir: tətbiq bağlansa, test eyni yerdən davam edir.
  */
 import { router, useLocalSearchParams } from 'expo-router'
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { AppState, StyleSheet, View } from 'react-native'
-import { AnswerFeedback, AnswerOptions, makeQuestionStyles } from '../../src/components/QuestionParts'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { AppState, Pressable, ScrollView, StyleSheet, View } from 'react-native'
+import { AnswerOptions, LETTERS, makeQuestionStyles } from '../../src/components/QuestionParts'
+import { QuestionReportSheet } from '../../src/components/QuestionReport'
 import { Text } from '../../src/components/Text'
 import { useScreenGuard } from '../../src/components/ScreenGuard'
-import { Badge, Bar, Button, Dock, ErrorBox, Field, Group, IconButton, Loading, P, RoomTheme, Screen, SelectRow, Sheet, usePalette, useSheet } from '../../src/components/ui'
+import { Badge, Button, Dock, ErrorBox, Icon, IconButton, Loading, P, RoomTheme, Screen, Sheet, usePalette, useSheet } from '../../src/components/ui'
 import { t } from '../../src/i18n/az'
-import { api, ApiFailure, type AnswerResult, type Question, type ReportReason } from '../../src/lib/api'
+import { api, ApiFailure, type AnswerResult, type Question } from '../../src/lib/api'
+import { cells, examLog, recordAnswer, tally, toggleMark, type CellState } from '../../src/lib/examLog'
 import { tapResult, tapSelect } from '../../src/lib/haptics'
-import { font, space, type Palette } from '../../src/theme'
+import { findKonspekt } from '../../src/lib/konspekt'
+import { useLibrary, useSubjects, useTopics } from '../../src/lib/queries'
+import { font, radius, space, touch, type Palette } from '../../src/theme'
 
-const REASONS: ReportReason[] = ['wrong_answer', 'typo', 'unclear', 'outdated', 'other']
 type Phase = 'loading' | 'asking' | 'sending' | 'feedback' | 'finishing' | 'blocked'
 
-function mmss(s: number) {
-  const m = Math.floor(s / 60), r = s % 60
-  return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`
+/** 59:05 və ya 1:58:12 (bir saatdan çox olanda). */
+function clock(s: number) {
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60
+  const mm = String(m).padStart(2, '0'), ss = String(r).padStart(2, '0')
+  return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`
 }
 
 function TestRunnerInner() {
   const colors = usePalette()
   const st = useSheet(makeSt)
   const qs = useSheet(makeQuestionStyles)
-  const { session, subject, from } = useLocalSearchParams<{ session: string; subject?: string; from?: string }>()
+  const { session, subject, from, topic } = useLocalSearchParams<{ session: string; subject?: string; from?: string; topic?: string }>()
   useScreenGuard('test')
+  const subjects = useSubjects()
+  const topics = useTopics(subject || undefined)
+  const library = useLibrary(subject || undefined)
   const [phase, setPhase] = useState<Phase>('loading')
   const [q, setQ] = useState<Question | null>(null)
   const [chosen, setChosen] = useState<number | null>(null)
   const [fb, setFb] = useState<AnswerResult | null>(null)
   const [err, setErr] = useState<ApiFailure | null>(null)
   const [left, setLeft] = useState<number | null>(null)
+  const [reportOpen, setReportOpen] = useState(false)
+  const [reportSent, setReportSent] = useState(false)
+  const [sheet, setSheet] = useState<'none' | 'palette' | 'finish'>('none')
+  const [, bump] = useState(0)
   const shownAt = useRef(Date.now())
   const deadline = useRef<number | null>(null)
   const timeUpFired = useRef(false)
   const finishing = useRef(false)
-  // Sual xətası bildirişi (FR-059): hər sual üçün ayrıca.
-  const [report, setReport] = useState<{ open: boolean; reason: ReportReason | null; note: string; busy: boolean; err: string | null; sent: boolean }>(
-    { open: false, reason: null, note: '', busy: false, err: null, sent: false })
+
+  const subjectName = subjects.data?.find((s) => s.id === subject)?.name ?? ''
+  const topicRow = topic ? (topics.data ?? []).find((x) => x.id === topic) : undefined
+  const konspekt = useMemo(() => (topicRow ? findKonspekt(library.data ?? [], { id: topicRow.id, name: topicRow.name }) : null), [topicRow, library.data])
+
+  const toResult = useCallback(() => {
+    router.replace({ pathname: '/result/[session]', params: { session, subject: subject ?? '', from: from ?? '', topic: topic ?? '' } })
+  }, [session, subject, from, topic])
 
   const finish = useCallback(async () => {
     if (finishing.current) return
     finishing.current = true
+    setSheet('none')
     setPhase('finishing')
     try {
       await api.finish(session)
-      router.replace({ pathname: '/result/[session]', params: { session, subject: subject ?? '', from: from ?? '' } })
+      toResult()
     } catch (e) {
       finishing.current = false
       setErr(e as ApiFailure); setPhase('blocked')
     }
-  }, [session, subject, from])
+  }, [session, toResult])
 
   const load = useCallback(async () => {
-    setPhase('loading'); setErr(null); setFb(null); setChosen(null)
-    setReport({ open: false, reason: null, note: '', busy: false, err: null, sent: false })
+    setPhase('loading'); setErr(null); setFb(null); setChosen(null); setReportSent(false)
     try {
       const r = await api.next(session)
       if (r.done) { await finish(); return }
@@ -70,15 +89,14 @@ function TestRunnerInner() {
       setPhase('asking')
     } catch (e) {
       const f = e as ApiFailure
-      if (f.code === 'session_closed') { router.replace({ pathname: '/result/[session]', params: { session, subject: subject ?? '', from: from ?? '' } }); return }
+      if (f.code === 'session_closed') { toResult(); return }
       setErr(f); setPhase('blocked')
     }
-  }, [session, subject, from, finish])
+  }, [session, finish, toResult])
 
   useEffect(() => { void load() }, [load])
 
-  // İmtahan taymeri: göstərici son vaxtdan hesablanır (drift yoxdur), həqiqi limit serverdədir.
-  // Ön plana qayıdışda dərhal yenilənir.
+  // Sınaq taymeri: göstərici son vaxtdan hesablanır (drift yoxdur), həqiqi limit serverdədir. Ön plana qayıdışda dərhal yenilənir.
   useEffect(() => {
     if (phase === 'finishing') return
     const tick = () => {
@@ -89,7 +107,7 @@ function TestRunnerInner() {
     }
     tick()
     const id = setInterval(tick, 1000)
-    const sub = AppState.addEventListener('change', (st) => { if (st === 'active') tick() })
+    const sub = AppState.addEventListener('change', (x) => { if (x === 'active') tick() })
     return () => { clearInterval(id); sub.remove() }
   }, [phase, load])
 
@@ -100,6 +118,7 @@ function TestRunnerInner() {
     try {
       const r = await api.answer({ session, question: q.question_id, chosen: choice, ms: Date.now() - shownAt.current, chars })
       if (q.mode === 'exam') {
+        recordAnswer(session, q.position, choice)
         if (r.done) await finish(); else await load()
         return
       }
@@ -108,26 +127,15 @@ function TestRunnerInner() {
     } catch (e) {
       const f = e as ApiFailure
       if (f.code === 'out_of_order') { await load(); return } // cavab artıq qəbul olunub (təkrar göndəriş)
-      if (f.code === 'time_up' || f.code === 'session_closed') { await finish(); return } // imtahan vaxtı bitib: server sessiyanı bağlayıb
+      if (f.code === 'time_up' || f.code === 'session_closed') { await finish(); return } // sınaq vaxtı bitib: server sessiyanı bağlayıb
       setErr(f); setPhase(f.code === 'network' || f.code === 'timeout' ? 'asking' : 'blocked')
-    }
-  }
-
-  const sendReport = async () => {
-    if (!q) return
-    if (!report.reason) { setReport((r) => ({ ...r, err: t.report.pick })); return }
-    setReport((r) => ({ ...r, busy: true, err: null }))
-    try {
-      await api.reportQuestion(q.question_id, report.reason, report.note.trim() || undefined)
-      setReport((r) => ({ ...r, open: false, busy: false, sent: true }))
-    } catch (e) {
-      setReport((r) => ({ ...r, busy: false, err: e instanceof ApiFailure ? e.message : String(e) }))
     }
   }
 
   const claim = async () => {
     try { await api.claimDevice(); await load() } catch (e) { setErr(e as ApiFailure) }
   }
+  const close = () => (router.canGoBack() ? router.back() : router.replace('/'))
 
   if (phase === 'loading' || phase === 'finishing') return <Screen back title=""><Loading /></Screen>
 
@@ -138,7 +146,7 @@ function TestRunnerInner() {
         {err.code === 'device_not_active' && <Button label={t.test.claimDevice} onPress={claim} />}
         {['network', 'timeout', 'internal'].includes(err.code) && <Button label={t.common.retry} onPress={load} />}
         {err.code === 'consent_required' && <Button label={t.common.continue} onPress={() => router.replace('/onboarding')} />}
-        <Button variant="quiet" label={t.common.back} onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
+        <Button variant="quiet" label={t.common.back} onPress={close} />
       </Screen>
     )
   }
@@ -146,33 +154,72 @@ function TestRunnerInner() {
 
   const exam = q.mode === 'exam'
   const showResult = phase === 'feedback' && fb && typeof fb.correct === 'boolean'
+  const where = exam ? subjectName : topicRow?.name ?? subjectName
+  const log = examLog(session)
+  const marked = exam && log.marks.has(q.position)
+  const done = Math.max(0, q.position - 1) + (phase === 'feedback' ? 1 : 0)
+
+  const top = (
+    <>
+      <View style={st.topRow}>
+        <IconButton testID="test-close" icon="x" label={t.run.close} onPress={close} />
+        <View style={st.track} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: q.total, now: done }}>
+          <View style={[st.fill, { width: `${(100 * done) / q.total}%` }]} />
+        </View>
+        {exam && left !== null ? (
+          <View style={[st.timer, left < 60 && { backgroundColor: colors.badSolid }]} accessibilityLabel={`${t.test.timeLeft} ${clock(Math.max(0, left))}`}>
+            <Icon name="timer" size={16} color={left < 60 ? '#FFFFFF' : colors.accent} strokeWidth={2} />
+            <Text style={[st.timerTxt, left < 60 && { color: '#FFFFFF' }]}>{clock(Math.max(0, left))}</Text>
+          </View>
+        ) : !exam ? (
+          <IconButton testID="report-open" icon="flag" label={t.report.open} onPress={() => setReportOpen(true)} />
+        ) : null}
+      </View>
+      <Text style={st.topLine} numberOfLines={1} accessibilityLabel={t.test.question(q.position, q.total)}>
+        {(exam ? t.run.examLine : t.run.practice)(where || t.test.question(q.position, q.total), q.position, q.total)}
+      </Text>
+    </>
+  )
+
+  let dock
+  if (showResult && fb && typeof fb.correct === 'boolean') {
+    dock = <FeedbackPanel fb={fb} q={q} blank={chosen === null} konspekt={konspekt} reportSent={reportSent}
+      onReport={() => setReportOpen(true)} onNext={() => (fb.done ? finish() : load())} />
+  } else if (exam) {
+    dock = (
+      <Dock>
+        <View style={st.dockRow}>
+          <Button testID="exam-palette" variant="ghost" icon="grid" label={t.run.palette} onPress={() => setSheet('palette')} style={st.side} />
+          <Button testID="confirm" label={q.position >= q.total ? t.run.results : t.run.next} loading={phase === 'sending'}
+            onPress={() => (q.position >= q.total ? setSheet('finish') : submit(chosen))} style={st.main} />
+        </View>
+      </Dock>
+    )
+  } else {
+    dock = (
+      <Dock>
+        <View style={st.dockRow}>
+          <Button testID="skip" variant="ghost" label={t.test.skip} onPress={() => submit(null)} disabled={phase !== 'asking'} style={st.side} />
+          <Button testID="confirm" label={t.run.check} onPress={() => submit(chosen)} disabled={chosen === null} loading={phase === 'sending'} style={st.main} />
+        </View>
+      </Dock>
+    )
+  }
+
+  const counts = tally(log, q.total, q.position, chosen !== null)
+  const leftLabel = left !== null && left > 0 ? t.run.minutesLeft(Math.ceil(left / 60)) : null
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.board }}>
-      <Screen back title={t.test.question(q.position, q.total)}
-        dock={(
-          <Dock>
-            {phase === 'feedback' ? (
-              <Button testID="next" label={fb?.done ? t.test.finish : t.test.next} onPress={() => (fb?.done ? finish() : load())} style={st.act} />
-            ) : (
-              <View style={{ flexDirection: 'row', gap: space.sm }}>
-                <Button testID="skip" variant="quiet" label={t.test.skip} onPress={() => submit(null)} disabled={phase !== 'asking'} style={[st.act, { flex: 1 }]} />
-                <Button testID="confirm" label={t.test.confirm} onPress={() => submit(chosen)} disabled={chosen === null} loading={phase === 'sending'} style={[st.act, { flex: 2 }]} />
-              </View>
-            )}
-          </Dock>
-        )}
-        right={(
-          <View style={st.headRight}>
-            {left !== null ? <Text style={[st.timer, left < 60 && { color: colors.bad }]} accessibilityLabel={`${t.test.timeLeft} ${mmss(left)}`}>{mmss(Math.max(0, left))}</Text> : null}
-            <IconButton testID="report-open" icon="flag" label={t.report.open} onPress={() => setReport((r) => ({ ...r, open: true, err: null }))} />
-          </View>
-        )}>
-        <Bar value={(100 * (q.position - 1)) / q.total} />
-        <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
+    <View style={{ flex: 1, backgroundColor: colors.night }}>
+      <Screen top={top} dock={dock}>
+        <View style={st.meta}>
           <Badge label={t.test.levels[q.level]} />
-          {q.trap && !exam && <Badge tone="trap" icon="alert" label={t.test.trap} />}
-          {exam && <Badge tone="gold" icon="timer" label={t.test.examNote} />}
+          {q.trap && !exam ? <Badge tone="trap" icon="alert" label={t.test.trap} /> : null}
+          <View style={{ flex: 1 }} />
+          {exam ? (
+            <Button small testID="exam-mark" variant={marked ? 'primary' : 'ghost'} icon="flag" label={marked ? t.run.marked : t.run.mark}
+              onPress={() => { toggleMark(session, q.position); bump((n) => n + 1) }} />
+          ) : null}
         </View>
 
         <Text style={qs.stem} selectable={false} testID="stem">{q.stem}</Text>
@@ -181,35 +228,165 @@ function TestRunnerInner() {
           result={showResult && fb ? { correctIndex: fb.correct_display ?? -1, explanations: fb.option_explanations } : undefined}
           onPick={(i) => { if (chosen !== i) tapSelect(); setChosen(i) }} />
 
-        {showResult && fb && typeof fb.correct === 'boolean' ? (
-          <AnswerFeedback correct={fb.correct} blank={chosen === null} explanation={fb.explanation ?? null} lawRef={fb.law_ref} />
-        ) : null}
-
         <ErrorBox message={err?.message} />
-
-        {report.sent ? <P small style={{ color: colors.ok }}>{t.report.sent}</P> : null}
-        <P dim small style={{ textAlign: 'center' }}>{t.test.leaveConfirm}</P>
+        {exam ? <P dim small style={{ textAlign: 'center' }}>{t.test.examNote}</P> : <P dim small style={{ textAlign: 'center' }}>{t.test.leaveConfirm}</P>}
       </Screen>
-      <Sheet testID="report-sheet" visible={report.open} title={t.report.title} onClose={() => setReport((r) => ({ ...r, open: false }))}>
-        <Group>
-          {REASONS.map((r) => (
-            <SelectRow key={r} testID={`report-${r}`} title={t.report.reasons[r]!} selected={report.reason === r}
-              onPress={() => setReport((x) => ({ ...x, reason: r, err: null }))} />
+
+      <QuestionReportSheet question={q.question_id} visible={reportOpen} onClose={() => setReportOpen(false)}
+        onSent={() => { setReportOpen(false); setReportSent(true) }} />
+
+      <Sheet testID="palette-sheet" visible={sheet === 'palette'} title={t.run.paletteTitle} onClose={() => setSheet('none')}>
+        <Palette states={cells(log, q.total, q.position)} counts={counts} />
+        <P dim small>{t.run.paletteNote}</P>
+        <Button testID="exam-finish-open" variant="ghost" label={t.run.finishExam} onPress={() => setSheet('finish')} />
+      </Sheet>
+
+      <Sheet testID="finish-sheet" visible={sheet === 'finish'} title={t.run.finishTitle} onClose={() => setSheet('none')}>
+        <P dim>{t.run.finishLead(leftLabel)}</P>
+        <View style={st.tiles}>
+          {[[counts.answered, t.run.answered], [counts.blank, t.run.blank], [counts.marked.length, t.run.markedN]].map(([n, l]) => (
+            <View key={String(l)} style={st.tile}><Text style={st.tileN}>{n}</Text><Text style={st.tileL}>{l}</Text></View>
           ))}
-        </Group>
-        <Field testID="report-note" label={t.report.note} placeholder={t.report.notePh} value={report.note} maxLength={500} multiline
-          onChangeText={(v) => setReport((x) => ({ ...x, note: v }))} style={{ minHeight: 88, textAlignVertical: 'top', paddingTop: space.md }} />
-        <ErrorBox message={report.err} />
-        <Button testID="report-send" label={t.report.send} onPress={sendReport} loading={report.busy} />
+        </View>
+        {counts.blankList.length && counts.blankList.length <= 30 ? <P dim small>{t.run.blankList(counts.blankList.join(', '))}</P> : null}
+        {counts.marked.length ? <P dim small>{t.run.markedList(counts.marked.join(', '))}</P> : null}
+        <Button testID="finish-back" label={t.run.backToQuestions} onPress={() => setSheet('none')} />
+        <Button testID="finish-now" variant="quiet" label={t.run.finishNow} loading={phase === 'sending'} onPress={async () => {
+          // Sonuncu sualdakı seçim itməsin: əvvəl göndərilir, sonra sessiya bağlanır.
+          if (q.position >= q.total && phase === 'asking') {
+            setSheet('none')
+            setPhase('sending')
+            try { await api.answer({ session, question: q.question_id, chosen, ms: Date.now() - shownAt.current, chars: q.stem.length }); recordAnswer(session, q.position, chosen) } catch { /* bitirmə yenə də gedir */ }
+          }
+          void finish()
+        }} />
       </Sheet>
     </View>
   )
 }
 
+/** Cavabdan sonra altda açılan panel: düz = yaşıl başlıq; səhv və boş = neytral kart, düzgün cavab, izah, konspekt. */
+function FeedbackPanel({ fb, q, blank, konspekt, reportSent, onReport, onNext }: {
+  fb: AnswerResult; q: Question; blank: boolean; konspekt: { id: string; title: string; kind: 'text' | 'pdf' } | null
+  reportSent: boolean; onReport: () => void; onNext: () => void
+}) {
+  const colors = usePalette()
+  const st = useSheet(makeSt)
+  const ok = fb.correct === true
+  const ci = fb.correct_display ?? -1
+  return (
+    <View testID="feedback" style={[st.panel, ok && { backgroundColor: colors.okWash }]} accessibilityLiveRegion="polite">
+      <ScrollView style={{ maxHeight: 260 }} contentContainerStyle={{ gap: space.sm }}>
+        <View style={st.panelHead}>
+          <View style={[st.verdict, { backgroundColor: ok ? colors.ok : colors.badWash }]}>
+            <Icon name={ok ? 'check' : blank ? 'minus' : 'x'} size={18} color={ok ? '#FFFFFF' : colors.bad} strokeWidth={2.6} />
+          </View>
+          <Text style={[st.panelTitle, ok && { color: colors.ok }]} accessibilityRole="header">
+            {ok ? t.test.correct : ci >= 0 && q.options[ci] !== undefined ? t.run.rightIs(LETTERS[ci]!, q.options[ci]!) : blank ? t.run.blankTitle : t.test.wrong}
+          </Text>
+          {!ok ? (
+            <Pressable testID="report-open-fb" accessibilityRole="button" accessibilityLabel={t.report.open} onPress={onReport} hitSlop={8} style={st.reportLink}>
+              <Icon name="flag" size={14} color={colors.ivoryDim} />
+              <Text style={st.reportTxt}>{t.report.open}</Text>
+            </Pressable>
+          ) : null}
+        </View>
+        {fb.explanation ? <Text style={st.expl}>{fb.explanation}</Text> : null}
+        {fb.law_ref ? <Text style={st.law}>{t.test.lawRef}: {fb.law_ref}</Text> : null}
+        {!ok && konspekt ? (
+          <Pressable testID="open-konspekt" accessibilityRole="link" accessibilityLabel={`${t.run.konspekt}. ${konspekt.title}`}
+            onPress={() => router.push({ pathname: '/library/[id]', params: { id: konspekt.id, kind: konspekt.kind, title: konspekt.title } })}
+            style={({ pressed }) => [st.kons, pressed && { opacity: 0.8 }]}>
+            <Icon name="file" size={20} color={colors.goldBright} />
+            <View style={{ flex: 1 }}>
+              <Text style={st.konsTitle}>{t.run.konspekt}</Text>
+              <Text style={st.konsSub} numberOfLines={1}>{konspekt.title}</Text>
+            </View>
+            <Icon name="chevron" size={18} color={colors.ivoryFaint} />
+          </Pressable>
+        ) : null}
+        {reportSent ? <Text style={[st.law, { color: colors.ok }]}>{t.report.sent}</Text> : null}
+      </ScrollView>
+      <Button testID="next" label={fb.done ? t.test.finish : t.run.cont} onPress={onNext} style={{ minHeight: 54 }} />
+    </View>
+  )
+}
+
+/** Sınaq paleti: hər sualın vəziyyəti forma və rənglə (cavablı tünd, işarəli qızılı, boş haşiyə, indiki çərçivə). */
+function Palette({ states, counts }: { states: CellState[]; counts: { answered: number; blank: number; marked: number[] } }) {
+  const colors = usePalette()
+  const st = useSheet(makeSt)
+  const passed = states.includes('passed')
+  return (
+    <View style={{ gap: space.md }}>
+      <View style={st.legend}>
+        <Legend color={colors.btn} label={t.run.legendAnswered(counts.answered)} />
+        <Legend color={colors.gold} label={t.run.legendMarked(counts.marked.length)} />
+        <Legend outline label={t.run.legendBlank(counts.blank)} />
+        {passed ? <Legend color={colors.surfaceHi} label={t.run.legendPassed} /> : null}
+      </View>
+      <View style={st.grid}>
+        {states.map((s, i) => {
+          const p = i + 1
+          const bg = s === 'answered' ? colors.btn : s === 'marked' ? colors.gold : s === 'passed' ? colors.surfaceHi : 'transparent'
+          const fg = s === 'answered' ? colors.onBtn : s === 'marked' ? colors.onGold : colors.ivoryFaint
+          return (
+            <View key={p} style={[st.cell, { backgroundColor: bg },
+              (s === 'blank' || s === 'ahead') && { borderWidth: 1.5, borderColor: colors.line },
+              s === 'current' && { borderWidth: 2, borderColor: colors.ivory }]}
+              accessible accessibilityLabel={t.run.cellA11y(p, t.run.cellState[s] ?? s)}>
+              <Text style={[st.cellTxt, { color: s === 'current' ? colors.ivory : fg }]}>{p}</Text>
+            </View>
+          )
+        })}
+      </View>
+    </View>
+  )
+}
+
+function Legend({ color, outline, label }: { color?: string; outline?: boolean; label: string }) {
+  const colors = usePalette()
+  const st = useSheet(makeSt)
+  return (
+    <View style={st.legendItem}>
+      <View style={[{ width: 12, height: 12, borderRadius: 3, backgroundColor: color ?? 'transparent' }, outline && { borderWidth: 1.5, borderColor: colors.line }]} />
+      <Text style={st.legendTxt}>{label}</Text>
+    </View>
+  )
+}
+
 const makeSt = (colors: Palette) => StyleSheet.create({
-  timer: { color: colors.ivory, fontVariant: ['tabular-nums'], fontFamily: font.serif, fontSize: font.h3 + 1, paddingHorizontal: space.sm },
-  act: { minHeight: 54 },
-  headRight: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
+  topRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  track: { flex: 1, height: 10, borderRadius: radius.pill, backgroundColor: 'rgba(43,31,10,0.15)', overflow: 'hidden' },
+  fill: { height: '100%', borderRadius: radius.pill, backgroundColor: colors.btn },
+  topLine: { color: colors.onBand, fontSize: font.small - 1, fontWeight: '600' },
+  timer: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 34, paddingHorizontal: 12, borderRadius: radius.pill, backgroundColor: colors.btn },
+  timerTxt: { color: colors.accent, fontWeight: '700', fontSize: font.small, fontVariant: ['tabular-nums'] },
+  meta: { flexDirection: 'row', alignItems: 'center', gap: space.sm, flexWrap: 'wrap' },
+  dockRow: { flexDirection: 'row', gap: space.sm },
+  side: { minHeight: 54, paddingHorizontal: space.lg },
+  main: { flex: 1, minHeight: 54 },
+  panel: { backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.line, paddingHorizontal: space.lg, paddingTop: space.lg, paddingBottom: space.md, gap: space.md },
+  panelHead: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  verdict: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  panelTitle: { flex: 1, color: colors.ivory, fontSize: font.h3, fontWeight: '700', lineHeight: 22 },
+  reportLink: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: touch, paddingLeft: space.sm },
+  reportTxt: { color: colors.ivoryDim, fontSize: font.tiny + 1, fontWeight: '600' },
+  expl: { color: colors.ivory, fontSize: font.small, lineHeight: 21 },
+  law: { color: colors.ivoryDim, fontSize: font.tiny + 1, lineHeight: 18 },
+  kons: { flexDirection: 'row', alignItems: 'center', gap: space.md, backgroundColor: colors.soft, borderRadius: radius.md, padding: space.md, minHeight: touch + 8 },
+  konsTitle: { color: colors.ivory, fontSize: font.small, fontWeight: '700' },
+  konsSub: { color: colors.ivoryFaint, fontSize: font.tiny + 1 },
+  legend: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md, rowGap: space.sm },
+  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  legendTxt: { color: colors.ivoryDim, fontSize: font.tiny + 1 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
+  cell: { width: 30, height: 30, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
+  cellTxt: { fontSize: 11, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  tiles: { flexDirection: 'row', gap: space.sm },
+  tile: { flex: 1, borderWidth: 1, borderColor: colors.line, borderRadius: radius.md, padding: space.md, backgroundColor: colors.surface },
+  tileN: { color: colors.ivory, fontSize: font.h2, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  tileL: { color: colors.ivoryFaint, fontSize: font.tiny + 1 },
 })
 
 /** Qapının arxası işıqlı sinifdir: bu ekran sinif palitrası ilə açılır. */
