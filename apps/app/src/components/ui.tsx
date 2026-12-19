@@ -8,7 +8,7 @@ import {
   AccessibilityInfo, ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions,
   type StyleProp, type TextInputProps, type TextStyle, type ViewStyle,
 } from 'react-native'
-import RA, { interpolate, useAnimatedRef, useAnimatedStyle, useScrollOffset } from 'react-native-reanimated'
+import RA, { interpolate, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from 'react-native-reanimated'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { t } from '../i18n/az'
 import { useTourTarget, type TourTarget } from '../lib/tour'
@@ -78,8 +78,9 @@ export function Screen({ children, scroll = true, title, titleLabel, back, right
   const activeKeyboard = Boolean(keyboard && scroll && Platform.OS !== 'web')
   const { scrollRef, onInputFocus, onScroll, onContentSizeChange } = useKeyboardScroll(activeKeyboard)
   // Yığılan başlıq: sürüşmə məsafəsi UI axınında oxunur (Reanimated), başlıq və xətt ona görə dəyişir.
-  const collapseRef = useAnimatedRef<RA.ScrollView>()
-  const offset = useScrollOffset(collapseRef)
+  // (Scroll handler, ref yox: ref yalnız `collapse` ekranında qoşulur, digər ekranlarda boş ref xəbərdarlıq verirdi.)
+  const offset = useSharedValue(0)
+  const onCollapseScroll = useAnimatedScrollHandler((e) => { offset.value = e.contentOffset.y })
   const titleAnim = useAnimatedStyle(() => ({ transform: [{ scale: interpolate(offset.value, [0, 72], [1, 0.8], 'clamp') }] }))
   const lineAnim = useAnimatedStyle(() => ({ opacity: interpolate(offset.value, [24, 72], [0, 1], 'clamp') }))
   // Sürüşməyən ekranda (öz FlatList-i olan) məzmun ekran hündürlüyünə bağlanır (flex: 1, minHeight: 0): əks halda
@@ -100,7 +101,7 @@ export function Screen({ children, scroll = true, title, titleLabel, back, right
           <RA.View pointerEvents="none" style={[s.collapseLine, lineAnim]} />
         </View>
         <RA.ScrollView
-          ref={collapseRef}
+          onScroll={onCollapseScroll}
           style={{ flex: 1, backgroundColor: colors.night }} contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled"
           scrollEventThrottle={16}
         >
