@@ -4,7 +4,7 @@
  */
 import { Pressable, StyleSheet, View } from 'react-native'
 import { t } from '../i18n/az'
-import type { PathNode, TopicLevel } from '../lib/learning'
+import { FADING, type PathNode, type TopicLevel } from '../lib/learning'
 import { font, radius, space, subjectColor, touch, type Palette } from '../theme'
 import { Icon, type IconName } from './Icon'
 import { Text } from './Text'
@@ -87,9 +87,18 @@ export function TopicPath({ nodes, start = 0, onPick }: { nodes: PathNode[]; sta
 }
 
 /** Bilik xəritəsinin bir xanası: vəziyyət forma ilə də fərqlənir (boş, nöqtə, yarı dolu, işarə). */
-export function MapCell({ level, color, size = 24 }: { level: TopicLevel; color: string; size?: number }) {
+/**
+ * Bilik xəritəsinin xanası. `fade` (0..1): təkrar edilməyən mövzu solur (şəffaflaşır); ən azı dörddə biri təkrar
+ * gözləyirsə rəngdən əlavə kəsik xətli çərçivə də çəkilir (nəticə yalnız rənglə verilmir).
+ */
+export function MapCell({ level, color, size = 24, fade = 0 }: { level: TopicLevel; color: string; size?: number; fade?: number }) {
   const colors = usePalette()
-  const base = { width: size, height: size, borderRadius: 5, alignItems: 'center' as const, justifyContent: 'center' as const, overflow: 'hidden' as const }
+  const fading = level > 0 && fade >= FADING
+  const base = {
+    width: size, height: size, borderRadius: 5, alignItems: 'center' as const, justifyContent: 'center' as const, overflow: 'hidden' as const,
+    opacity: level > 0 ? 1 - 0.55 * Math.min(1, fade) : 1,
+    ...(fading ? { borderWidth: 1.5, borderStyle: 'dashed' as const, borderColor: colors.ivoryDim } : null),
+  }
   if (level === 3) return <View style={[base, { backgroundColor: color }]}><Icon name="check" size={Math.round(size * 0.55)} color="#FFFFFF" strokeWidth={3} /></View>
   if (level === 2) return <View style={[base, { backgroundColor: `${color}33`, justifyContent: 'flex-end' }]}><View style={{ width: '100%', height: '50%', backgroundColor: color }} /></View>
   if (level === 1) return <View style={[base, { backgroundColor: `${color}33` }]}><View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: color }} /></View>
@@ -106,6 +115,7 @@ export function MapLegend() {
       {items.map(([lv, label]) => (
         <View key={lv} style={s.legendItem}><MapCell level={lv} color={c} size={14} /><Text style={s.legendTxt}>{label}</Text></View>
       ))}
+      <View style={s.legendItem}><MapCell level={3} color={c} size={14} fade={0.8} /><Text style={s.legendTxt}>{t.map.legendFading}</Text></View>
     </View>
   )
 }

@@ -325,7 +325,8 @@ export const t = {
   map: {
     lead: 'Hər kvadrat bir mövzudur. Toxun: fənnin dərsləri və testləri açılır.',
     mastered: (n: number, all: number) => `${all} mövzudan ${n}-i mənimsənib`,
-    legendNone: 'başlanmayıb', legendStarted: 'başlanıb', legendHalf: 'yarıdan çox', legendDone: 'mənimsənib',
+    legendNone: 'başlanmayıb', legendStarted: 'başlanıb', legendHalf: 'yarıdan çox', legendDone: 'mənimsənib', legendFading: 'solur: təkrar vaxtıdır',
+    fading: (n: number) => `${n} mövzu solur: təkrar et`,
     cellA11y: (name: string, pct: number) => `${name}: ${pct}%`,
   },
   exam: {

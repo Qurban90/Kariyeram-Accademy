@@ -96,6 +96,7 @@ Bu qaydalar səthi, şablon ekranların qarşısını alır. Yeni ekran və ya k
 - Rəng: komponent daxilində `usePalette()`, stil cədvəli `useSheet(makeStyles)`. Sabit hex yazma.
 - Mətn: `react-native`-in `Text`-i yox, `src/components/Text.tsx` (şrift çəkisini düzgün fayla çevirir). Şrift: yalnız Hanken Grotesk (başlıqlar qalın); Fraunces işlənmir.
 - İkon: emoji yox, `Icon` (`src/components/Icon.tsx`).
+- Animasiya: əl ilə yazılmır, hazır bloklardan (`src/components/Motion.tsx`, react-native-reanimated 4, ADR 0014): giriş bloku `entering={enter.list(i)}`, vəziyyət dəyişikliyi CSS keçidi. RN `Animated` yeni kodda işlənmir.
 - Ad hər yerdə "Karyeram Accademy" (iki C, loqodakı kimi).
 
 ## İşin gedişi (addım-addım)

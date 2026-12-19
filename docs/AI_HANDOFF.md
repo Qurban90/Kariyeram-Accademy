@@ -21,6 +21,16 @@ Sahib özü commit və push edəcək. Edilənlər:
 
 P1-dən edilməyənlər (səbəb): Google/Apple girişi (Google Cloud və Supabase-də provayder ayarı lazımdır, hesab işləri sahibindir); paket ekranı, qiymət, alışın serverdə yoxlanması (sahib sonraya saxladı, məhsul qaydası 10); mini-test → ilk mövzuya irəliləyiş və "ən çox səhv edilən sual" teaseri (server dizaynı lazımdır); kartın genişlənməsi (shared element), bulanıq ikon keçidi, əlfəcin animasiyası (əlfəcin funksiyası yoxdur), yükləmə düyməsi → zolaq (PDF yükləmə düyməsi yoxdur). `ilike` escape artıq var (`admin_find_users`).
 
+### UI 2027, P2 və animasiya blokları (2026-12-19, commit olunmayıb)
+
+- Solan bilik xəritəsi: xana FSRS təkrarı gözləyən sualların payı qədər solur, ¼-dən çoxdursa kəsik çərçivə (`fadeOf`, `MapCell fade`), kartda "N mövzu solur: təkrar et".
+- Bülletendə aşağı sürüşəndə tab bar yığcamlaşır (`src/lib/tabBarMode.ts`).
+- Nəticədə bal `ZoomIn`, göstəricilər və sətirlər süzülərək gəlir (maska əvəzinə; MaskedView yeni native paket istəyirdi).
+- `theme.ts`-də qatlar (`layers`: base, raised, overlay), qaranlıq rejim gələrsə eyni sıra.
+- Animasiyalar Reanimated 4 bloklarına keçdi (ADR 0014, `Motion.tsx`). **Yeni native modul: APK yığılıb telefonda yoxlanmayıb.**
+- Tapılan köhnə xəta düzəldi: `Screen scroll={false}` ekranlarında (Bülleten, Dostlar, Sorğular, Bildirişlər) siyahı sürüşmürdü (məzmun hündürlüyə bağlanmırdı).
+- P2-dən qalan: həftəlik canlı sınaq (sahibin qərarı + server), AI izahı üçün prompt injection qorunması (AI funksiyası yoxdur).
+
 ## Yol xəritəsi: 9 tapşırıq (2026-12-07-dən)
 
 Sahibin missiya sənədi ilə üç dalğalı iş gedir: plan, kontraktlar, qərarlar və vəziyyət `docs/vault/`-dadır (Obsidian qovluğu; əvvəl `AGENT_STATE.md` və `DECISIONS.md`-i oxu). İş bölümü: orkestrator (plan, rəy, qapılar), backend işçisi, UI işçisi (Antigravity/Gemini; yalnız öz worktree-sində yazır).

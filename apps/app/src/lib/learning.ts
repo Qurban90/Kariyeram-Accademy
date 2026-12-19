@@ -109,7 +109,21 @@ export interface PathNode {
   correct: number
   /** Tələbənin "buradasan" nöqtəsi: sırada mənimsənməmiş ilk açıq mövzu. */
   current: boolean
+  /** Solma (0..1): işlənmiş sualların neçə hissəsinin FSRS təkrar vaxtı çatıb. Bilik xəritəsində xana bu qədər solur. */
+  fade: number
 }
+
+/**
+ * Solan bilik xəritəsi (Instagram analizi 2, §2: Tamagotchi əvəzi). Maskot yoxdur: mövzunun xanası təkrar edilmədikcə solur.
+ * Rəqəm uydurulmur: FSRS-in "təkrar vaxtı çatıb" sayı (`due`) işlənmiş suallara (`seen`) bölünür.
+ */
+export function fadeOf(r: Pick<TopicProgress, 'seen' | 'due'> | undefined): number {
+  if (!r || r.seen <= 0 || r.due <= 0) return 0
+  return Math.min(1, r.due / r.seen)
+}
+
+/** Xana "solur" sayılır (kəsik xətli çərçivə və siyahıdakı say): işlənmiş sualların ən azı dörddə biri təkrar gözləyir. */
+export const FADING = 0.25
 
 /** Fənnin mövzu yolu: mövzular sıra ilə, hər birinin vəziyyəti və tək "buradasan" nöqtəsi. Sualı olmayan mövzu yolda yoxdur. */
 export function pathOf(topics: { id: string; name: string; sort: number }[], rows: TopicProgress[]): PathNode[] {
@@ -119,7 +133,7 @@ export function pathOf(topics: { id: string; name: string; sort: number }[], row
     .filter((tp) => (by.get(tp.id)?.total ?? 0) > 0)
     .map((tp) => {
       const r = by.get(tp.id)!
-      return { id: tp.id, name: tp.name, level: topicLevel(r), open: r.open, total: r.total, correct: r.correct, current: false }
+      return { id: tp.id, name: tp.name, level: topicLevel(r), open: r.open, total: r.total, correct: r.correct, current: false, fade: fadeOf(r) }
     })
   const cur = nodes.find((n) => n.open && n.level < 3)
   if (cur) cur.current = true

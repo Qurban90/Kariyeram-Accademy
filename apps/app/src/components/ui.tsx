@@ -5,9 +5,10 @@
 import { router } from 'expo-router'
 import { useContext, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react'
 import {
-  AccessibilityInfo, ActivityIndicator, Animated, Easing, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions,
+  AccessibilityInfo, ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions,
   type StyleProp, type TextInputProps, type TextStyle, type ViewStyle,
 } from 'react-native'
+import RA, { interpolate, useAnimatedRef, useAnimatedStyle, useScrollOffset } from 'react-native-reanimated'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { t } from '../i18n/az'
 import { useTourTarget, type TourTarget } from '../lib/tour'
@@ -15,6 +16,7 @@ import { StatusBar } from 'expo-status-bar'
 import { font, fx, fxOf, radius, roomColors, space, touch, type, type Palette } from '../theme'
 import { ProfileAvatar } from './Avatar'
 import { Icon, type IconName } from './Icon'
+import { PULSE, enter, springCurve } from './Motion'
 import { KeyboardFocusContext, useKeyboardScroll } from './KeyboardScroll'
 import { Text } from './Text'
 import { usePalette, useSheet } from './Theme'
@@ -25,27 +27,19 @@ export { RoomTheme, usePalette, useSheet } from './Theme'
 
 /* ───────────────────────── Hərəkət ───────────────────────── */
 
-/** "Hərəkəti azalt" ayarı: bir dəfə oxunur, sonra yaddaşdan verilir (animasiyalar bu halda dərhal son vəziyyətə keçir). */
-let reduceMotion = false
-try {
-  void AccessibilityInfo.isReduceMotionEnabled?.().then((v) => { reduceMotion = v }, () => {})
-  AccessibilityInfo.addEventListener?.('reduceMotionChanged', (v: boolean) => { reduceMotion = v })
-} catch { /* ayar oxunmadı: animasiyalar adi qaydada */ }
-
-/** Təsdiq nəbzi (Instagram analizi 2, §3): `beat` dəyişəndə uşaq element bir dəfə yüngül böyüyüb qayıdır. */
+/** Təsdiq nəbzi (Instagram analizi 2, §3; blok `PULSE`, `Motion.tsx`): `beat` dəyişəndə uşaq element bir dəfə yüngül böyüyüb qayıdır. */
 export function Pulse({ beat, children, style }: { beat: unknown; children: ReactNode; style?: StyleProp<ViewStyle> }) {
-  const [scale] = useState(() => new Animated.Value(1))
+  const [n, setN] = useState(0)
   const first = useRef(true)
   useEffect(() => {
     if (first.current) { first.current = false; if (beat === undefined || beat === null || beat === false) return }
-    if (reduceMotion) return
-    scale.setValue(1)
-    Animated.sequence([
-      Animated.timing(scale, { toValue: 1.08, duration: 110, easing: Easing.out(Easing.quad), useNativeDriver: true }),
-      Animated.spring(scale, { toValue: 1, speed: 18, bounciness: 8, useNativeDriver: true }),
-    ]).start()
-  }, [beat, scale])
-  return <Animated.View style={[style, { transform: [{ scale }] }]}>{children}</Animated.View>
+    setN((x) => x + 1)
+  }, [beat])
+  return (
+    <RA.View key={n} style={[style, n > 0 && { animationName: PULSE, animationDuration: '280ms', animationTimingFunction: 'ease-out' }]}>
+      {children}
+    </RA.View>
+  )
 }
 
 /* ───────────────────────── Konteynerlər ───────────────────────── */
@@ -83,34 +77,38 @@ export function Screen({ children, scroll = true, title, titleLabel, back, right
   const insets = useSafeAreaInsets()
   const activeKeyboard = Boolean(keyboard && scroll && Platform.OS !== 'web')
   const { scrollRef, onInputFocus, onScroll, onContentSizeChange } = useKeyboardScroll(activeKeyboard)
-  const [scrollY] = useState(() => new Animated.Value(0))
-  const body = <View style={[padded && s.pad, { gap: space.lg, flexGrow: 1 }]}>{children}</View>
+  // Yığılan başlıq: sürüşmə məsafəsi UI axınında oxunur (Reanimated), başlıq və xətt ona görə dəyişir.
+  const collapseRef = useAnimatedRef<RA.ScrollView>()
+  const offset = useScrollOffset(collapseRef)
+  const titleAnim = useAnimatedStyle(() => ({ transform: [{ scale: interpolate(offset.value, [0, 72], [1, 0.8], 'clamp') }] }))
+  const lineAnim = useAnimatedStyle(() => ({ opacity: interpolate(offset.value, [24, 72], [0, 1], 'clamp') }))
+  // Sürüşməyən ekranda (öz FlatList-i olan) məzmun ekran hündürlüyünə bağlanır (flex: 1, minHeight: 0): əks halda
+  // siyahı öz uzunluğu qədər böyüyür, aşağısı kəsilir və sürüşmür (Bülleten, Dostlar, Bildirişlər).
+  const body = <View style={[padded && s.pad, scroll ? { gap: space.lg, flexGrow: 1 } : { gap: space.lg, flex: 1, minHeight: 0 }]}>{children}</View>
   if (collapse && band !== undefined && top === undefined && scroll && !activeKeyboard) {
-    const titleScale = scrollY.interpolate({ inputRange: [0, 72], outputRange: [1, 0.8], extrapolate: 'clamp' })
-    const lineOpacity = scrollY.interpolate({ inputRange: [24, 72], outputRange: [0, 1], extrapolate: 'clamp' })
     return (
       <SafeAreaView style={[s.screen, { backgroundColor: colors.band }]} edges={tab ? ['top', 'left', 'right'] : ['top', 'left', 'right', 'bottom']}>
         <StatusBar style="dark" />
         <View style={[s.band, { paddingBottom: 0, zIndex: 1 }]}>
           <View style={s.tabHeader}>
             {avatar ? <ProfileAvatar /> : null}
-            <Animated.View style={{ flex: 1, transform: [{ scale: titleScale }], transformOrigin: 'left center' }}>
+            <RA.View style={[{ flex: 1, transformOrigin: 'left center' }, titleAnim]}>
               <Text accessibilityRole="header" numberOfLines={1} style={[s.tabTitle, { color: colors.onBand }]}>{title}</Text>
-            </Animated.View>
+            </RA.View>
             {right}
           </View>
-          <Animated.View pointerEvents="none" style={[s.collapseLine, { opacity: lineOpacity }]} />
+          <RA.View pointerEvents="none" style={[s.collapseLine, lineAnim]} />
         </View>
-        <Animated.ScrollView
+        <RA.ScrollView
+          ref={collapseRef}
           style={{ flex: 1, backgroundColor: colors.night }} contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled"
           scrollEventThrottle={16}
-          onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true })}
         >
           <View style={[s.band, { paddingTop: band ? space.sm : 0, paddingBottom: band ? space.lg : space.sm }]}>
             {band ? <View style={s.bandBody}>{band}</View> : null}
           </View>
           {body}
-        </Animated.ScrollView>
+        </RA.ScrollView>
         {dock}
       </SafeAreaView>
     )
@@ -276,23 +274,6 @@ export function ToggleRow({ title, sub, value, onChange, busy, disabled, testID 
 }) {
   const colors = usePalette()
   const s = useSheet(makeS)
-  // Açar "squash": düymə yeni tərəfə sürüşərkən qısa müddət enlənir, sonra yerinə oturur.
-  const [x] = useState(() => new Animated.Value(value ? 1 : 0))
-  const [stretch] = useState(() => new Animated.Value(1))
-  const prev = useRef(value)
-  useEffect(() => {
-    if (prev.current === value) return
-    prev.current = value
-    if (reduceMotion) { x.setValue(value ? 1 : 0); return }
-    Animated.parallel([
-      Animated.spring(x, { toValue: value ? 1 : 0, speed: 22, bounciness: 6, useNativeDriver: true }),
-      Animated.sequence([
-        Animated.timing(stretch, { toValue: 1.35, duration: 90, useNativeDriver: true }),
-        Animated.timing(stretch, { toValue: 1, duration: 140, useNativeDriver: true }),
-      ]),
-    ]).start()
-  }, [value, x, stretch])
-  const knobX = x.interpolate({ inputRange: [0, 1], outputRange: [0, 18] })
   return (
     <Pressable
       testID={testID}
@@ -312,7 +293,9 @@ export function ToggleRow({ title, sub, value, onChange, busy, disabled, testID 
         {sub ? <Text style={s.rowSub}>{sub}</Text> : null}
       </View>
       <View style={[s.toggleTrack, { backgroundColor: value ? colors.btn : colors.lineStrong, alignItems: busy ? 'center' : 'flex-start' }]}>
-        {busy ? <ActivityIndicator size="small" color={colors.onBtn} /> : <Animated.View style={[s.toggleKnob, { transform: [{ translateX: knobX }, { scaleX: stretch }] }]} />}
+        {busy ? <ActivityIndicator size="small" color={colors.onBtn} /> : (
+          <RA.View style={[s.toggleKnob, { transform: [{ translateX: value ? 18 : 0 }], transitionProperty: 'transform', transitionDuration: 220, transitionTimingFunction: springCurve }]} />
+        )}
       </View>
     </Pressable>
   )
@@ -330,20 +313,13 @@ export function Sheet({ visible, onClose, title, children, testID }: { visible: 
   const s = useSheet(makeS)
   const { width } = useWindowDimensions()
   const wide = width >= 640
-  // Fokusu səhnələmə: fon tündləşir (fade), pəncərə isə aşağıdan qalxıb yerinə oturur.
-  const [rise] = useState(() => new Animated.Value(0))
-  useEffect(() => {
-    if (!visible) { rise.setValue(0); return }
-    if (reduceMotion) { rise.setValue(1); return }
-    Animated.spring(rise, { toValue: 1, speed: 16, bounciness: 4, useNativeDriver: true }).start()
-  }, [visible, rise])
-  const riseStyle = { opacity: rise.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] }), transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [wide ? 16 : 48, 0] }) }, { scale: rise.interpolate({ inputRange: [0, 1], outputRange: [0.98, 1] }) }] }
+  // Fokusu səhnələmə: fon tündləşir (Modal fade), pəncərə giriş bloku ilə aşağıdan qalxır (`enter.sheet`).
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <KeyboardFocusContext.Provider value={null}>
         <View style={[s.scrim, wide ? { justifyContent: 'center', alignItems: 'center', padding: space.xl } : { justifyContent: 'flex-end' }]}>
           <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityRole="button" accessibilityLabel={t.common.close} />
-          <Animated.View testID={testID} style={[s.sheet, wide ? s.sheetWide : s.sheetNarrow, riseStyle]} accessibilityViewIsModal role="dialog" aria-modal aria-label={title}>
+          <RA.View entering={wide ? enter.up() : enter.sheet()} testID={testID} style={[s.sheet, wide ? s.sheetWide : s.sheetNarrow]} accessibilityViewIsModal role="dialog" aria-modal aria-label={title}>
             {!wide ? <View style={s.grabber} /> : null}
             <View style={s.sheetHead}>
               <H level={2} style={{ flex: 1 }}>{title}</H>
@@ -353,7 +329,7 @@ export function Sheet({ visible, onClose, title, children, testID }: { visible: 
               </Pressable>
             </View>
             <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: space.md }} style={{ flexShrink: 1 }}>{children}</ScrollView>
-          </Animated.View>
+          </RA.View>
         </View>
       </KeyboardFocusContext.Provider>
     </Modal>
@@ -409,9 +385,11 @@ export function HoldButton({ label, hint, onConfirm, variant = 'primary', disabl
 }) {
   const colors = usePalette()
   const s = useSheet(makeS)
-  const fill = useRef(new Animated.Value(0)).current
+  // Doldurma zolağı CSS keçididir: basılı saxlayanda `ms` ərzində 100%-ə, buraxanda tez 0-a qayıdır; təsdiq taymerlədir.
+  const [holding, setHolding] = useState(false)
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [reader, setReader] = useState(false)
-  const done = useRef(false)
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current) }, [])
   useEffect(() => {
     let alive = true
     // react-native-web həmişə `true` qaytarır: vebdə saxlamaq tələb olunur.
@@ -422,22 +400,23 @@ export function HoldButton({ label, hint, onConfirm, variant = 'primary', disabl
   const fg = variant === 'primary' ? colors.onBtn : '#FFFFFF'
   const start = () => {
     if (off || reader) return
-    done.current = false
-    Animated.timing(fill, { toValue: 1, duration: ms, easing: Easing.linear, useNativeDriver: false }).start(({ finished }) => {
-      if (finished && !done.current) { done.current = true; fill.setValue(0); onConfirm() }
-    })
+    setHolding(true)
+    if (timer.current) clearTimeout(timer.current)
+    timer.current = setTimeout(() => { timer.current = null; setHolding(false); onConfirm() }, ms)
   }
   const stop = () => {
-    if (done.current) return
-    fill.stopAnimation()
-    Animated.timing(fill, { toValue: 0, duration: 180, useNativeDriver: false }).start()
+    if (timer.current) { clearTimeout(timer.current); timer.current = null }
+    setHolding(false)
   }
   return (
     <View style={{ gap: 6 }}>
       <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint} aria-disabled={off} disabled={off}
         onPressIn={start} onPressOut={stop} onPress={reader && !off ? onConfirm : undefined}
         style={[s.btn, s[`btn_${variant}`], off && s.btnOff, { overflow: 'hidden' }]}>
-        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(255,255,255,0.22)', width: fill.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }) }]} />
+        <RA.View pointerEvents="none" style={[StyleSheet.absoluteFill, {
+          backgroundColor: 'rgba(255,255,255,0.22)', width: holding ? '100%' : '0%',
+          transitionProperty: 'width', transitionDuration: holding ? ms : 180, transitionTimingFunction: holding ? 'linear' : 'ease-out',
+        }]} />
         {loading ? <ActivityIndicator color={fg} /> : <Text style={[s.btnTxt, { color: fg }]}>{label}</Text>}
       </Pressable>
       <Text style={{ color: colors.ivoryFaint, fontSize: font.tiny, textAlign: 'center' }}>{hint}</Text>

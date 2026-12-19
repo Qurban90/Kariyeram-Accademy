@@ -1,12 +1,14 @@
 /**
  * Alt naviqasiya (beş tab, ADR 0013): hər tabda ikon və bir sözlük etiket. Hündürlük 66 + təhlükəsiz sahə,
  * hər hədəf ən azı 48×48. Seçilmiş tab rənglə yanaşı fon lövhəsi və qalın yazı ilə fərqlənir.
- * Aktiv tab dəyişdikdə fon lövhəsi yaylı şəkildə sürüşür, seçilmiş ikon isə qısa böyüyüb qayıdır.
+ * Aktiv tab dəyişdikdə fon lövhəsi yaylı şəkildə sürüşür, seçilmiş ikon isə qısa böyüyüb qayıdır (Reanimated CSS keçid blokları,
+ * `Motion.tsx`). Uzun siyahıda aşağı sürüşəndə yığcam olur (`src/lib/tabBarMode.ts`).
  * "Sınaq" və "Təkrar" tabına uzun basanda qısayollar açılır (`src/lib/shortcuts.ts`).
  */
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import type { BottomTabBarProps } from 'expo-router/js-tabs'
-import { AccessibilityInfo, Animated, Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native'
+import { Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native'
+import RA from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { t } from '../i18n/az'
 import { ApiFailure } from '../lib/api'
@@ -14,10 +16,12 @@ import { tapLong } from '../lib/haptics'
 import { useProgress, useSubjects } from '../lib/queries'
 import { shortcutsFor, type Shortcut } from '../lib/shortcuts'
 import { startTest } from '../lib/startTest'
+import { useTabCompact } from '../lib/tabBarMode'
 import { useSocialSummary } from '../lib/social'
 import { useTourTarget } from '../lib/tour'
 import { font, radius, space, type Palette } from '../theme'
 import { Icon, type IconName } from './Icon'
+import { POP, springCurve } from './Motion'
 import { Text } from './Text'
 import { usePalette, useSheet } from './Theme'
 import { ErrorBox, Group, ListRow, Sheet } from './ui'
@@ -85,72 +89,24 @@ export function TabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
   const visibleCount = visible.length
 
   const [innerWidth, setInnerWidth] = useState(0)
-  const [pillX] = useState(() => new Animated.Value(0))
-  const [scales] = useState<Record<string, Animated.Value>>(() =>
-    Object.fromEntries(Object.keys(TABS).map((k): [string, Animated.Value] => [k, new Animated.Value(1)])),
-  )
-  const reduceMotionRef = useRef(false)
-  const prevIdxRef = useRef(activeIdx)
-  const prevNameRef = useRef(activeName)
-
-  // Hərəkəti azaltma ayarını açılışda bir dəfə oxu.
-  useEffect(() => {
-    let alive = true
-    AccessibilityInfo.isReduceMotionEnabled()
-      .then((enabled) => { if (alive) reduceMotionRef.current = enabled })
-      .catch(() => {})
-    return () => { alive = false }
-  }, [])
-
-  // Seçim dəyişəndə fon lövhəsini sürüşdür və aktiv ikonu qısa böyüt.
-  useEffect(() => {
-    const prevIdx = prevIdxRef.current
-    const prevName = prevNameRef.current
-    prevIdxRef.current = activeIdx
-    prevNameRef.current = activeName
-
-    if (innerWidth > 0 && activeIdx >= 0 && visibleCount > 0) {
-      const toValue = pillPos(innerWidth, visibleCount, activeIdx)
-      if (reduceMotionRef.current || prevIdx < 0 || prevIdx === activeIdx) {
-        pillX.setValue(toValue)
-      } else {
-        Animated.spring(pillX, { toValue, speed: 20, bounciness: 6, useNativeDriver: true }).start()
-      }
-    }
-
-    if (prevName === activeName) return
-    const prevScale = prevName ? scales[prevName] : undefined
-    if (prevScale) {
-      prevScale.stopAnimation()
-      prevScale.setValue(1)
-    }
-    const nextScale = activeName ? scales[activeName] : undefined
-    if (nextScale) {
-      nextScale.stopAnimation()
-      nextScale.setValue(1)
-      if (!reduceMotionRef.current) {
-        Animated.sequence([
-          Animated.timing(nextScale, { toValue: 1.15, duration: 90, useNativeDriver: true }),
-          Animated.timing(nextScale, { toValue: 1, duration: 140, useNativeDriver: true }),
-        ]).start()
-      }
-    }
-  }, [activeIdx, activeName, innerWidth, pillX, scales, visibleCount])
+  const compact = useTabCompact()
 
   const onInnerLayout = (e: LayoutChangeEvent) => {
     const w = e.nativeEvent.layout.width
-    if (w <= 0 || w === innerWidth) return
-    if (activeIdx >= 0 && visibleCount > 0) {
-      pillX.setValue(pillPos(w, visibleCount, activeIdx))
-    }
-    setInnerWidth(w)
+    if (w > 0 && w !== innerWidth) setInnerWidth(w)
   }
+  const pillX = innerWidth > 0 && activeIdx >= 0 ? pillPos(innerWidth, visibleCount, activeIdx) : 0
+  const barH = compact ? 52 : 66
 
   return (
     <View style={[s.bar, { paddingBottom: insets.bottom }]}>
-      <View style={s.inner} accessibilityRole="tablist" onLayout={onInnerLayout}>
+      <RA.View style={[s.inner, { height: barH, transitionProperty: 'height', transitionDuration: 200, transitionTimingFunction: 'ease-out' }]}
+        accessibilityRole="tablist" onLayout={onInnerLayout}>
         {innerWidth > 0 && activeIdx >= 0 ? (
-          <Animated.View pointerEvents="none" style={[s.pillSlide, { transform: [{ translateX: pillX }] }]} />
+          <RA.View pointerEvents="none" style={[s.pillSlide, {
+            top: compact ? (52 - PILL_H) / 2 : PILL_TOP, transform: [{ translateX: pillX }],
+            transitionProperty: ['transform', 'top'], transitionDuration: [320, 200], transitionTimingFunction: [springCurve, 'ease-out'],
+          }]} />
         ) : null}
         {visible.map(({ route, routeIndex, tab }) => {
           const on = state.index === routeIndex
@@ -162,7 +118,6 @@ export function TabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
             const e = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true })
             if (!on && !e.defaultPrevented) navigateToTab(route.key)
           }
-          const scale = scales[route.name]
           const hasMenu = route.name === 'exam' || route.name === 'review'
           return (
             <Pressable key={route.key} ref={route.name === 'subjects' ? subjectsRef : route.name === 'me' ? feedRef : undefined} testID={`tab-${route.name}`} accessibilityRole="tab" aria-selected={on}
@@ -173,16 +128,16 @@ export function TabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
               onLongPress={hasMenu ? () => openMenu(route.name) : undefined} delayLongPress={400}
               onPress={onPress} style={s.item}>
               <View style={s.pill}>
-                <Animated.View style={scale ? { transform: [{ scale }] } : undefined}>
+                <RA.View key={on ? 'on' : 'off'} style={on ? { animationName: POP, animationDuration: '260ms', animationTimingFunction: 'ease-out' } : undefined}>
                   <Icon name={tab.icon} size={22} color={on ? colors.goldBright : colors.ivoryFaint} strokeWidth={on ? 2.1 : 1.75} />
-                </Animated.View>
+                </RA.View>
                 {count ? <View style={s.count}><Text style={s.countTxt}>{count > 99 ? '99+' : count}</Text></View> : null}
               </View>
-              <Text style={[s.label, on && s.labelOn]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>{tab.label}</Text>
+              {compact ? null : <Text style={[s.label, on && s.labelOn]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>{tab.label}</Text>}
             </Pressable>
           )
         })}
-      </View>
+      </RA.View>
       <Sheet testID="tab-shortcuts" visible={menu !== null} title={t.tabs.shortcuts} onClose={() => setMenu(null)}>
         <Group>
           {(menu?.items ?? []).map((sc) => (

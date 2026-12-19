@@ -53,6 +53,18 @@ export const colors = {
 
 export type Palette = { readonly [K in keyof typeof colors]: string }
 
+/**
+ * Qatlar (Instagram analizi 2, §5): "işıq mənbəyinə yaxın olan daha parlaqdır". Açıq temada qatlar ağlıq və kölgə ilə
+ * ayrılır: krem fon → ağımtıl kart → ağ, kölgəli pəncərə. Komponent rəngi qatın adı ilə seçir, rəqəmlə yox.
+ * Qaranlıq rejim gəlsə (ADR 0013-ə görə hələlik yoxdur), qaranlıq palitra da bu üç qatı eyni sıra ilə verməlidir:
+ * fon ən tünd, kart bir pillə açıq, pəncərə ən açıq — açıq temanın sadə tərsi deyil.
+ */
+export const layers = {
+  base: colors.night,
+  raised: colors.surface,
+  overlay: colors.surfaceTop,
+} as const
+
 /** Əvvəllər ayrıca "işıqlı sinif" palitrası idi; ADR 0013-dən bütün tətbiq bir palitradadır. */
 export const roomColors: Palette = colors
 

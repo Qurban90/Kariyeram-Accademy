@@ -7,10 +7,12 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
+import RA from 'react-native-reanimated'
 import type Svg from 'react-native-svg'
 import { BandPill } from '../../src/components/Learn'
 import { Text } from '../../src/components/Text'
 import { MilestoneIcon } from '../../src/components/social'
+import { enter } from '../../src/components/Motion'
 import { StoryCard } from '../../src/components/StoryCard'
 import { Bar, Button, Card, Dock, ErrorBox, Group, H, Icon, IconButton, ListRow, Loading, P, RoomTheme, Screen, Section, Sheet, usePalette, useSheet } from '../../src/components/ui'
 import { t } from '../../src/i18n/az'
@@ -124,14 +126,14 @@ function ResultInner() {
         <IconButton testID="result-close" icon="x" label={t.common.back} onPress={toRoom} />
         <Text style={st.heading} numberOfLines={2} accessibilityRole="header">{heading}</Text>
       </View>
-      <View style={st.scoreRow} accessible accessibilityLabel={`${r.correct} / ${r.total}. ${t.done.percent(Math.round(r.percent))}`}>
+      <RA.View entering={enter.pop(120)} style={st.scoreRow} accessible accessibilityLabel={`${r.correct} / ${r.total}. ${t.done.percent(Math.round(r.percent))}`}>
         <Text style={st.score} testID="score">{r.correct}</Text>
         <Text style={st.scoreOf}>{exam ? t.done.examOf(r.total) : t.done.of(r.total)}</Text>
-      </View>
-      <View style={st.pills}>
+      </RA.View>
+      <RA.View entering={enter.up(320)} style={st.pills}>
         <BandPill testID="percent" icon="target" label={t.done.percent(Math.round(r.percent))} />
         {streak > 0 ? <BandPill dark icon="flame" label={t.path.streakPill(streak)} /> : null}
-      </View>
+      </RA.View>
     </View>
   )
 
@@ -149,6 +151,7 @@ function ResultInner() {
   return (
     <Screen top={top} dock={<Dock>{primary}{secondary}</Dock>}>
       <ErrorBox message={err} />
+      <RA.View entering={enter.list(2)}>
       <Group>
         <ListRow icon="repeat" title={misses > 0 ? t.done.mistakesAdded(misses) : t.done.noMistakes} />
         {!exam && subject && path.length ? (
@@ -169,8 +172,10 @@ function ResultInner() {
           onPress={() => router.push({ pathname: '/mistakes/[session]', params: { session, subject: subject ?? '', all: '1' } })} />
         <ListRow testID="story-open" icon="share" title={t.story.row} sub={t.story.rowSub} onPress={() => { setStoryErr(null); setStory(true) }} />
       </Group>
+      </RA.View>
 
       {bonus ? (
+        <RA.View entering={enter.list(4)}>
         <Card tone="gold" testID="bonus-card">
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
             <Icon name="star" size={18} color={colors.goldBright} />
@@ -180,6 +185,7 @@ function ResultInner() {
           <P>{bonus.text}</P>
           {bonus.lawRef ? <P dim small>{t.test.lawRef}: {bonus.lawRef}</P> : null}
         </Card>
+        </RA.View>
       ) : null}
 
       {marks.length ? <P dim small>{t.done.examMarked(marks.join(', '))}</P> : null}

@@ -5,10 +5,12 @@
 import { router, useFocusEffect } from 'expo-router'
 import { useCallback, useMemo } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
+import RA from 'react-native-reanimated'
 import { MapCell, MapLegend, SubjectTile } from '../../src/components/Learn'
+import { enter } from '../../src/components/Motion'
 import { Badge, Dock, ErrorBox, Icon, Loading, Screen, Text, usePalette, useSheet } from '../../src/components/ui'
 import { t } from '../../src/i18n/az'
-import { bySubject, pathOf } from '../../src/lib/learning'
+import { FADING, bySubject, pathOf } from '../../src/lib/learning'
 import { useProgress, useSubjects, useTopics } from '../../src/lib/queries'
 import { font, radius, space, subjectColor, type Palette } from '../../src/theme'
 
@@ -40,14 +42,16 @@ export default function Subjects() {
     <Screen tab avatar collapse title={t.subjects.title} band={band} dock={dock}>
       <ErrorBox message={subjects.error ? (subjects.error as Error).message : progress.error ? (progress.error as Error).message : null}
         onRetry={() => { void subjects.refetch(); void progress.refetch() }} />
-      {(subjects.data ?? []).map((s) => {
+      {(subjects.data ?? []).map((s, i) => {
         const p = per.get(s.id)
         const nodes = pathOf((topics.data ?? []).filter((x) => x.subject_id === s.id), rows)
         const has = nodes.length > 0
         const mastered = nodes.filter((n) => n.level === 3).length
+        const fadingN = nodes.filter((n) => n.level > 0 && n.fade >= FADING).length
         const color = subjectColor(s.id)
         return (
-          <Pressable key={s.id} testID={`subject-${s.id}`} accessibilityRole="button"
+          <RA.View key={s.id} entering={enter.list(i)}>
+          <Pressable testID={`subject-${s.id}`} accessibilityRole="button"
             accessibilityLabel={has ? `${s.name}. ${t.map.mastered(mastered, nodes.length)}` : `${s.name}. ${t.subjects.soon}`}
             onPress={() => router.push({ pathname: '/room/[subject]', params: { subject: s.id } })}
             style={({ pressed }) => [st.card, pressed && { opacity: 0.85 }]}>
@@ -60,12 +64,14 @@ export default function Subjects() {
             {has ? (
               <>
                 <View style={st.grid} aria-hidden>
-                  {nodes.map((n) => <MapCell key={n.id} level={n.level} color={color} />)}
+                  {nodes.map((n) => <MapCell key={n.id} level={n.level} color={color} fade={n.fade} />)}
                 </View>
                 <Text style={st.sub}>{t.map.mastered(mastered, nodes.length)}{p && p.seen ? ` · ${t.subjects.answered(p.seen, p.correct)}` : ''}</Text>
+                {fadingN > 0 ? <Text testID={`fading-${s.id}`} style={[st.sub, { color: colors.goldBright, fontWeight: '700' }]}>{t.map.fading(fadingN)}</Text> : null}
               </>
             ) : <Text style={st.sub}>{t.subjects.soon}</Text>}
           </Pressable>
+          </RA.View>
         )
       })}
       <MapLegend />

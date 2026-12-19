@@ -38,3 +38,24 @@ describe('son giriş üsulu', () => {
     expect(parseMethod(null)).toBeNull()
   })
 })
+
+import { fadeOf } from './learning'
+import { nextCompact } from './tabBarMode'
+
+describe('solan bilik xəritəsi', () => {
+  it('solma = təkrar vaxtı çatan / işlənmiş sual (0..1)', () => {
+    expect(fadeOf(undefined)).toBe(0)
+    expect(fadeOf({ seen: 0, due: 5 })).toBe(0)
+    expect(fadeOf({ seen: 40, due: 10 })).toBe(0.25)
+    expect(fadeOf({ seen: 4, due: 9 })).toBe(1)
+  })
+})
+
+describe('yığcam tab bar', () => {
+  it('aşağı sürüşəndə yığcam, yuxarıda və ya geri sürüşəndə adi', () => {
+    expect(nextCompact(100, 130, false)).toBe(true)
+    expect(nextCompact(130, 100, true)).toBe(false)
+    expect(nextCompact(100, 105, true)).toBe(true)
+    expect(nextCompact(200, 50, true)).toBe(false)
+  })
+})
