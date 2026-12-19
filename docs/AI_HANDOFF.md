@@ -2,6 +2,10 @@
 
 Son yeniləmə: 2026-12-07. Dəyişməyən qaydalar `CLAUDE.md`-dədir; burada yalnız vəziyyət, qərarlar və növbəti işlər var. İşi bitirəndə bu faylı yenilə, köhnəlmiş sətirləri sil.
 
+## UI 2027, 2-ci mərhələ (2026-12-19)
+
+Budaq `karyeram/ui-2027` (push edilməyib, `main`-də deyil). Təfərrüat: `docs/vault/UI-2027/00-UI-2027-INDEX.md`, "Kodda 2-ci mərhələ". Yeni test/nəticə/səhvlər axını, sınaq paleti, konspekt oxu, imtahan tarixi və söz, basıb saxla təsdiqi, Şərtlər/Məxfilik səhifələri, 3D məktəb və `three`/`expo-gl` çıxarıldı. Lokal APK bu kompüterdə yığılır (`docs/vault/Android/`). Veb E2E (`tests/e2e/web.e2e.mjs`) köhnə UI-ya (3D, dörd tab) bağlıdır və yenilənməlidir; veb isə yenidən qurulacaq (sahibin qərarı).
+
 ## Yol xəritəsi: 9 tapşırıq (2026-12-07-dən)
 
 Sahibin missiya sənədi ilə üç dalğalı iş gedir: plan, kontraktlar, qərarlar və vəziyyət `docs/vault/`-dadır (Obsidian qovluğu; əvvəl `AGENT_STATE.md` və `DECISIONS.md`-i oxu). İş bölümü: orkestrator (plan, rəy, qapılar), backend işçisi, UI işçisi (Antigravity/Gemini; yalnız öz worktree-sində yazır).
