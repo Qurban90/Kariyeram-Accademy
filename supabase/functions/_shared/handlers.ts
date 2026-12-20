@@ -108,10 +108,51 @@ export async function finish(db: Db, student: string, b: { session: string }, no
   const res = unwrap(await db.rpc<Record<string, unknown>>('finish_session', { p_student: student, p_session: b.session }))
   // Təkrar çağırış (already) kartları yenidən yeniləməməlidir: FSRS bir cavabı iki dəfə saymasın.
   if (res.mode === 'exam' && !res.already) {
-    const rev = await db.rpc<{ items: { question_id: string; correct: boolean; stem: string }[] }>('session_review', { p_student: student, p_session: b.session })
-    for (const it of rev.items ?? []) await updateCard(db, student, it.question_id, it.correct, 30_000, it.stem.length, now)
+    const rev = await db.rpc<{ items: ReviewItem[] }>('session_review', { p_student: student, p_session: b.session })
+    await updateCards(db, student, rev.items ?? [], now)
   }
   return res
+}
+
+interface ReviewItem { question_id: string; correct: boolean; stem: string }
+const EXAM_MS = 30_000
+
+/** Köhnə server (migrasiya hələ tətbiq olunmayıb): PostgREST funksiyanı tapmır (PGRST202 / 404). */
+const missingRpc = (e: unknown) => e instanceof Error && /PGRST202|: 404 /.test(e.message)
+
+/**
+ * Sınaq kartlarının toplu yenilənməsi (D-205): sual sayından asılı olmayaraq 2 sorğu (`cards_of` + `srs_apply_batch`),
+ * əvvəl hər sual üçün 2 ardıcıl sorğu idi. FSRS hesabı burada qalır; CAS yoxlaması bazada hər sətir üçün saxlanır.
+ * Toqquşan (nadir) suallar tək-tək `updateCard` ilə (oxu + 3 cəhd) yenidən yazılır.
+ */
+async function updateCards(db: Db, student: string, items: ReviewItem[], now: Date) {
+  if (!items.length) return
+  const ids = items.map((it) => it.question_id)
+  // Təkrarlanan ID (gözlənilmir) eyni tranzaksiyada öz-özü ilə toqquşardı: köhnə ardıcıl yol.
+  if (new Set(ids).size !== ids.length) {
+    for (const it of items) await updateCard(db, student, it.question_id, it.correct, EXAM_MS, it.stem.length, now)
+    return
+  }
+  let rows: { question_id: string; card: SrsCardJSON | null }[]
+  try {
+    rows = (await db.rpc<{ question_id: string; card: SrsCardJSON | null }[]>('cards_of', { p_student: student, p_questions: ids })) ?? []
+  } catch (e) {
+    if (!missingRpc(e)) throw e
+    for (const it of items) await updateCard(db, student, it.question_id, it.correct, EXAM_MS, it.stem.length, now)
+    return
+  }
+  const prevOf = new Map(rows.map((r) => [r.question_id, r.card]))
+  const payload = items.map((it) => {
+    const prevJson = prevOf.get(it.question_id) ?? null
+    const prev = prevJson ? fromJSON(prevJson) : undefined
+    const grade = gradeFromAnswer({ correct: it.correct, ms: EXAM_MS, expectedMs: expectedMs(it.stem.length, 0) }, prev)
+    return { question: it.question_id, card: toJSON(review(prev, grade, now)), last_correct: it.correct, prev: prevJson }
+  })
+  const failed = (await db.rpc<string[] | null>('srs_apply_batch', { p_student: student, p_items: payload })) ?? []
+  for (const q of failed) {
+    const it = items.find((x) => x.question_id === q)
+    if (it) await updateCard(db, student, it.question_id, it.correct, EXAM_MS, it.stem.length, now)
+  }
 }
 
 export const reviewSession = async (db: Db, student: string, b: { session: string }) =>

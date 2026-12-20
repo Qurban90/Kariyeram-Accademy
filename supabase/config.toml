@@ -272,6 +272,10 @@ content_path = "./supabase/templates/email_change.html"
 subject = "Karyeram Accademy: giriş kodu"
 content_path = "./supabase/templates/otp.html"
 
+[auth.email.template.reauthentication]
+subject = "Karyeram Accademy: təsdiq kodu"
+content_path = "./supabase/templates/reauth.html"
+
 [auth.sms]
 # Allow/disallow the phone provider. When false, users can't sign up or sign in with SMS.
 # To block new signups only, set enable_signup = true under [auth] instead.

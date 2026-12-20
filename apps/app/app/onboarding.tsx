@@ -5,7 +5,7 @@ import { useRef, useState } from 'react'
 import { View } from 'react-native'
 import { Button, Check, ErrorBox, Field, H, P, Screen } from '../src/components/ui'
 import { t } from '../src/i18n/az'
-import { api, ApiFailure } from '../src/lib/api'
+import { api } from '../src/lib/api'
 import { useAuth } from '../src/lib/auth'
 import { crumb } from '../src/lib/diag'
 import { errorMessage } from '../src/lib/errorMsg'
@@ -58,7 +58,7 @@ export default function Onboarding() {
       crumb('nav_hall')
       router.replace('/')
     } catch (e) {
-      setErr(e instanceof ApiFailure ? e.message : String(e))
+      setErr(errorMessage(e))
     } finally {
       setBusy(false)
     }

@@ -66,14 +66,50 @@ describe('api handlers', () => {
     const { db: db2 } = fakeDb({ submit_answer: { error: 'daily_limit' } })
     await expect(answer(db2, 'u1', { device: 'd', session: 's', question: 'q', chosen: 0, ms: 1, chars: 1 })).rejects.toMatchObject({ code: 'daily_limit', status: 429 })
   })
-  it('finish: imtahandan sonra bütün kartlar icmaldan yenilənir', async () => {
+  it('finish: imtahandan sonra bütün kartlar icmaldan bir toplu yazı ilə yenilənir', async () => {
+    const prev = { due: new Date().toISOString(), stability: 1, difficulty: 5, elapsed_days: 0, scheduled_days: 1, learning_steps: 0, reps: 1, lapses: 0, state: 2, last_review: null }
     const { db, calls } = fakeDb({
       finish_session: { mode: 'exam', total: 2 },
       session_review: { items: [{ question_id: 'a', correct: true, stem: 'x' }, { question_id: 'b', correct: false, stem: 'y' }] },
-      card_of: [], srs_apply: true,
+      cards_of: [{ question_id: 'b', card: prev }], srs_apply_batch: [],
+    })
+    await finish(db, 'u1', { session: 's' })
+    expect(calls.some((c) => c.fn === 'srs_apply' || c.fn === 'card_of')).toBe(false)
+    const batch = calls.find((c) => c.fn === 'srs_apply_batch')!
+    const items = batch.args.p_items as { question: string; prev: unknown; last_correct: boolean; card: { reps: number } }[]
+    expect(items.map((x) => x.question)).toEqual(['a', 'b'])
+    expect(items[0]!.prev).toBeNull()
+    expect(items[0]!.card.reps).toBe(1)
+    expect(items[1]!.prev).toMatchObject({ reps: 1 })
+    expect(items[1]!.last_correct).toBe(false)
+  })
+  it('finish: 100 suallıq sınaqda RPC sayı sabitdir (suala görə artmır, D-205)', async () => {
+    const items = Array.from({ length: 100 }, (_, i) => ({ question_id: `q${i}`, correct: i % 2 === 0, stem: 'sual' }))
+    const { db, calls } = fakeDb({ finish_session: { mode: 'exam', total: 100 }, session_review: { items }, cards_of: [], srs_apply_batch: [] })
+    await finish(db, 'u1', { session: 's' })
+    expect(calls.map((c) => c.fn)).toEqual(['finish_session', 'session_review', 'cards_of', 'srs_apply_batch'])
+    expect((calls[2]!.args.p_questions as string[])).toHaveLength(100)
+  })
+  it('finish: toplu yazıda toqquşan sual tək-tək (CAS, oxu + yazı) yenidən yazılır', async () => {
+    const { db, calls } = fakeDb({
+      finish_session: { mode: 'exam', total: 2 },
+      session_review: { items: [{ question_id: 'a', correct: true, stem: 'x' }, { question_id: 'b', correct: false, stem: 'y' }] },
+      cards_of: [], srs_apply_batch: ['b'], card_of: [], srs_apply: true,
+    })
+    await finish(db, 'u1', { session: 's' })
+    const single = calls.filter((c) => c.fn === 'srs_apply')
+    expect(single).toHaveLength(1)
+    expect(single[0]!.args.p_question).toBe('b')
+  })
+  it('finish: köhnə baza (cards_of yoxdur, 404) → əvvəlki ardıcıl yol işləyir', async () => {
+    const { db, calls } = fakeDb({
+      finish_session: { mode: 'exam', total: 2 },
+      session_review: { items: [{ question_id: 'a', correct: true, stem: 'x' }, { question_id: 'b', correct: false, stem: 'y' }] },
+      cards_of: () => { throw new Error('rpc cards_of: 404 {"code":"PGRST202"}') }, card_of: [], srs_apply: true,
     })
     await finish(db, 'u1', { session: 's' })
     expect(calls.filter((c) => c.fn === 'srs_apply')).toHaveLength(2)
+    expect(calls.some((c) => c.fn === 'srs_apply_batch')).toBe(false)
   })
   it('finish: təkrar çağırış (already) kartları ikinci dəfə yeniləmir', async () => {
     const { db, calls } = fakeDb({ finish_session: { mode: 'exam', total: 2, already: true }, session_review: { items: [{ question_id: 'a', correct: true, stem: 'x' }] }, card_of: [], srs_apply: true })

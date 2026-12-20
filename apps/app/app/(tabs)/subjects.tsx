@@ -57,7 +57,7 @@ export default function Subjects() {
             style={({ pressed }) => [st.card, pressed && { opacity: 0.85 }]}>
             <View style={st.head}>
               <SubjectTile id={s.id} size={36} />
-              <Text style={st.name} numberOfLines={1}>{s.name}</Text>
+              <Text style={st.name} numberOfLines={2}>{s.name}</Text>
               {p && p.due > 0 ? <Badge tone="gold" icon="repeat" label={t.subjects.due(p.due)} /> : null}
               <Icon name="chevron" size={18} color={colors.ivoryFaint} />
             </View>

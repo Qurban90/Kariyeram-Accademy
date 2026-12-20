@@ -8,12 +8,12 @@ import { StyleSheet, View } from 'react-native'
 import { BandMeter } from '../../src/components/Learn'
 import { Empty, ErrorBox, Group, ListRow, Loading, Screen, Section, StepDock, Text, useSheet } from '../../src/components/ui'
 import { t } from '../../src/i18n/az'
-import { ApiFailure } from '../../src/lib/api'
 import { fmtDate } from '../../src/lib/dates'
 import { bySubject, readiness } from '../../src/lib/learning'
 import { useDiary, useProgress, useSubjects } from '../../src/lib/queries'
 import { startTest } from '../../src/lib/startTest'
 import { font, space, type Palette } from '../../src/theme'
+import { errorMessage } from '../../src/lib/errorMsg'
 
 export default function Exam() {
   const st = useSheet(makeSt)
@@ -42,7 +42,7 @@ export default function Exam() {
   const start = async (subject: string) => {
     if (busy) return
     setBusy(subject); setErr(null)
-    try { await startTest({ subject, mode: 'exam' }, 'exam') } catch (e) { setErr(e instanceof ApiFailure ? e.message : String(e)) } finally { setBusy(null) }
+    try { await startTest({ subject, mode: 'exam' }, 'exam') } catch (e) { setErr(errorMessage(e)) } finally { setBusy(null) }
   }
   const first = list[0]
   const dock = first ? (

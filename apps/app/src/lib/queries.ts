@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { api } from './api'
 import { useAuth } from './auth'
 import { supabase } from './supabase'
+import { dbFailure } from './errorMsg'
 
 export interface Subject { id: string; name: string; sort: number }
 export interface Topic { id: string; subject_id: string; name: string; sort: number; free: boolean }
@@ -16,9 +17,10 @@ export interface LiveSession {
 export interface DiaryEntry { id: string; kind: 'test' | 'grade' | 'note'; title: string; payload: Record<string, unknown>; created_at: string }
 export interface Venue { id: string; name: string; kind: 'classroom' | 'hall'; subject_id: string | null; capacity: number; door_label: string | null; owner_id: string | null }
 
-async function rows<T>(p: PromiseLike<{ data: unknown; error: { message: string } | null }>): Promise<T> {
-  const { data, error } = await p
-  if (error) throw new Error(error.message)
+async function rows<T>(p: PromiseLike<{ data: unknown; error: { message: string; code?: string } | null; status?: number }>): Promise<T> {
+  const { data, error, status } = await p
+  // Xam ingiliscə mətn ("TypeError: Failed to fetch") ekrana çıxmasın: kodlu ApiFailure (D-302).
+  if (error) throw dbFailure({ ...error, status })
   return data as T
 }
 
@@ -138,7 +140,7 @@ export const useActiveSession = () => useQuery({
     const { data, error } = await supabase.from('test_sessions')
       .select('id, subject_id, mode, cursor, total, started_at, time_limit_s')
       .eq('state', 'active').order('started_at', { ascending: false }).limit(1)
-    if (error) throw new Error(error.message)
+    if (error) throw dbFailure(error)
     return ((data ?? [])[0] as ActiveSession | undefined) ?? null
   },
 })

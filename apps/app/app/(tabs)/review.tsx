@@ -7,12 +7,12 @@ import { useCallback, useMemo, useState } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
 import { Bar, Empty, ErrorBox, Group, Icon, ListRow, Loading, P, Screen, Section, StepDock, Text, usePalette, useSheet } from '../../src/components/ui'
 import { t } from '../../src/i18n/az'
-import { ApiFailure } from '../../src/lib/api'
 import { bySubject, reviewSize } from '../../src/lib/learning'
 import { useDiary, useProgress, useSubjects, useTopics } from '../../src/lib/queries'
 import { startTest } from '../../src/lib/startTest'
 import { weakFromDiary } from '../../src/lib/weak'
 import { font, space, touch, type Palette } from '../../src/theme'
+import { errorMessage } from '../../src/lib/errorMsg'
 
 export default function Review() {
   const colors = usePalette()
@@ -41,7 +41,7 @@ export default function Review() {
   const run = async (key: string, fn: () => Promise<void>) => {
     if (busy) return
     setBusy(key); setErr(null)
-    try { await fn() } catch (e) { setErr(e instanceof ApiFailure ? e.message : String(e)) } finally { setBusy(null) }
+    try { await fn() } catch (e) { setErr(errorMessage(e)) } finally { setBusy(null) }
   }
   const review = (subject: string, n: number) => run(`due-${subject}`, () => startTest({ subject, mode: 'mixed', size: reviewSize(n) }, 'review'))
 

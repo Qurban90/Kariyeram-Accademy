@@ -22,6 +22,7 @@ Migrasiyalar (`supabase/migrations`), ardıcıllıqla:
 | `20261120000001_security_hardening.sql` | `test_sessions.total` sütunu + sütun-səviyyəli SELECT (seed/question_ids klientə bağlı), `answers` klient oxunuşu bağlı, `private.perm_secret` ilə server variant permutasiyası, `answers.server_ms` (viewed_at-dan), MFA defolt açıq (fail-closed), dayandırma yoxlamaları (library/board/client_event), `staff_library_delete` yalnız yaradan/admin, `live_set_role` only_host_audio-ya uyğun, `srs_apply` (CAS), yol prefiksi dəqiq müqayisə, qlobal kod limiti |
 | `20261208000001_onboarding_diagnostic.sql` | Dalğa 2: `questions.diagnostic` (+ qismən indeks `questions_diagnostic`), `profiles.onboarding_done_at/study_prefs/diagnostic_result/tour_done_at`, `app_config.store_enabled`; razılıq vermiş mövcud istifadəçilərə `onboarding_done_at = onboarded_at`; `public_rate_hits` (mənbə başına gündə bir sətir, yalnız heş açar) və `public_rate_days` (gündəlik yeni mənbə sayğacı); ALTER-lər `lock_timeout = 5s` ilə; RPC-lər `public_rate_take`, `diagnostic_items`, `diagnostic_check`, `complete_onboarding`, `set_tour_done`, `staff_set_question_diagnostic`; `maintenance_cleanup` limit sayğaclarını da silir. Hamısı əlavədir və təkrar tətbiq oluna bilir (DB testi 17) |
 | `20261104000013_scale.sql` | Çatışmayan xarici açar indeksləri, `maintenance_cleanup` (saxlama siyasəti, pg_cron ilə gündəlik), `app_config` (minimum versiya, texniki iş), `admin_set_config` |
+| `20261220000002_srs_batch.sql` | D-205: `cards_of(p_student, p_questions uuid[])` və `srs_apply_batch(p_student, p_items jsonb)` — sınaq bitəndə kartlar 2 sorğu ilə oxunur/yazılır (CAS hər sətirdə, toqquşanlar qaytarılır); yalnız `service_role` |
 
 ## Prinsiplər
 
@@ -35,7 +36,7 @@ Migrasiyalar (`supabase/migrations`), ardıcıllıqla:
 
 | Qrup | Funksiyalar |
 | --- | --- |
-| Test | `_guard`, `claim_device`, `create_codes`, `redeem_code`, `candidates`, `create_session`, `next_question`, `submit_answer`, `finish_session`, `session_review`, `upsert_card`, `card_of` |
+| Test | `_guard`, `claim_device`, `create_codes`, `redeem_code`, `candidates`, `create_session`, `next_question`, `submit_answer`, `finish_session`, `session_review`, `upsert_card`, `card_of`, `cards_of` + `srs_apply_batch` (sınaq bitəndə toplu FSRS, D-205) |
 | Müəllim | `staff_create_codes`, `staff_set_question_status`, `staff_item_responses` |
 | Hesab | `accept_consents`, `revoke_consent`, `export_my_data`, `prepare_account_deletion`, `report_client_event` |
 | Admin | `is_admin`, `admin_find_users`, `admin_suspend`, `admin_unsuspend`, `admin_set_role`, `admin_audit`, `admin_set_config` |

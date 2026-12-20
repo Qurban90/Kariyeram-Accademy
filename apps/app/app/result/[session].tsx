@@ -17,7 +17,7 @@ import { StoryCard } from '../../src/components/StoryCard'
 import { Bar, Button, Card, Dock, ErrorBox, Group, H, Icon, IconButton, ListRow, Loading, P, RoomTheme, Screen, Section, Sheet, usePalette, useSheet } from '../../src/components/ui'
 import { t } from '../../src/i18n/az'
 import { maybeShowInterstitial, onTestFinished } from '../../src/lib/adsRuntime'
-import { api, ApiFailure } from '../../src/lib/api'
+import { api } from '../../src/lib/api'
 import { pickBonus } from '../../src/lib/bonus'
 import { canShareImage, sharePng } from '../../src/lib/imageShare'
 import { fmtDate } from '../../src/lib/dates'
@@ -31,11 +31,12 @@ import { rescheduleReminders } from '../../src/lib/reminderSync'
 import { useSettings } from '../../src/lib/settings'
 import { invalidateAfter, useMyProfile } from '../../src/lib/social'
 import { font, space, type as fontType, type Palette } from '../../src/theme'
+import { errorMessage } from '../../src/lib/errorMsg'
 
 function ResultInner() {
   const colors = usePalette()
   const st = useSheet(makeSt)
-  const { session, subject, from, topic } = useLocalSearchParams<{ session: string; subject?: string; from?: string; topic?: string }>()
+  const { session, subject, from, topic, lastLost } = useLocalSearchParams<{ session: string; subject?: string; from?: string; topic?: string; lastLost?: string }>()
   const res = useQuery({ queryKey: ['result', session], queryFn: () => api.finish(session) })
   const subjects = useSubjects()
   const topics = useTopics(subject || undefined)
@@ -108,7 +109,7 @@ function ResultInner() {
       const tp = b.topicIds?.length === 1 ? b.topicIds[0]! : ''
       router.replace({ pathname: '/test/[session]', params: { session: s.session_id, subject, from: from ?? '', topic: tp } })
     } catch (e) {
-      setErr(e instanceof ApiFailure ? e.message : String(e))
+      setErr(errorMessage(e))
     } finally { setBusy(null) }
   }
   const shareStory = () => {
@@ -158,6 +159,7 @@ function ResultInner() {
   return (
     <Screen top={top} dock={<Dock>{primary}{secondary}</Dock>}>
       <ErrorBox message={err} />
+      {lastLost === '1' ? <P testID="last-lost" dim small>{t.result.lastLost}</P> : null}
       <RA.View entering={enter.list(2)}>
       <Group>
         <ListRow icon="repeat" title={misses > 0 ? t.done.mistakesAdded(misses) : t.done.noMistakes} />

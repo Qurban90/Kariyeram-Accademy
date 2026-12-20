@@ -8,6 +8,8 @@ if (!token || !ref) { console.error('SUPABASE_ACCESS_TOKEN və SUPABASE_PROJECT_
 
 const otp = readFileSync('supabase/templates/otp.html', 'utf8')
 const emailChange = readFileSync('supabase/templates/email_change.html', 'utf8')
+// Parol qoyma/dəyişmə (`supabase.auth.reauthenticate()`, app/settings/password.tsx): standart ingiliscə məktub getməsin (D-406).
+const reauth = readFileSync('supabase/templates/reauth.html', 'utf8')
 const body = {
   external_email_enabled: true,
   mailer_autoconfirm: false,
@@ -19,6 +21,8 @@ const body = {
   mailer_templates_magic_link_content: otp,
   mailer_subjects_email_change: 'Karyeram Accademy: e-poçtu təsdiqləyin',
   mailer_templates_email_change_content: emailChange,
+  mailer_subjects_reauthentication: 'Karyeram Accademy: təsdiq kodu',
+  mailer_templates_reauthentication_content: reauth,
   mfa_totp_enroll_enabled: true,
   mfa_totp_verify_enabled: true,
   // Dalğa 3 (H4, ADR 0012): ixtiyari parol. Açar adları Management API arayışından (v1-update-auth-service-config) götürülüb; real layihədə hələ yoxlanmayıb: deploydan sonra GET ilə müqayisə (docs/DEPLOYMENT.md).

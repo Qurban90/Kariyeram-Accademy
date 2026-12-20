@@ -6,7 +6,7 @@
  */
 import { router, useLocalSearchParams, useNavigation } from 'expo-router'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AppState, Pressable, ScrollView, StyleSheet, View } from 'react-native'
+import { AppState, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native'
 import { AnswerOptions, LETTERS, makeQuestionStyles } from '../../src/components/QuestionParts'
 import { QuestionReportSheet } from '../../src/components/QuestionReport'
 import { Text } from '../../src/components/Text'
@@ -15,6 +15,7 @@ import { Badge, Button, Dock, ErrorBox, HoldButton, Icon, IconButton, Loading, P
 import { t } from '../../src/i18n/az'
 import { api, ApiFailure, type AnswerResult, type Question } from '../../src/lib/api'
 import { cells, examLog, recordAnswer, tally, toggleMark, type CellState } from '../../src/lib/examLog'
+import { sendFinalAnswer } from '../../src/lib/examFinish'
 import { tapResult, tapSelect } from '../../src/lib/haptics'
 import { findKonspekt } from '../../src/lib/konspekt'
 import { useLibrary, useSubjects, useTopics } from '../../src/lib/queries'
@@ -57,29 +58,43 @@ function TestRunnerInner() {
   const deadline = useRef<number | null>(null)
   const timeUpFired = useRef(false)
   const finishing = useRef(false)
+  /** Son sualdakı seçim (D-202): göndərilməyibsə "Yenidən cəhd et" onu yenidən göndərir, sonra bitirir. */
+  const finalChoice = useRef<{ chosen: number | null; ms: number } | null>(null)
 
   const subjectName = subjects.data?.find((s) => s.id === subject)?.name ?? ''
   const topicRow = topic ? (topics.data ?? []).find((x) => x.id === topic) : undefined
   const konspekt = useMemo(() => (topicRow ? findKonspekt(library.data ?? [], { id: topicRow.id, name: topicRow.name }) : null), [topicRow, library.data])
 
-  const toResult = useCallback(() => {
+  const toResult = useCallback((lastLost = false) => {
     allowLeave.current = true
-    router.replace({ pathname: '/result/[session]', params: { session, subject: subject ?? '', from: from ?? '', topic: topic ?? '' } })
+    router.replace({ pathname: '/result/[session]', params: { session, subject: subject ?? '', from: from ?? '', topic: topic ?? '', ...(lastLost ? { lastLost: '1' } : {}) } })
   }, [session, subject, from, topic])
 
-  const finish = useCallback(async () => {
+  const finish = useCallback(async (lastLost = false) => {
     if (finishing.current) return
     finishing.current = true
     setSheet('none')
     setPhase('finishing')
     try {
       await api.finish(session)
-      toResult()
+      toResult(lastLost)
     } catch (e) {
       finishing.current = false
       setErr(e as ApiFailure); setPhase('blocked')
     }
   }, [session, toResult])
+
+  // Son sualın cavabı əvvəl göndərilir, sonra sessiya bağlanır. Göndəriş alınmasa bitirmə getmir (D-202).
+  const finishWithLast = useCallback(async () => {
+    const last = finalChoice.current
+    if (!last || !q) { void finish(); return }
+    setSheet('none'); setErr(null); setPhase('sending')
+    const r = await sendFinalAnswer(() => api.answer({ session, question: q.question_id, chosen: last.chosen, ms: last.ms, chars: q.stem.length }))
+    if (r.next === 'blocked') { setErr(r.error); setPhase('blocked'); return }
+    finalChoice.current = null
+    if (r.counted) recordAnswer(session, q.position, last.chosen)
+    void finish(!r.counted)
+  }, [q, session, finish])
 
   const load = useCallback(async () => {
     setPhase('loading'); setErr(null); setFb(null); setChosen(null); setReportSent(false)
@@ -133,7 +148,7 @@ function TestRunnerInner() {
     } catch (e) {
       const f = e as ApiFailure
       if (f.code === 'out_of_order') { await load(); return } // cavab artıq qəbul olunub (təkrar göndəriş)
-      if (f.code === 'time_up' || f.code === 'session_closed') { await finish(); return } // sınaq vaxtı bitib: server sessiyanı bağlayıb
+      if (f.code === 'time_up' || f.code === 'session_closed') { await finish(q.mode === 'exam' && choice !== null); return } // sınaq vaxtı bitib: server sessiyanı bağlayıb, bu cavab sayılmadı
       setErr(f); setPhase(f.code === 'network' || f.code === 'timeout' ? 'asking' : 'blocked')
     }
   }
@@ -177,7 +192,7 @@ function TestRunnerInner() {
       <Screen back title="">
         <ErrorBox message={err.message} />
         {err.code === 'device_not_active' && <Button label={t.test.claimDevice} onPress={claim} />}
-        {['network', 'timeout', 'internal'].includes(err.code) && <Button label={t.common.retry} onPress={load} />}
+        {['network', 'timeout', 'internal'].includes(err.code) && <Button testID="test-retry" label={t.common.retry} onPress={() => (finalChoice.current ? finishWithLast() : load())} />}
         {err.code === 'consent_required' && <Button label={t.common.continue} onPress={() => router.replace('/onboarding')} />}
         <Button variant="quiet" label={t.common.back} onPress={close} />
       </Screen>
@@ -298,14 +313,9 @@ function TestRunnerInner() {
         {counts.blankList.length && counts.blankList.length <= 30 ? <P dim small>{t.run.blankList(counts.blankList.join(', '))}</P> : null}
         {counts.marked.length ? <P dim small>{t.run.markedList(counts.marked.join(', '))}</P> : null}
         <Button testID="finish-back" label={t.run.backToQuestions} onPress={() => setSheet('none')} />
-        <HoldButton testID="finish-now" variant="danger" label={t.run.finishNow} hint={t.hold.hint} loading={phase === 'sending'} onConfirm={async () => {
-          // Sonuncu sualdakı seçim itməsin: əvvəl göndərilir, sonra sessiya bağlanır.
-          if (q.position >= q.total && phase === 'asking') {
-            setSheet('none')
-            setPhase('sending')
-            try { await api.answer({ session, question: q.question_id, chosen, ms: Date.now() - shownAt.current, chars: q.stem.length }); recordAnswer(session, q.position, chosen) } catch { /* bitirmə yenə də gedir */ }
-          }
-          void finish()
+        <HoldButton testID="finish-now" variant="danger" label={t.run.finishNow} hint={t.hold.hint} loading={phase === 'sending'} onConfirm={() => {
+          if (q.position >= q.total && phase === 'asking') { finalChoice.current = { chosen, ms: Date.now() - shownAt.current }; void finishWithLast() }
+          else void finish()
         }} />
       </Sheet>
     </View>
@@ -321,9 +331,12 @@ function FeedbackPanel({ fb, q, blank, konspekt, reportSent, onReport, onNext }:
   const st = useSheet(makeSt)
   const ok = fb.correct === true
   const ci = fb.correct_display ?? -1
+  // Panel ekranın ~55%-dən çox yer tutmasın (D-306): kiçik ekranda seçilən variant görünsün, izah içəridə sürüşür.
+  const { height } = useWindowDimensions()
+  const scrollMax = Math.max(120, Math.min(260, Math.round(height * 0.55) - 120))
   return (
     <View testID="feedback" style={[st.panel, ok && { backgroundColor: colors.okWash }]} accessibilityLiveRegion="polite">
-      <ScrollView style={{ maxHeight: 260 }} contentContainerStyle={{ gap: space.sm }}>
+      <ScrollView style={{ maxHeight: scrollMax }} contentContainerStyle={{ gap: space.sm }}>
         <View style={st.panelHead}>
           <Pulse beat={q.question_id} style={[st.verdict, { backgroundColor: ok ? colors.ok : colors.badWash }]}>
             <Icon name={ok ? 'check' : blank ? 'minus' : 'x'} size={18} color={ok ? '#FFFFFF' : colors.bad} strokeWidth={2.6} />
@@ -429,7 +442,7 @@ const makeSt = (colors: Palette) => StyleSheet.create({
   legendTxt: { color: colors.ivoryDim, fontSize: font.tiny + 1 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
   cell: { width: 30, height: 30, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
-  cellTxt: { fontSize: 11, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  cellTxt: { fontSize: 12, fontWeight: '700', fontVariant: ['tabular-nums'] },
   tiles: { flexDirection: 'row', gap: space.sm },
   tile: { flex: 1, borderWidth: 1, borderColor: colors.line, borderRadius: radius.md, padding: space.md, backgroundColor: colors.surface },
   tileN: { color: colors.ivory, fontSize: font.h2, fontWeight: '700', fontVariant: ['tabular-nums'] },

@@ -9,16 +9,17 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { FlatList, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native'
 import { Text } from '../../src/components/Text'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { Button, ErrorBox, Icon, Loading, P, type IconName } from '../../src/components/ui'
+import { Button, ErrorBox, HoldButton, Icon, Loading, P, Sheet, type IconName } from '../../src/components/ui'
 import { t } from '../../src/i18n/az'
 import { deskCount, initials, isHostRole, seatMap } from '../../src/live/model'
 import { supportsScreenShare } from '../../src/live/platform'
 import { useLiveRoom, type Peer } from '../../src/live/useLiveRoom'
 import { VideoTile } from '../../src/live/VideoTile'
-import { api, ApiFailure, type Hand, type LiveJoin } from '../../src/lib/api'
+import { api, type Hand, type LiveJoin } from '../../src/lib/api'
 import { useAuth } from '../../src/lib/auth'
 import { supabase } from '../../src/lib/supabase'
 import { colors, font, radius, space, touch } from '../../src/theme'
+import { dbFailure, errorMessage } from '../../src/lib/errorMsg'
 
 
 interface ChatMsg { id: number; user_id: string | null; body: string; created_at: string }
@@ -47,7 +48,7 @@ export default function LiveRoom() {
     queryFn: async () => {
       const { data, error } = await supabase.from('live_sessions')
         .select('id, title, state, host_id, starts_at, only_host_audio, chat_enabled, venues(capacity, name, kind)').eq('id', id).maybeSingle()
-      if (error) throw new Error(error.message)
+      if (error) throw dbFailure(error)
       return data as { id: string; title: string; state: string; host_id: string | null; starts_at: string; only_host_audio: boolean; chat_enabled: boolean; venues: { capacity: number; name: string; kind: 'classroom' | 'hall' } | null } | null
     },
   })
@@ -64,7 +65,7 @@ export default function LiveRoom() {
         return { url: fresh.url, token: fresh.token }
       })
     } catch (e) {
-      setJoinErr(e instanceof ApiFailure ? e.message : String(e))
+      setJoinErr(errorMessage(e))
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id])
@@ -113,7 +114,7 @@ export default function LiveRoom() {
 
   const act = async (f: () => Promise<unknown>) => {
     setErr(null)
-    try { await f() } catch (e) { setErr(e instanceof ApiFailure ? e.message : String(e)) }
+    try { await f() } catch (e) { setErr(errorMessage(e)) }
   }
 
   const toggleHand = () => act(async () => {
@@ -278,10 +279,13 @@ function HostPanel({ session, state, isMainHost, onlyHost, chatOn, hands, peers,
   onRole: (target: string, role: 'speaker' | 'audience' | 'cohost') => void; onBan: (target: string) => void
 }) {
   const others = peers.filter((p) => !p.isLocal && p.role !== 'host')
+  // Geri dönməyən əməllər təsdiqlə (D-305): dərsi bitirmək basıb saxlamaqla, iştirakçını çıxarmaq təsdiq pəncərəsi ilə.
+  const [ask, setAsk] = useState<{ kind: 'end' } | { kind: 'ban'; identity: string; name: string } | null>(null)
   return (
+    <>
     <ScrollView contentContainerStyle={{ padding: space.md, gap: space.md }}>
       {state === 'scheduled' && <Button testID="host-start" label={t.live.start} onPress={() => onState('live')} />}
-      {state === 'live' && <Button testID="host-end" variant="danger" label={t.live.end} onPress={() => onState('ended')} />}
+      {state === 'live' && <Button testID="host-end" variant="danger" label={t.live.end} onPress={() => setAsk({ kind: 'end' })} />}
       <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
         <Button testID="host-onlyhost" small variant={onlyHost ? 'primary' : 'quiet'} label={`${t.live.onlyHost}: ${onlyHost ? t.common.yes : t.common.no}`} onPress={() => onSettings({ onlyHostAudio: !onlyHost })} />
         <Button small variant={chatOn ? 'primary' : 'quiet'} label={`${t.live.chatOn}: ${chatOn ? t.common.yes : t.common.no}`} onPress={() => onSettings({ chatEnabled: !chatOn })} />
@@ -306,10 +310,20 @@ function HostPanel({ session, state, isMainHost, onlyHost, chatOn, hands, peers,
           <Text style={st.rowTxt} numberOfLines={1}>{p.name}{p.seat ? ` · ${p.seat}` : ''}{p.role !== 'audience' ? ` · ${p.role}` : ''}</Text>
           {p.role === 'speaker' && <Button small variant="quiet" label={t.live.revoke} onPress={() => onRole(p.identity, 'audience')} />}
           {isMainHost && p.role !== 'cohost' && <Button small variant="quiet" label={t.live.cohost} onPress={() => onRole(p.identity, 'cohost')} />}
-          {p.role !== 'host' && <Button small variant="danger" label={t.live.remove} onPress={() => onBan(p.identity)} />}
+          {p.role !== 'host' && <Button small variant="danger" label={t.live.remove} onPress={() => setAsk({ kind: 'ban', identity: p.identity, name: p.name })} />}
         </View>
       ))}
     </ScrollView>
+    <Sheet testID="host-confirm-sheet" visible={ask !== null} title={ask?.kind === 'ban' ? t.live.removeTitle : t.live.endTitle} onClose={() => setAsk(null)}>
+      <P dim>{ask?.kind === 'ban' ? t.live.removeLead(ask.name) : t.live.endLead}</P>
+      {ask?.kind === 'ban' ? (
+        <Button testID="host-ban-confirm" variant="danger" label={t.live.remove} onPress={() => { onBan(ask.identity); setAsk(null) }} />
+      ) : (
+        <HoldButton testID="host-end-confirm" variant="danger" label={t.live.end} hint={t.hold.hint} onConfirm={() => { onState('ended'); setAsk(null) }} />
+      )}
+      <Button testID="host-confirm-cancel" variant="quiet" label={t.common.cancel} onPress={() => setAsk(null)} />
+    </Sheet>
+    </>
   )
 }
 
@@ -378,7 +392,7 @@ function ChatPanel({ session, enabled, peers, me }: { session: string; enabled: 
       setText('')
       // Öz mesajımızı dərhal göstəririk (realtime gecikə bilər); eyni id gələndə təkrarlanmır.
       if (typeof r.id === 'number' && me) merge([{ id: r.id, user_id: me, body: b, created_at: new Date().toISOString() }])
-    } catch (e) { setErr(e instanceof ApiFailure ? e.message : String(e)) }
+    } catch (e) { setErr(errorMessage(e)) }
   }
 
   return (
