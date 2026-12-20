@@ -4,22 +4,23 @@ import { useState } from 'react'
 import { Platform, View } from 'react-native'
 import { Text } from '../src/components/Text'
 import * as DocumentPicker from 'expo-document-picker'
-import { Button, Card, Check, Chip, ErrorBox, Field, H, Icon, Loading, P, Screen } from '../src/components/ui'
+import { Button, Card, Check, Chip, ErrorBox, Field, H, HoldButton, Icon, Loading, P, Screen, Sheet } from '../src/components/ui'
 import { t } from '../src/i18n/az'
-import { api, ApiFailure, type QuestionReportRow } from '../src/lib/api'
+import { api, type QuestionReportRow } from '../src/lib/api'
 import { useLibrary, useSubjects } from '../src/lib/queries'
 import { supabase } from '../src/lib/supabase'
 import { colors, font, space } from '../src/theme'
 import { fmtDate } from '../src/lib/dates'
 import { findKonspekt } from '../src/lib/konspekt'
 import { router } from 'expo-router'
+import { dbFailure, errorMessage } from '../src/lib/errorMsg'
 
 const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F']
 interface StaffQuestion {
   id: string; stem: string; options: string[]; answer_index: number; explanation: string; option_explanations: string[]
   level: number; trap: boolean; law_ref: string | null; status: string; topics: { name: string; subject_id: string } | null
 }
-const msg = (e: unknown) => (e instanceof ApiFailure ? e.message : e instanceof Error ? e.message : String(e))
+const msg = errorMessage
 
 export default function Teacher() {
   const [tab, setTab] = useState<'questions' | 'codes' | 'analysis' | 'diary' | 'library' | 'reports'>('questions')
@@ -50,7 +51,7 @@ function Reports() {
     queryKey: ['staff-report-keys', ids.join(',')], enabled: ids.length > 0,
     queryFn: async () => {
       const { data, error } = await supabase.from('questions').select('id, options, answer_index, explanation, law_ref').in('id', ids)
-      if (error) throw new Error(error.message)
+      if (error) throw dbFailure(error)
       return new Map((data as { id: string; options: string[]; answer_index: number; explanation: string; law_ref: string | null }[]).map((x) => [x.id, x]))
     },
   })
@@ -106,7 +107,7 @@ function ReviewQueue() {
       const { data, error } = await supabase.from('questions')
         .select('id, stem, options, answer_index, explanation, option_explanations, level, trap, law_ref, status, topics(name, subject_id)')
         .in('status', ['review', 'draft']).order('created_at').limit(50)
-      if (error) throw new Error(error.message)
+      if (error) throw dbFailure(error)
       return data as unknown as StaffQuestion[]
     },
   })
@@ -231,9 +232,13 @@ function Analysis() {
 function CodeList() {
   const q = useQuery({ queryKey: ['staff-codes'], queryFn: () => api.listCodes() })
   const [err, setErr] = useState<string | null>(null)
+  // Ləğv təsdiqlə (D-305): kod ölür, geri qayıtmır. `busy` ikiqat göndərişin qarşısını alır.
+  const [ask, setAsk] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
   const revoke = async (id: string) => {
-    setErr(null)
-    try { await api.revokeCode(id); await q.refetch() } catch (e) { setErr(msg(e)) }
+    if (busy) return
+    setErr(null); setBusy(true)
+    try { await api.revokeCode(id); setAsk(null); await q.refetch() } catch (e) { setAsk(null); setErr(msg(e)) } finally { setBusy(false) }
   }
   return (
     <View style={{ gap: space.sm, marginTop: space.lg }}>
@@ -245,9 +250,14 @@ function CodeList() {
           <Text style={{ color: colors.chalk, flex: 1, minWidth: 160, fontSize: font.small }}>
             {c.subject_id} · {c.days} gün · {fmtDate(c.created_at)} · {t.teacher.codeState[c.state]}
           </Text>
-          {c.state === 'unused' && <Button small variant="danger" label={t.teacher.revoke} onPress={() => revoke(c.id)} />}
+          {c.state === 'unused' && <Button small testID={`code-revoke-${i}`} variant="danger" label={t.teacher.revoke} onPress={() => setAsk(c.id)} />}
         </View>
       ))}
+      <Sheet testID="code-revoke-sheet" visible={ask !== null} title={t.teacher.revokeTitle} onClose={() => setAsk(null)}>
+        <P dim>{t.teacher.revokeLead}</P>
+        <Button testID="code-revoke-confirm" variant="danger" label={t.teacher.revoke} loading={busy} onPress={() => { if (ask) void revoke(ask) }} />
+        <Button testID="code-revoke-cancel" variant="quiet" label={t.common.cancel} onPress={() => setAsk(null)} />
+      </Sheet>
     </View>
   )
 }
@@ -328,7 +338,7 @@ function ShelfManager() {
         const up = await api.libraryUploadUrl(subject)
         const data: Blob | ArrayBuffer = file!.file ?? (await (await fetch(file!.uri)).arrayBuffer())
         const { error } = await supabase.storage.from('library').uploadToSignedUrl(up.path, up.token, data, { contentType: 'application/pdf' })
-        if (error) throw new Error(error.message)
+        if (error) throw dbFailure(error)
         await api.libraryAdd({ subject, title: title.trim(), kind, free, path: up.path, bytes: file!.size ?? undefined })
       }
       setOk(t.library.uploaded); setTitle(''); setBody(''); setFile(null)
@@ -336,9 +346,13 @@ function ShelfManager() {
     } catch (e) { setErr(msg(e)) } finally { setBusy(false) }
   }
 
+  // Silmə geri qaytarılmır (D-305): təsdiq pəncərəsi + basıb saxlamaq; `removing` ikiqat basmanın qarşısını alır.
+  const [askRemove, setAskRemove] = useState<{ id: string; title: string } | null>(null)
+  const [removing, setRemoving] = useState(false)
   const remove = async (id: string) => {
-    setErr(null)
-    try { await api.libraryDelete(id); await qc.invalidateQueries({ queryKey: ['library'] }) } catch (e) { setErr(msg(e)) }
+    if (removing) return
+    setErr(null); setRemoving(true)
+    try { await api.libraryDelete(id); await qc.invalidateQueries({ queryKey: ['library'] }) } catch (e) { setErr(msg(e)) } finally { setRemoving(false); setAskRemove(null) }
   }
 
   return (
@@ -368,9 +382,15 @@ function ShelfManager() {
         <View key={it.id} style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
           <Icon name={it.kind === 'pdf' ? 'file' : 'bookOpen'} size={18} color={colors.ivoryDim} />
           <Text style={{ color: colors.ivory, flex: 1, fontSize: font.small }}>{it.title}{it.free ? ` · ${t.library.free}` : ''}</Text>
-          <Button small variant="danger" label={t.library.remove} onPress={() => remove(it.id)} />
+          <Button small testID={`lib-remove-${it.id}`} variant="danger" label={t.library.remove} onPress={() => setAskRemove({ id: it.id, title: it.title })} />
         </View>
       ))}
+      <Sheet testID="lib-remove-sheet" visible={askRemove !== null} title={t.library.removeTitle} onClose={() => { if (!removing) setAskRemove(null) }}>
+        <P dim>{askRemove ? t.library.removeLead(askRemove.title) : ''}</P>
+        <HoldButton testID="lib-remove-confirm" variant="danger" label={t.library.remove} hint={t.hold.hint} loading={removing}
+          onConfirm={() => { if (askRemove) void remove(askRemove.id) }} />
+        <Button testID="lib-remove-cancel" variant="quiet" label={t.common.cancel} disabled={removing} onPress={() => setAskRemove(null)} />
+      </Sheet>
     </View>
   )
 }

@@ -6,7 +6,7 @@ import { ErrorBox, Group, ListRow, Loading, Screen, Section, ToggleRow } from '.
 import { t } from '../../src/i18n/az'
 import { api } from '../../src/lib/api'
 import { useAuth } from '../../src/lib/auth'
-import { errorMessage } from '../../src/lib/errorMsg'
+import { dbFailure, errorMessage } from '../../src/lib/errorMsg'
 import { settingsApi, settingsKey, useSettings } from '../../src/lib/settings'
 import { invalidateAfter, useBlocks, type Settings } from '../../src/lib/social'
 import { supabase } from '../../src/lib/supabase'
@@ -26,7 +26,7 @@ export default function PrivacySettings() {
     queryKey: ['consents'],
     queryFn: async () => {
       const { data, error } = await supabase.from('consents').select('doc, version, revoked_at')
-      if (error) throw new Error(error.message)
+      if (error) throw dbFailure(error)
       return data as { doc: string; version: string; revoked_at: string | null }[]
     },
   })

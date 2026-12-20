@@ -33,6 +33,8 @@ export default function AccountSettings() {
   const [deleteErr, setDeleteErr] = useState<string | null>(null)
   const [del, setDel] = useState('')
   const [showDel, setShowDel] = useState(false)
+  // Çıxış təsdiqi (D-305): tək toxunuşla çıxış olmur.
+  const [askSignOut, setAskSignOut] = useState<'local' | 'global' | null>(null)
 
   const staff = profile?.role === 'teacher' || profile?.role === 'admin'
 
@@ -153,7 +155,7 @@ export default function AccountSettings() {
             testID="sign-out"
             icon="exit"
             title={t.profile.signOut}
-            onPress={() => { void doSignOut('local') }}
+            onPress={() => { setSignOutErr(null); setAskSignOut('local') }}
             right={signOutBusy === 'local' ? <ActivityIndicator color={colors.gold} /> : undefined}
           />
           <ListRow
@@ -161,7 +163,7 @@ export default function AccountSettings() {
             icon="exit"
             title={t.profile.signOutAll}
             sub={t.settings.signOutAllSub}
-            onPress={() => { void doSignOut('global') }}
+            onPress={() => { setSignOutErr(null); setAskSignOut('global') }}
             right={signOutBusy === 'global' ? <ActivityIndicator color={colors.gold} /> : undefined}
           />
         </Group>
@@ -175,6 +177,21 @@ export default function AccountSettings() {
         label={t.profile.delete}
         onPress={() => { setDeleteErr(null); setDel(''); setShowDel(true) }}
       />
+
+      <Sheet testID="sign-out-sheet" visible={askSignOut !== null} title={askSignOut === 'global' ? t.settings.signOutAllTitle : t.settings.signOutTitle}
+        onClose={() => setAskSignOut(null)}>
+        <P small dim>{t.settings.signOutLead}</P>
+        {askSignOut === 'global' ? <P small dim>{t.settings.signOutAllSub}</P> : null}
+        <ErrorBox message={signOutErr} />
+        <Button
+          variant="danger"
+          testID="sign-out-confirm"
+          label={askSignOut === 'global' ? t.profile.signOutAll : t.profile.signOut}
+          loading={signOutBusy !== null}
+          onPress={() => { if (askSignOut) void doSignOut(askSignOut) }}
+        />
+        <Button variant="quiet" testID="sign-out-cancel" label={t.common.cancel} onPress={() => setAskSignOut(null)} />
+      </Sheet>
 
       <Sheet visible={showDel} title={t.profile.delete} onClose={() => { setShowDel(false); setDel('') }}>
         <P small dim>{t.profile.deleteWarn}</P>

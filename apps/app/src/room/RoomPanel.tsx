@@ -9,12 +9,13 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Linking, StyleSheet, View } from 'react-native'
 import { Button, Card, Chip, Dock, Empty, ErrorBox, Group, H, Icon, ListRow, Loading, P, Section, Segmented, SelectRow, usePalette, type IconName } from '../components/ui'
 import { t } from '../i18n/az'
-import { ApiFailure, type Mode } from '../lib/api'
+import { type Mode } from '../lib/api'
 import { config } from '../config'
 import { hasAccess, useEnrollments, useLibrary, useProgress, useTopics } from '../lib/queries'
 import { startTest } from '../lib/startTest'
 import { space } from '../theme'
 import { checkState, learnEmpty, type LearnEmpty } from './roomState'
+import { errorMessage } from '../lib/errorMsg'
 
 const SIZES = [10, 20, 30, 50] as const
 const MODES: { mode: Mode; title: string; sub: string; icon: IconName }[] = [
@@ -130,7 +131,7 @@ function Check({ subject, access, onDock }: { subject: string; access: boolean; 
       // from=room: nəticədən sonra bu otağa qayıdır.
       await startTest({ subject, mode, topicIds, size: mode === 'exam' ? undefined : size }, 'room')
     } catch (e) {
-      setErr(e instanceof ApiFailure ? e.message : String(e))
+      setErr(errorMessage(e))
     } finally {
       setBusy(false)
     }

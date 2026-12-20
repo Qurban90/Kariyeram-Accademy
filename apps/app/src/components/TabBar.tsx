@@ -11,7 +11,6 @@ import { Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-nativ
 import RA from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { t } from '../i18n/az'
-import { ApiFailure } from '../lib/api'
 import { tapLong } from '../lib/haptics'
 import { useProgress, useSubjects } from '../lib/queries'
 import { shortcutsFor, type Shortcut } from '../lib/shortcuts'
@@ -25,6 +24,7 @@ import { POP, springCurve } from './Motion'
 import { Text } from './Text'
 import { usePalette, useSheet } from './Theme'
 import { ErrorBox, Group, ListRow, Sheet } from './ui'
+import { errorMessage } from '../lib/errorMsg'
 
 const PILL_W = 60
 const PILL_H = 30
@@ -71,7 +71,7 @@ export function TabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
       await startTest({ subject: sc.subject, mode: sc.mode, size: sc.size }, menu?.tab === 'exam' ? 'exam' : 'review')
       setMenu(null)
     } catch (e) {
-      setMenuErr(e instanceof ApiFailure ? e.message : String(e))
+      setMenuErr(errorMessage(e))
     } finally { setBusy(null) }
   }
   const subjectsRef = useTourTarget('subjects')
@@ -162,5 +162,5 @@ const makeS = (colors: Palette) => StyleSheet.create({
   label: { color: colors.ivoryFaint, fontSize: font.tiny, fontWeight: '500' },
   labelOn: { color: colors.goldBright, fontWeight: '700' },
   count: { position: 'absolute', top: -4, right: 6, minWidth: 18, height: 18, paddingHorizontal: 4, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bad },
-  countTxt: { color: '#FFFFFF', fontSize: 11, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  countTxt: { color: '#FFFFFF', fontSize: 12, fontWeight: '700', fontVariant: ['tabular-nums'] },
 })

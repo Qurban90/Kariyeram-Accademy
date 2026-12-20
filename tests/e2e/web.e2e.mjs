@@ -860,6 +860,7 @@ try {
 
   await step('müəllim dərsi bitirir → tələbədə dərhal "Dərs bitdi"', async () => {
     await htid('host-end').click()
+    await htid('host-end-confirm').click({ delay: 1500 }) // D-305: basıb saxlamaqla təsdiq
     await page.getByText('Dərs bitdi.').waitFor({ timeout: 15000 })
     expect(sql(`select count(*) from public.live_participants where session_id = '${hostLive}' and left_at is null`) === '0', 'iştirakçılar bağlanmadı')
   })
@@ -885,6 +886,7 @@ try {
   await step('bütün cihazlardan çıxış: refresh tokenlər ləğv olunur; bağlanmış e-poçtla yenidən giriş', async () => {
     await page.goto(`http://127.0.0.1:${PORT}/settings/account`)
     await tid('sign-out-all').click()
+    await tid('sign-out-confirm').click() // D-305: çıxış təsdiq pəncərəsi ilə
     await page.waitForURL('**/sign-in', { timeout: 20000 })
     expect(sql(`select count(*) from auth.refresh_tokens rt join auth.users u on u.id::text = rt.user_id where u.phone = '${PHONE_DB}' and not rt.revoked`) === '0', 'refresh tokenlər ləğv olunmadı')
     await tid('tab-email').click()

@@ -2,6 +2,12 @@
  * Bütün istifadəçi mətnləri bir yerdə (NFR-002). Yeni dil əlavə etmək üçün eyni formada fayl yaradılır.
  * Xəta kodları serverdən gəlir (supabase/functions/_shared/errors.ts və SQL RPC-ləri).
  */
+
+/** Hüquqi mətnlərin cari versiyası (D-902): migrasiyadakı `legal_documents` sətri ilə eyni. Mətn dəyişəndə ikisi də dəyişir. */
+export const LEGAL_VERSION = '2026-12-20'
+/** Operatorun əlaqə e-poçtu (sahibin qərarı 2026-12-20). */
+export const LEGAL_EMAIL = 'karyeramaccademy@gmail.com'
+
 export const errors: Record<string, string> = {
   // Şəbəkə və ümumi
   network: 'İnternet bağlantısı yoxdur. Bağlantını yoxlayıb yenidən cəhd edin.',
@@ -215,7 +221,7 @@ export const t = {
     age18: '18 yaşım tamamdır', marketing: 'Yeniliklər və endirimlər barədə xəbər almaq istəyirəm (istəyə bağlı)',
     recording: 'Canlı dərslərin yazılmasına razıyam (istəyə bağlı)',
     submit: 'Məktəbə daxil ol', required: 'Məcburi bəndləri qeyd edin.',
-    minorNote: '18 yaşdan kiçiklər üçün valideyn rejimi sonrakı mərhələdədir.',
+    minorNote: 'Tətbiq yalnız 18 yaşı tamam olanlar üçündür.',
   },
   safe: {
     crashTitle: 'Tətbiqdə xəta baş verdi', crashSub: 'Tətbiq bağlanmadı. Bu ekranın şəklini çəkib göndərin, sonra yenidən cəhd edin.',
@@ -389,35 +395,48 @@ export const t = {
     help: 'Sualın var?', helpSub: 'Müəllimə zəng et və ya canlı dərsə qoşul.',
   },
   legal: {
-    version: 'Versiya 1 · 19 dekabr 2026',
+    /** Göstərilən mətnin versiyası. Bazadakı `legal_documents.version` (terms, privacy) ilə eyni olmalıdır (D-902, `legal.test.ts`). */
+    versionId: LEGAL_VERSION,
+    version: `Versiya ${LEGAL_VERSION} · qüvvəyə minir: 20 dekabr 2026`,
     terms: 'İstifadə şərtləri', privacy: 'Məxfilik siyasəti', and: ' və ',
     docs: {
       terms: {
         title: 'İstifadə şərtləri',
         sections: [
           ['Xidmət', 'Karyeram Accademy dövlət qulluğu və magistratura imtahanlarına hazırlıq tətbiqidir: konspekt, test, izah, təkrar və vaxtlı sınaq. Tətbiq imtahanda müəyyən nəticə vəd etmir.'],
-          ['Hesab', 'Hesab telefon nömrəsi və ya e-poçtla, birdəfəlik kodla açılır. Hesabı yalnız sən işlədirsən; kodu və parolu başqasına vermə. 18 yaşdan kiçiksənsə valideyninin razılığı lazımdır.'],
-          ['Məzmun', 'Suallar, izahlar və konspektlər Karyeram Accademy-nin və ya mənbə sahiblərinin mülkiyyətidir. Onları kopyalamaq, yaymaq, satmaq və ekran görüntüsü ilə paylaşmaq olmaz. Ekranlarda tələbə nömrən su nişanı kimi görünür.'],
+          ['Xidməti kim göstərir', `Tətbiqi Qurban Huseynzada (fiziki şəxs, Bakı, Azərbaycan) idarə edir. Əlaqə: ${LEGAL_EMAIL}.`],
+          ['Yaş həddi', 'Tətbiq yalnız 18 yaşı tamam olanlar üçündür. Qeydiyyatda 18 yaşınızın tamam olduğunu təsdiq edirsiniz.'],
+          ['Hesab', 'Hesab telefon nömrəsi və ya e-poçtla, birdəfəlik kodla açılır. Hesabdan yalnız siz istifadə edirsiniz; kodu və parolu başqasına verməyin. Hesab eyni anda yalnız bir cihazda aktiv olur.'],
+          ['Məzmun', 'Suallar, izahlar və konspektlər Karyeram Accademy-nin və ya mənbə sahiblərinin mülkiyyətidir. Onları kopyalamaq, yaymaq, satmaq və ekran görüntüsü ilə paylaşmaq olmaz. Ekranlarda tələbə nömrəniz su nişanı kimi görünür.'],
           ['Davranış', 'Profildə, şərhlərdə və canlı dərsdə təhqir, spam və başqasının adından çıxış qadağandır. Qaydanı pozan hesab müvəqqəti və ya tam dayandırıla bilər.'],
+          ['Reklam', 'Tətbiq pulsuzdur və telefondakı tətbiqdə Google AdMob reklamı göstərir. Test nəticəsi ekranından çıxanda tam ekran video reklam açıla bilər: ən azı 3 test bitəndən sonra və iki reklam arasında ən azı 8 dəqiqə. Seriya qoruyucusu qazanmaq üçün mükafatlı videoya baxmaq könüllüdür. Banner yoxdur; test və sınaq zamanı reklam göstərilmir. Veb versiyada reklam yoxdur.'],
           ['Ödəniş', 'Hazırda tətbiq pulsuzdur. Ödənişli paketlər gələndə qiymət, müddət və ləğv qaydası alışdan əvvəl göstəriləcək; ödəniş yalnız Google Play və App Store vasitəsilə olacaq.'],
-          ['Xətalar', 'Sualda və ya cavab açarında xəta görsən, "Xəta bildir" ilə yaz: müəllim konspektə qarşı yoxlayır. Tətbiq olduğu kimi təqdim olunur; texniki fasilələr ola bilər.'],
-          ['Dəyişikliklər', 'Şərtlər dəyişəndə tətbiqdə xəbər veririk. Hesabını istənilən vaxt Profil → Ayarlar → Hesab bölməsindən silə bilərsən.'],
+          ['Xətalar', 'Sualda və ya cavab açarında xəta görsəniz, "Xəta bildir" ilə yazın: müəllim konspektə qarşı yoxlayır. Tətbiq olduğu kimi təqdim olunur; texniki fasilələr ola bilər.'],
+          ['Hesabın silinməsi', 'Hesabınızı istənilən vaxt Profil → Ayarlar → Hesab və təhlükəsizlik bölməsindən silə bilərsiniz.'],
+          ['Dəyişikliklər', 'Şərtlər dəyişəndə yeni versiya tarixi ilə dərc olunur və tətbiq sizdən yenidən razılıq istəyir.'],
         ],
       },
       privacy: {
         title: 'Məxfilik siyasəti',
         sections: [
-          ['Hansı məlumatı toplayırıq', 'Telefon nömrən və ya e-poçtun (giriş üçün), adın, istəsən istifadəçi adın və profil şəklin; testlərdəki cavabların, nəticələrin, seriyan və statistikan; cihazın identifikatoru (eyni anda bir cihaz qaydası üçün); ekran görüntüsü cəhdi qeydləri (məzmunu qorumaq üçün).'],
-          ['Nə üçün', 'Hesabını açmaq və qorumaq, sənə uyğun təkrar və növbəti addımı seçmək, nəticələrini göstərmək, məzmunu kopyalanmadan qorumaq və xətaları düzəltmək üçün. Məlumatını satmırıq.'],
-          ['Harada saxlanır', 'Məlumatlar Avropa İttifaqında (Almaniya, Frankfurt) Supabase serverlərində, şifrəli bağlantı ilə saxlanır. Canlı dərs səs və görüntüsü yalnız dərs vaxtı ötürülür.'],
-          ['Kim görür', 'Profilin açıqdırsa adın, şəklin və nailiyyətlərin dostlarına görünür; Ayarlar → Məxfilik bölməsində bağlaya bilərsən. Müəllimlər sual analizi üçün cavab statistikasını adsız görür, gündəliyinə qiymət və qeyd yaza bilər, canlı dərsdə iştirakını görür. Şərhlərə və şikayətlərə moderator baxır.'],
-          ['Bildirişlər', 'Xatırlatma və reklam xarakterli mesajları yalnız razılığınla göndəririk; Ayarlarda istənilən vaxt söndürə bilərsən.'],
-          ['Saxlama müddəti və silmə', 'Hesabını silsən, profilin, cavabların və statistikan dərhal silinir. Təhlükəsizlik jurnalında adsız qeydlər 400 günədək qalır. Məlumatlarının surətini Ayarlar → Hesab bölməsindən yükləyə bilərsən.'],
-          ['Hüquqların', '"Fərdi məlumatlar haqqında" Azərbaycan Respublikası Qanununa əsasən məlumatına baxmaq, düzəltmək və silmək hüququn var.'],
+          ['Məlumatı kim idarə edir', `Fərdi məlumatlarınızın operatoru Qurban Huseynzada-dır (fiziki şəxs, Bakı, Azərbaycan). Məxfilik, məlumatın surəti və ya silinməsi ilə bağlı sorğular üçün: ${LEGAL_EMAIL}.`],
+          ['Hesab və öyrənmə məlumatı', 'Telefon nömrəniz və ya e-poçtunuz (giriş kodu üçün), adınız və soyadınız, istəsəniz istifadəçi adınız və profil şəkliniz; tətbiqin verdiyi tələbə nömrəsi; qeydiyyatdakı məqsəd seçimləri və başlanğıc testinin cavabları; testlərdəki cavablarınız, cavab vaxtı, nəticələr, təkrar planı, seriya və statistika; verdiyiniz razılıqlar və onların versiyası.'],
+          ['Sosial bölmə və canlı dərs', 'Dostluq sorğuları, təbriklər, şərhlər, bloklar, şikayətlər və sual xətası bildirişləri. Canlı dərsdə: qoşulma və çıxma vaxtı, iştirak müddəti, çat mesajları, əl qaldırma; müəllim icazə verəndə mikrofon və kamera ilə ötürdüyünüz səs və görüntü. Səs və görüntü yalnız dərs vaxtı real vaxtda ötürülür; hazırda canlı dərslər yazılmır.'],
+          ['Təhlükəsizlik və texniki izlər', 'Cihaz identifikatoru: tətbiqin özünün yaratdığı təsadüfi nömrə (IMEI və ya reklam ID-si deyil), hesabın eyni anda bir cihazda işləməsi üçün. Ekran görüntüsü cəhdlərinin qeydi (məzmunu qorumaq üçün), kod xətaları və hesab dayandırılması kimi təhlükəsizlik qeydləri. Serverə qoşulanda IP ünvanınız və sorğu qeydləri hostinq xidmətinin jurnalına düşür. Telefondakı tətbiq açılış mərhələlərini və xəta mətnini serverə göndərir (yığım nömrəsi, mərhələnin adı, xətanın mətni); bu izdə adınız, e-poçtunuz, telefonunuz və hesab ID-niz olmur.'],
+          ['Reklam (Google AdMob)', 'Telefondakı tətbiqdə Google AdMob reklamı göstərilir: nəticə ekranından çıxanda tam ekran video və seriya qoruyucusu üçün özünüzün seçdiyiniz mükafatlı video. Reklam göstərmək üçün Google AdMob SDK-sı cihazınızdan reklam identifikatorunu, IP ünvanına görə təxmini yeri, reklamla qarşılıqlı əlaqəni (göstərmə, toxunma, videonun izlənməsi) və SDK-nın texniki və diaqnostik məlumatını toplayır və Google-un öz qaydaları ilə işləyir; reklamlar maraqlarınıza görə seçilə bilər. Biz Google-a adınızı, e-poçtunuzu, telefonunuzu və test cavablarınızı vermirik. Reklam məzmunu PG səviyyəsi ilə məhdudlaşdırılıb. Qanunla razılıq tələb olunan ölkələrdə tətbiq reklamdan əvvəl Google-un razılıq formasını göstərir. Reklam identifikatorunu telefonun ayarlarında sıfırlaya və ya silə bilərsiniz. Ətraflı: https://policies.google.com/privacy və https://policies.google.com/technologies/partner-sites.'],
+          ['Nə üçün', 'Hesabınızı açmaq və qorumaq, sizə uyğun təkrar və növbəti addımı seçmək, nəticələrinizi göstərmək, sosial bölməni və canlı dərsi işlətmək, məzmunu kopyalanmadan qorumaq, xətaları tapıb düzəltmək və reklamla tətbiqi pulsuz saxlamaq üçün. Məlumatınızı satmırıq.'],
+          ['Xidmət təminatçıları və harada saxlanır', 'Supabase: verilənlər bazası, giriş sistemi, profil şəkilləri və server funksiyaları; məlumatlar Avropa İttifaqında (Almaniya, Frankfurt) şifrəli bağlantı ilə saxlanır. Giriş kodları bu giriş sistemi vasitəsilə e-poçt və ya SMS ilə göndərilir. LiveKit: canlı dərsin səs və görüntüsünün ötürülməsi. Google AdMob: reklam (yuxarıdakı bölmə). GitHub Pages: veb versiyanın yerləşdiyi hostinq. Bu xidmətlər məlumatı Azərbaycandan kənarda emal edir.'],
+          ['Kim görür', 'Profiliniz açıqdırsa adınız, şəkliniz və nailiyyətləriniz dostlarınıza görünür; Ayarlar → Məxfilik bölməsində profili bağlaya, Bülletendə və şərəf lövhəsində görünməyi söndürə bilərsiniz. Müəllimlər sual analizi üçün cavab statistikasını adsız görür, gündəliyinizə qiymət və qeyd yaza bilər, canlı dərsdə iştirakınızı görür. Şərhlərə və şikayətlərə moderator baxır.'],
+          ['Bildirişlər', 'Təbrik, şərh və dostluq bildirişləri tətbiqin içində göstərilir. Seriya xatırlatmasını telefon özü göstərir; onu Ayarlarda söndürə bilərsiniz. Yeniliklər və endirimlər barədə mesajları yalnız ayrıca razılığınızla göndəririk; razılığı Ayarlar → Məxfilik bölməsində geri götürə bilərsiniz.'],
+          ['Saxlama müddəti', 'Hesabınız silinənə qədər saxlanır. Hesabı silsəniz profiliniz, cavablarınız, statistikanız, şərhləriniz və dostluqlarınız dərhal silinir. Təhlükəsizlik jurnalındakı qeydlər adınız olmadan 400 günədək (ekran görüntüsü qeydləri 180 günədək), göndərdiyiniz şikayətlər adınız olmadan şikayət bağlanandan sonra 180 gün, istifadəçi adınızın oxunmaz izi 30 gün qalır. Canlı dərsin çatı dərs bitəndən 90 gün sonra silinir. Hostinq xidmətlərinin jurnalları və ehtiyat nüsxələri, Google-un reklam məlumatı onların öz müddəti ilə saxlanır.'],
+          ['Hesabı silmək və məlumatın surəti', `Hesabı Profil → Ayarlar → Hesab və təhlükəsizlik bölməsindən silə bilərsiniz; addımlar https://qurban90.github.io/Kariyeram-Accademy/account-delete səhifəsində də yazılıb. Tətbiqə girə bilmirsinizsə, hesaba bağlı e-poçt və ya telefonu göstərərək ${LEGAL_EMAIL} ünvanına yazın. Məlumatlarınızın surətini eyni bölmədən yükləyə bilərsiniz.`],
+          ['Hüquqlarınız', '"Fərdi məlumatlar haqqında" Azərbaycan Respublikası Qanununa əsasən məlumatınıza baxmaq, onu düzəltmək və silmək, istəyə bağlı razılıqları geri götürmək hüququnuz var. Sorğunu yuxarıdakı e-poçta göndərin.'],
+          ['Yaş həddi', 'Tətbiq yalnız 18 yaşı tamam olanlar üçündür; qeydiyyatda bunu təsdiq edirsiniz. 18 yaşdan kiçiklərin məlumatını bilərəkdən toplamırıq.'],
+          ['Dəyişikliklər', 'Siyasət dəyişəndə yeni versiya tarixi ilə dərc olunur və tətbiq sizdən yenidən razılıq istəyir. Cari versiya bu səhifənin yuxarısında göstərilib.'],
         ],
       },
     } as Record<string, { title: string; sections: [string, string][] }>,
-    contact: (phone: string) => `Sual üçün: ${phone}`,
+    contact: (phone: string, email: string) => `Əlaqə: ${email} · ${phone}`,
   },
   hold: { hint: 'Təsdiq üçün basıb saxla', hintReader: 'Təsdiq üçün toxun' },
   freeze: {
@@ -523,6 +542,7 @@ export const t = {
     title: 'Nəticə', correct: 'Düz', wrong: 'Səhv', blank: 'Boş', byTopic: 'Mövzular üzrə',
     review: 'Sualların izahı', retryMistakes: 'Yalnız səhvlərimi təkrar işlə', backToRoom: 'Otağa qayıt', backHome: 'Geri qayıt',
     yourAnswer: 'Sizin cavab', rightAnswer: 'Düzgün cavab', noAnswer: 'Cavab verilməyib',
+    lastLost: 'Vaxt bitdi: son sualın cavabı sayılmadı.',
   },
   diary: {
     title: 'Gündəlik', entries: 'Son qeydlər', empty: 'Hələ qeyd yoxdur. İlk testi bitirəndə burada görünəcək.',
@@ -542,6 +562,8 @@ export const t = {
     attendance: 'Davamiyyət', attendanceLoad: 'Davamiyyəti göstər', minutes: 'dəq',
     view3d: '3D sinif', view2d: '2D', gl3dFailed: '3D açılmadı, sadə görünüş göstərilir.',
     grant: 'Söz ver', dismiss: 'Rədd et', revoke: 'Sözü al', remove: 'Çıxar', participants: 'İştirakçılar',
+    endTitle: 'Dərs bitirilsin?', endLead: 'Dərs hamı üçün bağlanır və yenidən açılmır.',
+    removeTitle: 'İştirakçı çıxarılsın?', removeLead: (name: string) => `${name} dərsdən çıxarılır və bu dərsə qayıda bilmir.`,
     youCanSpeak: 'Sizə söz verildi: mikrofonu aça bilərsiniz.', handRaised: 'Əliniz qaldırılıb. Növbədəsiniz.',
     ended: 'Dərs bitdi.', removed: 'Dərsdən çıxarıldınız.', reconnecting: 'Bağlantı bərpa olunur…',
     chatPh: 'Mesaj yazın…', send: 'Göndər', seat: (n: number) => `Yer ${n}`,
@@ -563,6 +585,7 @@ export const t = {
     webHint: 'Fayl görünmürsə (bəzi telefon brauzerləri), "Yeni pəncərədə aç" və ya "Faylı yüklə" düyməsini basın. Hər səhifədə tələbə nömrəniz var.', pdfReady: 'Fayl hazırdır: hər səhifədə tələbə nömrəniz var.', openFailed: 'Bu cihazda PDF açmaq mümkün olmadı.', preparing: 'PDF hazırlanır…',
     add: 'Şkafa əlavə et', title: 'Başlıq', body: 'Konspekt mətni', freeToggle: 'Hamıya açıq (pulsuz)', pickPdf: 'PDF seç',
     picked: (n: string, kb: number) => `${n} (${kb} KB)`, tooBig: 'Fayl 15 MB-dan böyükdür. PDF-i sıxışdırın və ya hissələrə bölün.', uploaded: 'Şkafa əlavə olundu.', remove: 'Sil',
+    removeTitle: 'Konspekt silinsin?', removeLead: (title: string) => `"${title}" bazadan və fayl anbarından silinir. Bu geri qaytarılmır.`,
     needSubject: 'Fənn seçin.', needTitle: 'Başlıq yazın.', needBody: 'Mətn boşdur.', needFile: 'PDF seçin.',
   },
   board: {
@@ -588,6 +611,7 @@ export const t = {
       too_easy: 'Çox asan', trap: 'Tələ kimi işləyir', insufficient_data: 'Az məlumat',
     } as Record<string, string>,
     myCodes: 'Yaradılmış kodlar', revoke: 'Ləğv et', noCodes: 'Hələ kod yaradılmayıb.',
+    revokeTitle: 'Kod ləğv edilsin?', revokeLead: 'Ləğv olunan kod bir daha işləmir. Bu geri qaytarılmır.',
     codeState: { unused: 'İstifadə olunmayıb', redeemed: 'Aktivləşdirilib', revoked: 'Ləğv olunub', expired: 'Vaxtı keçib' } as Record<string, string>,
     diary: 'Gündəliyə yaz', studentNo: 'Tələbə №', kindGrade: 'Qiymət', kindNote: 'Qeyd', entryTitle: 'Başlıq (məs. Şifahi sorğu)',
     grade: 'Qiymət (məs. 9 və ya "əla")', text: 'Şərh (istəyə bağlı)', save: 'Gündəliyə əlavə et',
@@ -792,6 +816,8 @@ export const t = {
     pack: 'Paket', packActive: (d: string) => `Paket aktivdir: ${d} tarixinədək`, packNone: 'Aktiv paket yoxdur',
     data: 'Məlumatların', exportNote: 'Faylda profilin, statistikan, dostların, şərhlərin və test tarixçən olur.',
     signOutSection: 'Çıxış', signOutAllSub: 'Digər telefon və brauzerlərdə də hesabdan çıxacaqsan.',
+    signOutTitle: 'Bu cihazdan çıxılsın?', signOutAllTitle: 'Bütün cihazlardan çıxılsın?',
+    signOutLead: 'Yenidən daxil olmaq üçün giriş kodu lazım olacaq.',
     saved: 'Yadda saxlandı',
   },
   privacy: {
@@ -833,7 +859,7 @@ export const t = {
     forgot: 'Parolu unutmusan? Kodla daxil ol, sonra Ayarlarda yenisini təyin et. Yeni hesab yalnız kodla açılır.',
   },
   delPage: {
-    title: 'Hesabı silmək', lead: 'Karyeram Accademy tətbiqində (tərtibatçı: Karyeram Accademy) hesabını və ona bağlı məlumatları belə silirsən:',
+    title: 'Hesabı silmək', lead: 'Karyeram Accademy tətbiqində (tərtibatçı: Qurban Huseynzada) hesabını və ona bağlı məlumatları belə silirsən:',
     stepsTitle: 'Addımlar',
     steps: [
       '1. Tətbiqə və ya bu sayta kodla daxil ol.',
@@ -859,7 +885,7 @@ export const t = {
       'Bizim sistemdən kənarda: giriş, hostinq və canlı dərs xidmətinin öz jurnalları və ehtiyat nüsxələri, onların öz müddəti ilə',
     ],
     notOnboarded: 'Hesabının qurulması hələ bitməyib. Düyməyə basanda əvvəlcə qeydiyyatın son addımı açılacaq; onu bitirəndən sonra Ayarlar → Hesab və təhlükəsizlik bölməsindən hesabı silə bilərsən.',
-    contact: 'Sualın varsa, dəstək ünvanına yaz.',
+    contact: 'Tətbiqə girə bilmirsənsə və ya sualın varsa, hesaba bağlı e-poçtu və ya telefonu göstərərək bu ünvana yaz:',
     signIn: 'Daxil ol və sil', goSettings: 'Hesab ayarlarını aç',
   },
   cine: {

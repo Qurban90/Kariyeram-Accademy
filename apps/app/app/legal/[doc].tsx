@@ -3,7 +3,7 @@ import { useLocalSearchParams } from 'expo-router'
 import { View } from 'react-native'
 import { H, P, Screen } from '../../src/components/ui'
 import { config } from '../../src/config'
-import { t } from '../../src/i18n/az'
+import { LEGAL_EMAIL, t } from '../../src/i18n/az'
 import { space } from '../../src/theme'
 
 export default function Legal() {
@@ -18,7 +18,7 @@ export default function Legal() {
           <P>{body}</P>
         </View>
       ))}
-      <P dim small>{t.legal.contact(config.contactPhoneDisplay)}</P>
+      <P dim small>{t.legal.contact(config.contactPhoneDisplay, LEGAL_EMAIL)}</P>
     </Screen>
   )
 }

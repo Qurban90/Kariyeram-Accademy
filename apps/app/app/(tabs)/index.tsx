@@ -12,7 +12,6 @@ import { BandMeter, BandPill, TopicPath } from '../../src/components/Learn'
 import { StreakFreezeSheet } from '../../src/components/StreakFreeze'
 import { Badge, Button, Chip, ErrorBox, Field, Group, ListRow, Loading, Screen, Sheet, StepDock, Text, usePalette, useSheet } from '../../src/components/ui'
 import { t } from '../../src/i18n/az'
-import { ApiFailure } from '../../src/lib/api'
 import { useAuth } from '../../src/lib/auth'
 import { crumb } from '../../src/lib/diag'
 import { daysUntil, maskDate, parseDate, useExamDate } from '../../src/lib/examDate'
@@ -24,7 +23,11 @@ import { useMyProfile } from '../../src/lib/social'
 import { startTest } from '../../src/lib/startTest'
 import { takeTourReplay } from '../../src/lib/tour'
 import { markTourDone, readTourFlag, shouldShowTour } from '../../src/lib/tourState'
-import { font, space, type as fontType, type Palette } from '../../src/theme'
+import { font, space, touch, type as fontType, type Palette } from '../../src/theme'
+
+/** Zolaqdakı nişanlar 32 px hündürdür: toxunma sahəsi 44-ə genişlənir, görünüş dəyişmir (D-704). */
+const PILL_HIT = { top: 6, bottom: 6 }
+import { errorMessage } from '../../src/lib/errorMsg'
 
 /** Lokal bitmiş tur statusunu serverə təkrar göndərməyin bir dəfəlik qoruyucusu. */
 let tourResent = false
@@ -116,7 +119,7 @@ export default function Home() {
 
   const run = async (fn: () => Promise<void>) => {
     setBusy(true); setErr(null)
-    try { await fn() } catch (e) { setErr(e instanceof ApiFailure ? e.message : String(e)) } finally { setBusy(false) }
+    try { await fn() } catch (e) { setErr(errorMessage(e)) } finally { setBusy(false) }
   }
 
   // Sıra: yarımçıq test → təkrar vaxtı çatmış suallar → ilk 10 sual → ən zəif fəndə məşq.
@@ -168,11 +171,11 @@ export default function Home() {
       <View style={st.pills}>
         {streak !== null ? (
           <Pressable testID="streak-open" accessibilityRole="button" accessibilityLabel={`${streak ? t.path.streakPill(streak) : t.home.streakNone}. ${t.freeze.open}`}
-            disabled={!me.data?.stats} onPress={() => setFreezeOpen(true)}>
+            disabled={!me.data?.stats} onPress={() => setFreezeOpen(true)} hitSlop={PILL_HIT}>
             <BandPill testID="streak" dark={streak > 0} icon="flame" label={streak ? t.path.streakPill(streak) : t.home.streakNone} />
           </Pressable>
         ) : null}
-        <Pressable testID="exam-date" accessibilityRole="button" onPress={() => { setDateTxt(''); setDateErr(null); setDateOpen(true) }}
+        <Pressable testID="exam-date" accessibilityRole="button" hitSlop={PILL_HIT} onPress={() => { setDateTxt(''); setDateErr(null); setDateOpen(true) }}
           accessibilityLabel={exam.date ? t.home.examIn(daysUntil(exam.date)) : t.home.examSet}>
           <BandPill icon="calendar" label={exam.date ? t.home.examIn(daysUntil(exam.date)) : t.home.examSet} />
         </Pressable>
@@ -194,7 +197,10 @@ export default function Home() {
         <View style={{ gap: space.md }}>
           <View style={st.pathHead}>
             <Text accessibilityRole="header" style={st.pathTitle} numberOfLines={1}>{t.path.title(name(pathSubject))}</Text>
-            <Text testID={`door-${pathSubject}`} accessibilityRole="link" onPress={() => router.push({ pathname: '/room/[subject]', params: { subject: pathSubject } })} style={st.link}>{t.path.openRoom}</Text>
+            <Pressable testID={`door-${pathSubject}`} accessibilityRole="link" accessibilityLabel={t.path.openRoom} style={{ minHeight: touch, justifyContent: 'center' }}
+              onPress={() => router.push({ pathname: '/room/[subject]', params: { subject: pathSubject } })}>
+              <Text style={st.link}>{t.path.openRoom}</Text>
+            </Pressable>
           </View>
           {withContent.length > 1 ? (
             <View style={st.chips}>

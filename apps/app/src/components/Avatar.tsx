@@ -95,7 +95,7 @@ export function Avatar({ name, premium, onPress, testID, label, targetRef, uri =
       testID={testID}
       accessibilityRole="button"
       accessibilityLabel={label}
-      hitSlop={4}
+      hitSlop={Math.max(4, (44 - size) / 2)}
       onPress={onPress}
       style={({ pressed }) => [s.avatar, circle, premium && s.avatarPremium, pressed && s.avatarPressed]}
     >

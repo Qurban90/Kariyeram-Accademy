@@ -7,14 +7,15 @@ import { useState } from 'react'
 import { View } from 'react-native'
 import { Button, Card, Chip, ErrorBox, Field, H, Loading, P, Screen } from '../src/components/ui'
 import { t } from '../src/i18n/az'
-import { api, ApiFailure, type AdminUser } from '../src/lib/api'
+import { api, type AdminUser } from '../src/lib/api'
 import { checkAppConfig } from '../src/lib/appStatus'
 import { supabase } from '../src/lib/supabase'
 import { config } from '../src/config'
 import { colors, space } from '../src/theme'
 import { fmtDateTime } from '../src/lib/dates'
+import { dbFailure, errorMessage } from '../src/lib/errorMsg'
 
-const msg = (e: unknown) => (e instanceof ApiFailure ? e.message : e instanceof Error ? e.message : String(e))
+const msg = errorMessage
 const HOURS = [24, 168, 720, 8760] as const
 const fmt = fmtDateTime
 
@@ -153,7 +154,7 @@ function AppConfig() {
     queryKey: ['app-config'],
     queryFn: async () => {
       const { data, error } = await supabase.from('app_config').select('min_version, maintenance, message, staff_mfa_required').limit(1).single()
-      if (error) throw new Error(error.message)
+      if (error) throw dbFailure(error)
       return data as { min_version: string; maintenance: boolean; message: string | null; staff_mfa_required: boolean }
     },
   })

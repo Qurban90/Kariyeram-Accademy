@@ -5,11 +5,12 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { t } from '../i18n/az'
-import { api, ApiFailure } from '../lib/api'
+import { api } from '../lib/api'
 import { rewardedAvailable, showRewarded } from '../lib/adsRuntime'
 import { tapResult } from '../lib/haptics'
 import type { Stats } from '../lib/social'
 import { Button, ErrorBox, P, Sheet } from './ui'
+import { errorMessage } from '../lib/errorMsg'
 
 export function StreakFreezeSheet({ visible, onClose, stats }: { visible: boolean; onClose: () => void; stats: Stats | null | undefined }) {
   const qc = useQueryClient()
@@ -35,7 +36,7 @@ export function StreakFreezeSheet({ visible, onClose, stats }: { visible: boolea
         setNote(r === 'closed' ? t.freeze.closed : t.freeze.unavailable)
       }
     } catch (e) {
-      setErr(e instanceof ApiFailure ? e.message : String(e))
+      setErr(errorMessage(e))
     } finally { setBusy(false) }
   }
 

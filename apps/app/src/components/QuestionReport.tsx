@@ -1,9 +1,10 @@
 /** Sual xətası bildirişi (FR-059): səbəb, istəyə bağlı qeyd, göndər. Test ekranında və səhvlərə baxışda ortaqdır. */
 import { useEffect, useState } from 'react'
 import { t } from '../i18n/az'
-import { api, ApiFailure, type ReportReason } from '../lib/api'
+import { api, type ReportReason } from '../lib/api'
 import { space } from '../theme'
 import { Button, ErrorBox, Field, Group, SelectRow, Sheet } from './ui'
+import { errorMessage } from '../lib/errorMsg'
 
 const REASONS: ReportReason[] = ['wrong_answer', 'typo', 'unclear', 'outdated', 'other']
 
@@ -24,7 +25,7 @@ export function QuestionReportSheet({ question, visible, onClose, onSent }: {
       await api.reportQuestion(question, reason, note.trim() || undefined)
       setBusy(false); onSent()
     } catch (e) {
-      setBusy(false); setErr(e instanceof ApiFailure ? e.message : String(e))
+      setBusy(false); setErr(errorMessage(e))
     }
   }
 

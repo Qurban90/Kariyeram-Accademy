@@ -5,10 +5,11 @@ import { useState } from 'react'
 import { View } from 'react-native'
 import { Button, Chip, ErrorBox, Field, P, Screen } from '../../src/components/ui'
 import { t } from '../../src/i18n/az'
-import { api, ApiFailure } from '../../src/lib/api'
+import { api } from '../../src/lib/api'
 import { parseLocal } from '../../src/live/model'
 import { useVenues } from '../../src/lib/queries'
 import { space } from '../../src/theme'
+import { errorMessage } from '../../src/lib/errorMsg'
 
 const pad = (n: number) => String(n).padStart(2, '0')
 function defaultStart() {
@@ -44,7 +45,7 @@ export default function NewLive() {
       })
       await qc.invalidateQueries({ queryKey: ['live-sessions'] })
       router.replace({ pathname: '/live/[id]', params: { id: r.session_id } })
-    } catch (e) { setErr(e instanceof ApiFailure ? e.message : String(e)) } finally { setBusy(false) }
+    } catch (e) { setErr(errorMessage(e)) } finally { setBusy(false) }
   }
 
   return (

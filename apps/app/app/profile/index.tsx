@@ -255,6 +255,8 @@ const styles = StyleSheet.create({
   },
   actionBtn: {
     flex: 1,
+    // Dar ekranda (320 px) "Redaktə et" iki sətrə düşməsin (D-306).
+    paddingHorizontal: space.md,
   },
   streakRow: {
     flexDirection: 'row',
