@@ -27,7 +27,19 @@ jobs:
       # ESLint (D-204): yalnız "error" qaydaları CI-ni dayandırır; "warn"-lar jurnalda görünür (eslint.config.mjs).
       - run: npm run lint
       - run: npm test
-      - run: npm run db:test
+      # Düşəndə xətanın son sətirləri annotasiya kimi də yazılır: iş jurnalı yalnız GitHub girişi ilə açılır,
+      # annotasiya isə girişsiz görünür (test bazasında yalnız demo məlumat var).
+      - name: Baza testləri (npm run db:test)
+        run: |
+          set -o pipefail
+          npm run db:test 2>&1 | tee dbtest.log || {
+            rc=$?
+            msg="$(grep -E 'ERROR|FAIL|error:' dbtest.log | tail -n 6 | tr '\n' '|' | tr -d '%\r' | cut -c1-900)"
+            last="$(grep -E '^== ' dbtest.log | tail -n 1 | tr -d '%\r')"
+            echo "::error title=db:test::${msg:-xəta sətri tapılmadı}"
+            echo "::error title=db:test: son fayl::${last:-test faylına çatmadı (migrasiya mərhələsi)}"
+            exit "$rc"
+          }
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
       # Veb build tüstü yoxlaması (ünvanlar saxtadır: yalnız paketin yığıldığını yoxlayır).
