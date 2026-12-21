@@ -258,9 +258,13 @@ end $$;
 -- ============ 3. D-106: yazma icazələri yoxdur, SELECT qalır ============
 do $$
 declare r record; v_bad text := ''; p text;
+  -- MAINTAIN icazəsi yalnız PostgreSQL 17-dən var (istehsal 17-dir, CI 16-da işləyir): köhnə versiyada bu adı
+  -- soruşmaq özü xətadır ("unrecognized privilege type"), ona görə yalnız 17+ olanda yoxlanır.
+  v_privs text[] := array['INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'];
 begin
+  if current_setting('server_version_num')::int >= 170000 then v_privs := array_append(v_privs, 'MAINTAIN'); end if;
   for r in select c.oid, c.relname, c.relkind from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p', 'v', 'm', 'f') loop
-    foreach p in array array['INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER', 'MAINTAIN'] loop
+    foreach p in array v_privs loop
       if has_table_privilege('anon', r.oid, p) then v_bad := v_bad || ' anon:' || r.relname || ':' || p; end if;
       if has_table_privilege('authenticated', r.oid, p) then v_bad := v_bad || ' authenticated:' || r.relname || ':' || p; end if;
     end loop;
@@ -307,10 +311,12 @@ end $$;
 -- Gələcək obyektlər (defolt icazələr): yeni cədvəl və ardıcıllıq klientə yazma icazəsi almır.
 create table public.t45_probe (id bigint generated always as identity primary key, v text);
 do $$
+declare v_maintain boolean := false;  -- MAINTAIN yalnız PostgreSQL 17+ (yuxarıdakı qeydə bax)
 begin
+  if current_setting('server_version_num')::int >= 170000 then v_maintain := has_table_privilege('anon', 'public.t45_probe', 'MAINTAIN'); end if;
   perform tests.ok(not has_table_privilege('authenticated', 'public.t45_probe', 'INSERT') and not has_table_privilege('authenticated', 'public.t45_probe', 'UPDATE')
                    and not has_table_privilege('authenticated', 'public.t45_probe', 'DELETE') and not has_table_privilege('authenticated', 'public.t45_probe', 'TRUNCATE')
-                   and not has_table_privilege('anon', 'public.t45_probe', 'INSERT') and not has_table_privilege('anon', 'public.t45_probe', 'MAINTAIN')
+                   and not has_table_privilege('anon', 'public.t45_probe', 'INSERT') and not v_maintain
                    and not has_sequence_privilege('authenticated', 'public.t45_probe_id_seq', 'USAGE')
                    and has_table_privilege('service_role', 'public.t45_probe', 'INSERT'),
                    '45 D-106: yeni cədvəl/ardıcıllıq klientə yazma icazəsi almır (defolt icazə), service_role alır');
