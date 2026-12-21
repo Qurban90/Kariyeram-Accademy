@@ -1,0 +1,100 @@
+name: E2E (tam, real stek)
+# Real-backend veb E2E (tests/e2e/web.e2e.mjs): lokal Supabase (Auth, PostgREST, Realtime, Storage, Edge Functions,
+# Mailpit) + LiveKit dev serveri GitHub runner-in Docker-ində qaldırılır, sonra `npm run test:e2e`.
+# Yalnız əl ilə işə salınır (Actions → "E2E (tam, real stek)" → Run workflow). Heç bir sir lazım deyil: bütün açarlar
+# lokal stekin öz test dəyərləridir. VƏZİYYƏT: bu workflow hələ işə salınmayıb (yoxlanmayıb), bax docs/TESTING.md.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  e2e-full:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      # config.toml-dakı Twilio bölməsi bu dəyişəni oxuyur; SMS göndərilmir (test nömrələri test_otp-dədir).
+      SUPABASE_AUTH_SMS_TWILIO_AUTH_TOKEN: local-dummy
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: psql (E2E bazanı birbaşa yoxlayır)
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - run: npx playwright install --with-deps chromium
+
+      # YOXLANMAYIB (CLI v3): xidmət adları (-x) CLI versiyası ilə dəyişə bilər; səhv ad olsa addım xəta ilə dayanır.
+      - name: Lokal Supabase
+        run: npx supabase start -x studio,logflare,vector,imgproxy,supavisor,postgres-meta
+
+      # --dev rejimində media 7881/tcp və 7882/udp portlarından gedir; brauzer (hostda) onlara çatmalıdır.
+      # YOXLANMAYIB: LiveKit-in konteynerdə elan etdiyi ICE ünvanı (körpü IP-si) hostdan əlçatandırmı — düşsə `--node-ip 127.0.0.1` sınanmalıdır.
+      - name: LiveKit dev serveri (canlı dərs addımları)
+        run: docker run -d --name lk --network supabase_network_karyeram -p 7880:7880 -p 7881:7881 -p 7882:7882/udp livekit/livekit-server:v1.9.11 --dev --bind 0.0.0.0
+
+      - name: Edge Functions mühiti (yalnız lokal test dəyərləri)
+        run: |
+          {
+            echo "LIVEKIT_URL=http://lk:7880"
+            echo "LIVEKIT_PUBLIC_URL=ws://127.0.0.1:7880"
+            echo "LIVEKIT_API_KEY=devkey"
+            echo "LIVEKIT_API_SECRET=secret"
+            # web.e2e.mjs tətbiqi http://127.0.0.1:8099-da açır; API başqa portdadır (cross-origin). Boş APP_ORIGINS-də
+            # http.ts ACAO göndərmir və brauzer bütün Edge sorğularını bloklayır.
+            echo "APP_ORIGINS=http://127.0.0.1:8099"
+            echo "RATE_LIMIT_SALT=$(openssl rand -hex 32)"
+            echo "APP_CONFIG_TTL_MS=1000"
+          } > supabase/functions/.env.local
+
+      # `public/diagnostic` lokalda həmişə 503 ip_unavailable verir: CLIENT_IP_HEADER yoxdur, cf-connecting-ip gəlmir, 127.0.0.1
+      # qlobal ünvan deyil (public.ts clientIp). web.e2e.mjs bu halda `diag-without-test` yolunu seçir: girişsiz mini test real
+      # stekdə YOXLANMIR (mock E2E-də saxta backend-ə qarşı yoxlanır). Test IP başlığı əlavə etmək Edge CORS siyahısını dəyişərdi.
+      - name: Edge Functions (fon rejimində)
+        run: |
+          set -euo pipefail
+          # stdin bağlanır: fon prosesi addımın deskriptorunu saxlamasın (addım ilişməsin); pid saxlanır ki, çöküş dərhal görünsün.
+          nohup npx supabase functions serve --env-file supabase/functions/.env.local </dev/null > functions.log 2>&1 &
+          pid=$!
+          # YOXLANMAYIB (CLI v3): `status -o env` açar adları API_URL və ANON_KEY-dir (tests/e2e/run.sh da bunu gözləyir).
+          API_URL=""; ANON_KEY=""
+          eval "$(npx supabase status -o env 2>/dev/null | grep -E '^(API_URL|ANON_KEY)=' || true)"
+          if [ -z "$API_URL" ] || [ -z "$ANON_KEY" ]; then
+            echo "supabase status -o env API_URL/ANON_KEY vermədi (CLI çıxışı dəyişib?)" >&2
+            npx supabase status -o env 2>&1 | cut -d= -f1 >&2 || true
+            exit 1
+          fi
+          for i in $(seq 1 60); do
+            if ! kill -0 "$pid" 2>/dev/null; then echo "functions serve dayandı" >&2; cat functions.log >&2; exit 1; fi
+            # Hazırlıq = funksiyanın ÖZ 401-i: anon açar istifadəçi deyil → {"error":"unauthorized"}. Şlüzün 401-i (JWT xətası),
+            # 404/500 (funksiya hələ yığılır) və 502/503 hazır sayılmır.
+            code=$(curl -s -o probe.json -w '%{http_code}' -X POST "$API_URL/functions/v1/api/progress" \
+              -H "apikey: $ANON_KEY" -H "authorization: Bearer $ANON_KEY" -H 'content-type: application/json' -H 'x-app-version: 9.9.9' -d '{}' || true)
+            if [ "$code" = "401" ] && grep -q '"error":"unauthorized"' probe.json; then echo "functions hazırdır (HTTP 401 unauthorized)"; exit 0; fi
+            sleep 3
+          done
+          echo "functions serve 3 dəqiqədə hazır olmadı (son cavab: HTTP $code $(head -c 200 probe.json 2>/dev/null))" >&2; cat functions.log >&2; exit 1
+
+      - name: Veb E2E (real stek)
+        run: npm run test:e2e
+
+      - name: Ekran şəkilləri
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-full-screenshots
+          path: tests/e2e/screenshots/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Edge Functions jurnalı
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-full-functions-log
+          path: functions.log
+          if-no-files-found: ignore
+          retention-days: 7

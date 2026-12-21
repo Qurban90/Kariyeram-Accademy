@@ -24,6 +24,9 @@ supabase/.branches/
 supabase/.temp/
 tests/e2e/screenshots/
 apps/app/dist/
+# Mock E2E (tests/e2e/mock): öz veb build-i və xəta materialları (ekran şəkli, trace.zip, brauzer jurnalı)
+tests/e2e/mock/.dist/
+tests/e2e/mock/artifacts/
 
 # Lokal AI köməkçi konfiqurasiyası/skill-ləri repoya yazılmır
 .claude/

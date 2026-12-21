@@ -24,6 +24,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
+      # ESLint (D-204): yalnız "error" qaydaları CI-ni dayandırır; "warn"-lar jurnalda görünür (eslint.config.mjs).
+      - run: npm run lint
       - run: npm test
       - run: npm run db:test
         env:
@@ -36,34 +38,52 @@ jobs:
           EXPO_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder
 
   e2e-smoke:
-    # Tam E2E (tests/e2e/run.sh) lokal Supabase + LiveKit dev serveri tələb edir — CI-də çox ağırdır.
-    # Lokal işə salma: supabase start && npx supabase functions serve && (LiveKit dev) && bash tests/e2e/run.sh
-    # Burada yalnız: Playwright brauzeri quraşdırılır, E2E skriptinin sintaksisi və real Chromium
-    # başlatması yoxlanır ki, "playwright yoxdur / skript sınmışdır" sinfi xəta deploy-a keçməsin.
+    # Mock-backend veb E2E (D-401): build olunmuş veb tətbiqi Chromium-da, Supabase və Edge API sorğuları yaddaşdakı
+    # saxta backend-ə (tests/e2e/mock/fake-backend.mjs) yönəlir; Docker lazım deyil. Dörd ssenari (bax docs/TESTING.md):
+    # əsas axın (5 addımlı qarşılama → giriş → razılıq → test → sınaq → Təkrar → Profil → çıxış → hesab silmə), xəta yolu
+    # (500, şəbəkə, REST, oflayn zolaq, yarımçıq test, sual bildirişi), qapılar (texniki iş, köhnə versiya, yeni şərtlər,
+    # 401 → token yeniləmə, başqa cihaz) və e-poçt/parol girişi + ictimai hesab silmə səhifəsi; telefon (390×844) və
+    # masaüstü (1280×800) ölçüsündə. Real server/RLS yoxlanmır.
+    # Tam E2E real stekə qarşı: .github/workflows/e2e-full.yml (əl ilə). İş adı (e2e-smoke) qorunur: tələb olunan yoxlama adı dəyişməsin.
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+      # Node 22.18+ lazımdır: mock E2E gözlənilən mətnləri apps/app/src/i18n/az.ts-dən birbaşa idxal edir (TypeScript tiplərinin atılması).
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
-      - name: E2E skriptinin sintaksis yoxlaması
+      # Playwright brauzeri keşlənir (açar: quraşdırılmış Playwright versiyası). Keş yoxdursa adi quraşdırma; keşdən gələndə
+      # yalnız sistem paketləri (apt) quraşdırılır, çünki onlar keşdə deyil.
+      - name: Playwright versiyası
+        id: pw
+        run: echo "version=$(node -p "require('./node_modules/playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Playwright brauzer keşi
+        id: pw-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}-chromium
+      - name: Chromium (keşdə yoxdur)
+        if: steps.pw-cache.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps chromium
+      - name: Chromium sistem asılılıqları (brauzer keşdən gəldi)
+        if: steps.pw-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
+      - name: Real-backend E2E skriptinin sintaksis yoxlaması
         run: node --check tests/e2e/web.e2e.mjs
-      - name: Chromium tüstü yoxlaması (brauzer açılır, səhifə yüklənir)
-        run: |
-          node --input-type=module -e "
-            import { chromium } from 'playwright';
-            const b = await chromium.launch();
-            const p = await b.newPage();
-            await p.goto('about:blank');
-            await p.setContent('<h1>ok</h1>');
-            if (await p.textContent('h1') !== 'ok') throw new Error('səhifə render olunmadı');
-            await b.close();
-            console.log('Playwright Chromium tüstü yoxlaması keçdi.');
-          "
+      - name: Mock E2E (veb build + telefon və masaüstü)
+        run: npm run test:e2e:mock
+      - name: Xəta materialları (ekran şəkli, trace.zip, brauzer jurnalı)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-mock-artifacts
+          path: tests/e2e/mock/artifacts/
+          if-no-files-found: ignore
+          retention-days: 7
 
   secrets:
     # SEC-007: repoya sir düşməsinin qarşısı. Şəxsi hesab reposu üçün lisenziya tələb olunmur.

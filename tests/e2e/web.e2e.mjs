@@ -76,7 +76,7 @@ async function step(name, fn) {
   const t0 = Date.now()
   try { await fn(); passed++; results.push(`ok   ${name} (${Date.now() - t0} ms)`) } catch (e) {
     results.push(`FAIL ${name}: ${e.message.split('\n')[0]}`)
-    // Düşən addımın ekranı və brauzer xətaları: səbəbi tapmaq üçün (xüsusən proqram renderində WebGL itkisi).
+    // Düşən addımın ekranı və brauzer xətaları: səbəbi tapmaq üçün.
     if (Array.isArray(failPages)) {
       const saved = []
       for (const [fileName, pageObj] of failPages) {
@@ -118,8 +118,8 @@ const browser = await chromium.launch({
   args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'],
 }).catch((e) => { restoreFlags(); throw e })
 const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, locale: 'az-AZ', acceptDownloads: true })
-// Tətbiq həmişə sadə görünüşlə (dörd tab: Əsas, Fənlər, Təkrar, Paket) açılır. 3D məktəb ayrıca turdur: Paket tabından
-// açılır (/school), yalnız həmin seansda yanılı qalır və saxlanmır (ADR 0009). Ona görə 3D addımları turu özü açır.
+// Tətbiq beş tabla açılır (ADR 0013): Əsas, Fənlər, Sınaq, Təkrar, Profil. Bülleten və Paket tab deyil, Profildən açılır.
+// 3D məktəb 2026-12-19-da çıxarılıb: onun addımları bu ssenaridən silinib.
 const page = await ctx.newPage()
 const consoleErrors = []
 page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text()) })
@@ -178,11 +178,17 @@ try {
       await gp.goto(`http://127.0.0.1:${PORT}/`)
       await gp.waitForURL('**/welcome', { timeout: 20000 })
       await gp.getByTestId('welcome-goal-dq').waitFor({ timeout: 20000 })
+      // Qarşılama 5 addımdır (welcome/index.tsx): hədəf → imtahan tarixi → gündəlik vaxt → səviyyə → söz (HoldButton).
       await gp.getByTestId('welcome-goal-dq').click()
+      await gp.getByTestId('welcome-date-unknown').waitFor({ timeout: 10000 })
+      await gp.getByTestId('welcome-date-unknown').click()
       await gp.getByTestId('welcome-time-20').waitFor({ timeout: 10000 })
       await gp.getByTestId('welcome-time-20').click()
       await gp.getByTestId('welcome-level-some').waitFor({ timeout: 10000 })
       await gp.getByTestId('welcome-level-some').click()
+      await gp.getByTestId('welcome-promise').waitFor({ timeout: 10000 })
+      // HoldButton 1200 ms basılı saxlanmalıdır: `delay` mousedown ilə mouseup arasındakı vaxtdır.
+      await gp.getByTestId('welcome-promise').click({ delay: 1700 })
       await gp.waitForURL('**/welcome/test', { timeout: 20000 })
       await gp.locator('[data-testid="diag-stem"], [data-testid="diag-without-test"], [data-testid="guest-save"]').first().waitFor({ timeout: 20000 })
       if (await gp.getByTestId('diag-stem').isVisible()) {
@@ -231,14 +237,14 @@ try {
   await step('razılıqlar olmadan davam etmək olmur', async () => {
     await tid('name').fill('Test Tələbə')
     await tid('enter-school').click()
-    await page.getByText('Məcburi bəndləri qeyd edin.').waitFor()
+    await page.getByRole('alert').filter({ hasText: 'Məcburi bəndləri qeyd et.' }).waitFor() // ErrorBox: role="alert"
   })
 
   await step('razılıqlar və ad saxlanılır, məktəbə daxil olur', async () => {
     await tid('c-terms').click(); await tid('c-privacy').click(); await tid('c-age').click()
     await shot('03-razilig')
     await tid('enter-school').click()
-    await tid('door-informatika').waitFor({ timeout: 20000 })
+    await tid('readiness').waitFor({ timeout: 20000 })
     await tid('tour-step').waitFor({ timeout: 20000 })
     await shot('04a-tur')
     expect((await tid('tour-step').innerText()).startsWith('1 / '), 'tur birinci addımdan başlamadı')
@@ -250,11 +256,12 @@ try {
     await shot('04-mekteb-zali')
   })
 
-  await step('əsas ekran: hazırlıq, tək "növbəti addım" və beş tab (Əsas, Fənlər, Təkrar, Bülleten, Paket)', async () => {
+  await step('əsas ekran: hazırlıq, tək "növbəti addım" və beş tab (Əsas, Fənlər, Sınaq, Təkrar, Profil)', async () => {
     await tid('readiness').waitFor({ timeout: 15000 })
     await tid('next-step').waitFor({ timeout: 15000 }) // saylar serverin `progress` marşrutundan gəlir
     expect(await tid('resume-test').count() === 0, 'yarımçıq test olmadan "Testə davam et" görünür')
-    for (const name of ['index', 'subjects', 'review', 'feed', 'pack']) await tid(`tab-${name}`).waitFor()
+    for (const name of ['index', 'subjects', 'exam', 'review', 'me']) await tid(`tab-${name}`).filter({ visible: true }).waitFor()
+    expect(await tid('tab-feed').count() === 0 && await tid('tab-pack').count() === 0, 'Bülleten/Paket hələ də tab kimi görünür')
     expect((await tid('tab-index').getAttribute('aria-selected')) === 'true', '"Əsas" tabı seçili deyil')
     await tid('tab-subjects').click()
     await tid('subject-informatika').waitFor({ timeout: 15000 })
@@ -262,165 +269,12 @@ try {
     await tid('readiness').waitFor({ timeout: 10000 })
   })
 
-  const canvasReady = (id) => page.waitForFunction((x) => { const c = document.querySelector(`[data-testid="${x}"] canvas`); return !!c && c.width > 0 }, id, { timeout: 30000 })
-  const walkerState = () => page.evaluate(() => { const w = globalThis.__karyeramWalker; return w ? { x: w.x, z: w.z, yaw: w.yaw, eye: w.eye, mode: w.mode } : null })
-  /** Giriş qatına barmaq hadisələri göndərir (joystik: sol tərəf, baxış: sağ tərəf). */
-  const drag = (pad, id, x0, y0, x1, y1, holdMs) => page.evaluate(async ([padId, pid, a, b, c, d, ms]) => {
-    const el = document.querySelector(`[data-testid="${padId}"]`)
-    const r = el.getBoundingClientRect()
-    const ev = (type, x, y) => el.dispatchEvent(new PointerEvent(type, { pointerId: pid, pointerType: 'touch', clientX: r.left + x, clientY: r.top + y, bubbles: true }))
-    ev('pointerdown', a, b)
-    for (let i = 1; i <= 5; i++) { ev('pointermove', a + ((c - a) * i) / 5, b + ((d - b) * i) / 5); await new Promise((res) => setTimeout(res, 16)) }
-    await new Promise((res) => setTimeout(res, ms))
-    ev('pointerup', c, d)
-  }, [pad, id, x0, y0, x1, y1, holdMs])
-
-  await step('3D məktəb turu (Paket tabından): joystiklə dəhlizdə gəzinti və baxış', async () => {
-    await tid('tab-pack').click()
-    await tid('toggle-3d').click() // "3D məktəb turu" sətri: /school açılır
-    await page.waitForURL((u) => u.pathname === '/school', { timeout: 15000 })
-    await canvasReady('corridor-3d')
-    await page.waitForFunction(() => !!globalThis.__karyeramWalker, null, { timeout: 30000 })
-    await page.waitForTimeout(1500)
-    const start = await walkerState()
-    await shot('04b-3d-dehliz')
-    await drag('walk-pad', 11, 80, 640, 80, 580, 2000) // joystik irəli (proqram renderində kadr sürəti aşağıdır, ona görə 2 san)
-    const moved = await walkerState()
-    expect(moved.z < start.z - 0.5, `joystik irəli aparmadı: ${start.z} → ${moved.z}`)
-    // Qapıya yaxınlaşanda "Daxil ol" düyməsi çıxır.
-    for (let i = 0; i < 20 && (await walkerState()).z > -2.4; i++) await drag('walk-pad', 20 + i, 80, 640, 80, 580, 300)
-    await tid('hud-main').waitFor({ timeout: 5000 })
-    expect(/Daxil ol/.test(await tid('hud-main').innerText()), 'qapının yanında "Daxil ol" çıxmadı')
-    await shot('04b2-3d-qapi')
-    const atDoor = await walkerState()
-    await drag('walk-pad', 12, 300, 400, 240, 400, 50) // sağ tərəfdə sürüşdürmə: baxış dönür
-    const turned = await walkerState()
-    expect(Math.abs(turned.yaw - atDoor.yaw) > 0.1, 'baxış dönmədi')
-    expect(Math.abs(turned.z - atDoor.z) < 0.05, 'baxış sürüşdürməsi yeri dəyişdi')
-  })
-
-  await step('3D məktəb: qapıdan sinfə giriş, partaya oturma, pəncərə, ayağa qalxma, dəhlizə çıxış', async () => {
-    await tid('hud-menu').click()
-    await tid('door3d-informatika').click() // tələbə qapıya özü yeriyir, qapı açılır, arxasında sinif görünür
-    // Qapıdan keçərkən: divarın xəttini keçib (|x| > 2), yəni portal yox, yeriyərək keçid.
-    await page.waitForFunction(() => Math.abs(globalThis.__karyeramWalker?.x ?? 0) > 1.15, null, { timeout: 30000 })
-    await shot('04b3-3d-qapidan-kecid')
-    await page.waitForURL('**/room/informatika', { timeout: 40000 }).catch(async (e) => { throw new Error(`otağa keçmədi: ${JSON.stringify(await walkerState())} ${e.message.split('\n')[0]}`) })
-    await canvasReady('room-3d')
-    await page.waitForFunction(() => globalThis.__karyeramWalker?.z > 4, null, { timeout: 30000 }) // sinfin qapısında
-    await page.waitForTimeout(1200)
-    await shot('04c-3d-sinif')
-    await tid('sit-desk').click()
-    await tid('desk-window').waitFor({ timeout: 20000 }) // partaya gedir, oturur, pəncərə açılır
-    const seated = await walkerState()
-    expect(seated.mode === 'seated' && seated.eye < 1.3, `oturmadı: ${JSON.stringify(seated)}`)
-    await roomTab('check') // pəncərənin içi fənn otağının panelidir
-    await tid('topic-1').waitFor()
-    await tid('start-test').waitFor()
-    await page.waitForTimeout(500)
-    await shot('04d-3d-pencere')
-    await tid('window-close').click()
-    await tid('open-window').waitFor()
-    await page.waitForTimeout(300)
-    await shot('04e-3d-partada')
-    await drag('room-pad', 13, 80, 640, 80, 580, 500) // oturanda joystik yerindən tərpətmir
-    await drag('room-pad', 14, 300, 400, 260, 400, 50) // amma ətrafa baxmaq olur
-    const still = await walkerState()
-    expect(Math.abs(still.z - seated.z) < 0.01, 'oturan tələbə yerindən tərpəndi')
-    expect(Math.abs(still.yaw - seated.yaw) > 0.05, 'oturanda baxış dönmədi')
-    await tid('open-window').click()
-    await roomTab('check')
-    await tid('topic-1').waitFor()
-    await tid('window-close').click()
-    await tid('stand-up').click()
-    await tid('sit-desk').waitFor({ timeout: 10000 })
-    expect((await walkerState()).mode === 'walk', 'ayağa qalxmadı')
-    // Partanın üstünə toxunmaq: tələbə həmin partaya gedib oturur (səhnədə əşya seçimi).
-    const tapped = await page.evaluate(async () => {
-      const el = document.querySelector('[data-testid="room-pad"]'), r = el.getBoundingClientRect()
-      const ev = (type, x, y) => el.dispatchEvent(new PointerEvent(type, { pointerId: 40, pointerType: 'touch', clientX: r.left + x, clientY: r.top + y, bubbles: true }))
-      for (const [fx, fy] of [[0.3, 0.62], [0.2, 0.66], [0.4, 0.6], [0.3, 0.7], [0.12, 0.6], [0.5, 0.64], [0.25, 0.56]]) {
-        ev('pointerdown', r.width * fx, r.height * fy); ev('pointerup', r.width * fx, r.height * fy)
-        await new Promise((res) => setTimeout(res, 250))
-        if (globalThis.__karyeramWalker.mode !== 'walk') return true
-      }
-      return false
-    })
-    expect(tapped, 'partaya toxunuş seçilmədi')
-    await tid('desk-window').waitFor({ timeout: 20000 })
-    expect((await walkerState()).mode === 'seated', 'toxunulan partaya oturmadı')
-    await shot('04f-3d-secilen-parta')
-    await tid('window-close').click()
-    await tid('room-menu-open').click()
-    await tid('menu-exit').click() // qapıya gedir, qapı açılır, arxasında dəhliz görünür, qapıdan çıxır
-    await page.waitForFunction(() => (globalThis.__karyeramWalker?.z ?? 0) > 5.6, null, { timeout: 30000 })
-    await shot('04g-3d-sinifden-cixis')
-    await page.waitForURL((u) => u.pathname === '/school', { timeout: 30000 })
-    await canvasReady('corridor-3d')
-    // Dəhlizə həmin qapıdan çıxır və qapının qarşısında dayanır (dəhlizin içində).
-    await page.waitForFunction(() => { const w = globalThis.__karyeramWalker; return !!w && w.mode === 'walk' && Math.abs(w.x) < 1.6 }, null, { timeout: 20000 })
-  })
-
-  await step('3D oxu zalı: pilləli auditoriya, yuxarıdan giriş, yerə oturma, dərslərin pəncərəsi, çıxış', async () => {
-    await tid('hud-menu').click()
-    await tid('door3d-hall').click()
-    await page.waitForURL('**/live', { timeout: 40000 })
-    await canvasReady('hall-3d')
-    await tid('sit-desk').waitFor({ timeout: 30000 }) // qapıdan içəri addımladı
-    const top = await walkerState()
-    await page.waitForTimeout(800)
-    await shot('04h-3d-zal')
-    await tid('sit-desk').click()
-    await tid('desk-window').waitFor({ timeout: 30000 })
-    await page.getByText('Planlaşdırılmış dərslər').waitFor()
-    await page.waitForTimeout(400)
-    await shot('04i-3d-zal-pencere')
-    await tid('window-close').click()
-    await tid('open-window').waitFor()
-    const seated = await walkerState()
-    expect(seated.mode === 'seated', `zalda oturmadı: ${JSON.stringify(seated)}`)
-    await page.waitForTimeout(300)
-    await shot('04j-3d-zal-yerde')
-    // Aşağı sıradakı yerə toxunuş: tələbə keçidlə enir (döşəmə alçalır) və oturur.
-    await tid('stand-up').click()
-    await tid('sit-desk').waitFor({ timeout: 10000 })
-    const floorTop = await page.evaluate(() => globalThis.__karyeramWalker.floor)
-    const tapped = await page.evaluate(async () => {
-      const el = document.querySelector('[data-testid="room-pad"]'), r = el.getBoundingClientRect()
-      const ev = (type, x, y) => el.dispatchEvent(new PointerEvent(type, { pointerId: 41, pointerType: 'touch', clientX: r.left + x, clientY: r.top + y, bubbles: true }))
-      for (const [fx, fy] of [[0.5, 0.62], [0.4, 0.66], [0.6, 0.6], [0.3, 0.7], [0.5, 0.72], [0.2, 0.6], [0.7, 0.66]]) {
-        ev('pointerdown', r.width * fx, r.height * fy); ev('pointerup', r.width * fx, r.height * fy)
-        await new Promise((res) => setTimeout(res, 250))
-        if (globalThis.__karyeramWalker.mode !== 'walk') return true
-      }
-      return false
-    })
-    expect(tapped, 'zalda yerə toxunuş seçilmədi')
-    await tid('desk-window').waitFor({ timeout: 40000 })
-    const floorLow = await page.evaluate(() => globalThis.__karyeramWalker.floor)
-    expect(top.z > 7 && floorTop > 2 && floorLow <= floorTop, `pillə hündürlüyü: yuxarı ${floorTop}, seçilən yer ${floorLow}`)
-    await tid('window-close').click()
-    await tid('room-menu-open').click()
-    await tid('menu-exit').click()
-    await page.waitForURL((u) => u.pathname === '/school', { timeout: 40000 })
-    await canvasReady('corridor-3d')
-    await page.waitForFunction(() => { const w = globalThis.__karyeramWalker; return !!w && w.mode === 'walk' }, null, { timeout: 20000 })
-    // Turdan çıxış: menyudakı "Sadə görünüş" 3D rejimini söndürür və tələbəni gəldiyi Paket tabına qaytarır.
-    // Paket tabının eyni adlı (toggle-3d) sətri turun altında gizli qalır, ona görə düymə menyunun içində axtarılır.
-    await tid('hud-menu').click()
-    await tid('school-menu').getByTestId('toggle-3d').click()
-    await page.waitForURL((u) => u.pathname === '/pack', { timeout: 15000 })
-    await tid('corridor-3d').waitFor({ state: 'detached', timeout: 15000 })
-    await tid('tab-index').click()
-    await tid('door-informatika').waitFor({ timeout: 10000 })
-  })
-
   await step('fənn otağı: pulsuz mövzu açıq, ödənişli bağlı', async () => {
-    await tid('door-informatika').click()
+    // Otaq Fənlər tabındakı fənn sətrindən açılır (/room/<fənn>).
+    await tid('tab-subjects').click()
+    await tid('subject-informatika').click()
     await page.waitForURL('**/room/informatika', { timeout: 10000 })
     await roomTab('check')
-    // Turdan çıxandan sonra otaq sadə görünüşdə açılır: partaya oturmadan mövzular səhifənin özündədir.
-    expect(await tid('room-3d').count() === 0, '3D turdan çıxandan sonra otaq yenə 3D açıldı')
     await tid('topic-1').waitFor()
     expect((await tid('topic-2').getAttribute('aria-disabled')) === 'true', 'ödənişli mövzu açıq görünür')
     expect((await tid('topic-1').getAttribute('aria-disabled')) !== 'true', 'pulsuz mövzu bağlı görünür')
@@ -460,19 +314,24 @@ try {
         await shot('06b-xeta-bildir')
         await tid('report-send').click()
         await tid('report-sheet').waitFor({ state: 'hidden', timeout: 15000 })
-        await page.getByText('Bildiriş göndərildi. Müəllim baxacaq.').waitFor({ timeout: 10000 })
         expect(sql(`select count(*) from public.question_reports r join auth.users u on u.id = r.student_id where u.phone = '${PHONE_DB}' and r.reason = 'typo' and r.status = 'open'`) === '1', 'sual bildirişi bazaya yazılmadı')
       }
-      const next = tid('next')
-      const label = await next.innerText()
-      await next.click()
-      if (label.includes('Nəticə')) break
+      // Son sualdan sonra "next" testi bitirir və nəticə ekranı açılır (UI mətninə yox, ünvana baxılır).
+      await tid('next').click()
+      await page.waitForFunction(() => /\/result\//.test(location.pathname) || !document.querySelector('[data-testid="feedback"]'), null, { timeout: 15000 })
+      if (/\/result\//.test(new URL(page.url()).pathname)) break
     }
     await page.waitForURL('**/result/**', { timeout: 15000 })
     await tid('percent').waitFor()
-    await tid('review-1').waitFor({ timeout: 15000 })
-    expect(await page.getByText(/№ \d+/).filter({ visible: true }).count() > 0, 'nəticə ekranında su nişanı yoxdur')
+    await tid('score').waitFor({ timeout: 15000 })
     await shot('07-netice')
+    // Su nişanı (tələbə №) nəticə ekranında deyil, sualların baxışındadır (mistakes/[session].tsx → Watermark).
+    await tid('all-questions').click()
+    await page.waitForURL('**/mistakes/**', { timeout: 15000 })
+    await tid('review-1').waitFor({ timeout: 15000 })
+    expect(await page.getByText(/№ \d+/).filter({ visible: true }).count() > 0, 'suallara baxış ekranında su nişanı yoxdur')
+    await page.goBack()
+    await page.waitForURL('**/result/**', { timeout: 15000 })
     expect(sql(`select count(*) from public.answers a join public.test_sessions s on s.id = a.session_id join auth.users u on u.id = s.student_id where u.phone = '${PHONE_DB}'`) === String(answered), 'cavab sayı uyğun deyil')
     // Test otaqdan başlanıb: nəticədəki "Otağa qayıt" yeni ekran açmır, altda qalan həmin otağa qaytarır.
     await tid('result-back').click()
@@ -493,7 +352,7 @@ try {
     await tid('go-diary').waitFor({ timeout: 15000 })
     await tid('go-board').click()
     await tid('board-me').waitFor({ timeout: 15000 })
-    await page.getByText('Adınız başqalarına görünmür.').waitFor()
+    await page.getByText('Adın başqalarına görünmür.').waitFor()
     await shot('09a-seref-lovhesi')
     await page.goto(`http://127.0.0.1:${PORT}/settings/privacy`)
     await tid('board-toggle').click()
@@ -514,14 +373,15 @@ try {
     expect(await tid('next-step').count() === 0, 'yarımçıq test varkən başqa "növbəti addım" təklif olunur')
     expect(await page.getByText(/\b1\/\d+ sual cavablanıb/).count() > 0, 'əsas əməldə irəliləyiş (1/N) yoxdur')
     await tid('resume-test').click()
-    await page.getByText(/^Sual 2 \/ \d+$/).waitFor({ timeout: 15000 })
+    // Eyni yerdən davam: kursor serverdədir (1 cavab qəbul olunub), ekranda növbəti sual açılır.
+    await tid('stem').waitFor({ timeout: 15000 })
+    expect(sql(`select s.cursor from public.test_sessions s join auth.users u on u.id = s.student_id where u.phone = '${PHONE_DB}' and s.state = 'active'`) === '1', 'yarımçıq test eyni yerdən davam etmədi')
   })
 
-  await step('paket və kabinet: Paket tabında status və müqayisə (kod sahəsi yoxdur), Profil → Ayarlar → Hesab profil şəklindən açılır, ixrac faylı endirilir', async () => {
+  await step('paket və kabinet: Paket ekranında (/pack, tab deyil) status və müqayisə (kod sahəsi yoxdur), Profil → Ayarlar → Hesab profil şəklindən açılır, ixrac faylı endirilir', async () => {
     await page.goto(`http://127.0.0.1:${PORT}/pack`)
     await tid('pack-status').waitFor({ timeout: 15000 })
     expect(await tid('code').count() === 0 && await tid('redeem').count() === 0 && await tid('go-profile').count() === 0, 'Paket tabında kod sahəsi və ya hesab sətri qalıb')
-    await tid('toggle-3d').waitFor()
     await shot('09b-paket')
     // Açılmış tab ekranları DOM-da qalır (avatar-button 4 dəfəyədək ola bilər); yalnız görünən profil şəkli kliklənir.
     await tid('avatar-button').filter({ visible: true }).click()
@@ -670,7 +530,10 @@ try {
     await lp.goto(`http://127.0.0.1:${PORT}/teacher`)
     await lp.getByTestId('tab-codes').click()
     await lp.getByText('Aktivləşdirilib').first().waitFor({ timeout: 15000 })
-    await lp.getByRole('button', { name: 'Ləğv et' }).first().click()
+    // D-305: "Ləğv et" kodu dərhal ləğv etmir, təsdiq pəncərəsi açır (teacher.tsx: code-revoke-sheet).
+    await lp.getByTestId(/^code-revoke-\d+$/).first().click()
+    await lp.getByTestId('code-revoke-sheet').waitFor({ timeout: 10000 })
+    await lp.getByTestId('code-revoke-confirm').click()
     await lp.getByText('Ləğv olunub').first().waitFor({ timeout: 15000 })
     expect(sql(`select count(*) from public.access_codes c join auth.users u on u.id = c.created_by where u.phone = '${HOST_DB}' and c.revoked`) === '1', 'kod ləğv olunmadı')
     const no = sql(`select student_no from public.profiles p join auth.users u on u.id = p.id where u.phone = '${PHONE_DB}'`)
@@ -818,26 +681,13 @@ try {
     await tid('ctl-hand').waitFor({ timeout: 30000 })
     await page.waitForFunction(() => { const v = document.querySelector('video'); return !!v && v.readyState >= 2 && v.videoWidth > 0 }, null, { timeout: 30000 })
     expect(await tid('ctl-mic').count() === 0, 'tələbədə əvvəldən mikrofon düyməsi var')
-    // Tələbə 3D sinifdə: müəllimin kamerası 3D lövhəyə tekstura kimi çəkilir
-    await tid('toggle-3d-class').click()
-    await page.waitForFunction(() => { const c = document.querySelector('[data-testid="classroom-3d"] canvas'); return !!c && c.width > 0 }, null, { timeout: 30000 })
-    // Lövhə teksturasının mənbəyi: müəllimin uzaq video treki həqiqətən kadr verir (adaptiveStream onu dayandırmır)
-    await page.waitForFunction(() => [...document.querySelectorAll('video[aria-hidden="true"]')].some((v) => v.videoWidth > 0 && !v.paused && v.currentTime > 0), null, { timeout: 20000 })
-    await page.waitForTimeout(1500)
-    await shot('12a-3d-sinif-telebe')
-    await tid('toggle-3d-class').click()
+    await shot('12a-telebe-canli-ders')
   })
 
   await step('tələbə əl qaldırır → müəllim növbədə görür → söz verir → tələbə mikrofonu açır', async () => {
     await tid('ctl-hand').click()
     await htid('hand-0').waitFor({ timeout: 15000 })
     await host.screenshot({ path: join(SHOTS, '11-muellim-paneli.png') })
-    // Müəllim 3D sinifdə: tələbənin avatarı partada, əli qaldırılıb
-    await htid('toggle-3d-class').click()
-    await host.waitForFunction(() => { const c = document.querySelector('[data-testid="classroom-3d"] canvas'); return !!c && c.width > 0 }, null, { timeout: 30000 })
-    await host.waitForTimeout(2000)
-    await host.screenshot({ path: join(SHOTS, '11b-3d-sinif-muellim.png') })
-    await htid('toggle-3d-class').click()
     await htid('host-attendance').click()
     await host.getByTestId('attendance').getByText(/Test Tələbə · [\d.]+ dəq/).waitFor({ timeout: 15000 })
     await htid('host-onlyhost').click() // "yalnız host danışır" söndürülür
@@ -845,7 +695,7 @@ try {
     expect(sql(`select only_host_audio from public.live_sessions where id = '${hostLive}'`) === 'f', 'rejim dəyişmədi')
     await htid('hand-0').getByRole('button', { name: 'Söz ver' }).click()
     await tid('ctl-mic').waitFor({ timeout: 20000 })
-    await page.getByText('Sizə söz verildi').waitFor({ timeout: 10000 })
+    await page.getByText('Sənə söz verildi').waitFor({ timeout: 10000 })
     await tid('ctl-mic').click()
     await page.getByRole('button', { name: 'Mikrofon', exact: true }).waitFor({ timeout: 15000 })
     expect(sql(`select p.role from public.live_participants p join auth.users u on u.id = p.user_id where p.session_id = '${hostLive}' and u.phone = '${PHONE_DB}'`) === 'speaker', 'rol speaker deyil')
@@ -901,7 +751,8 @@ try {
     await page.goto(`http://127.0.0.1:${PORT}/settings/account`)
     await tid('delete-open').click()
     await tid('delete-confirm').fill('sil')
-    await tid('delete-go').click()
+    // delete-go HoldButton-dur (D-305): 1200 ms basılı saxlanmalıdır.
+    await tid('delete-go').click({ delay: 1700 })
     await page.waitForURL('**/sign-in', { timeout: 20000 })
     expect(sql(`select count(*) from auth.users where phone = '${PHONE_DB}'`) === '0', 'auth istifadəçisi silinmədi')
   })
@@ -1035,10 +886,16 @@ try {
         await wa.waitForURL((u) => u.pathname === '/', { timeout: 15000 })
       })
 
-      await step('Dalğa 3: Bülleten tabı və bildirişlər', async () => {
+      // ADR 0013: Bülleten artıq tab deyil, Profil tabındakı `open-feed` sətrindən açılır.
+      const openFeed = async () => {
+        await atid('tab-me').filter({ visible: true }).click()
+        await atid('open-feed').filter({ visible: true }).click()
+        await wa.waitForURL((u) => u.pathname === '/feed', { timeout: 15000 })
+      }
+      await step('Dalğa 3: Bülleten (Profildən) və bildirişlər', async () => {
         await wa.goto(`http://127.0.0.1:${PORT}/`)
-        await atid('tab-feed').filter({ visible: true }).waitFor({ timeout: 15000 })
-        await atid('tab-feed').filter({ visible: true }).click()
+        await atid('tab-me').filter({ visible: true }).waitFor({ timeout: 15000 })
+        await openFeed()
         // Fərziyyə: yeni test hesablarının adətən nailiyyəti olmur, ona görə boş Bülleten vəziyyətləri də nailiyyət mətni kimi qəbul edilir.
         await wa.locator('[data-testid="feed-empty-events"], [data-testid="feed-empty-friends"], [data-testid^="feed-text-"]').filter({ visible: true }).first().waitFor({ timeout: 15000 })
         expect(await atid('feed-error').filter({ visible: true }).count() === 0, 'Bülleten xəta ekranı göstərir')
@@ -1056,20 +913,17 @@ try {
         if (listJson && listJson.unread > 0 && Array.isArray(listJson.items) && listJson.items.length > 0) {
           await readResP
         }
+        // Bildirişlər oxunandan sonra Profildəki Bülleten sətrinin nişanı serverin `social/summary` sayından gəlir: 0 olmalıdır.
+        // Gözləmə naviqasiyadan ƏVVƏL qoşulur: tam yükləmədə TabBar `social/summary`-ni dərhal soruşur (staleTime 60 s,
+        // Profil tabı ayrıca yeniləmir), sonra qoşulan gözləmə həmin cavabı qaçırardı.
+        const sumResP = wa.waitForResponse((r) => r.url().endsWith('/functions/v1/api/social/summary') && r.request().method() === 'POST', { timeout: 15000 }).catch(() => null)
         await wa.goto(`http://127.0.0.1:${PORT}/`)
-        await atid('tab-feed').filter({ visible: true }).waitFor({ timeout: 15000 })
-        const sumResP = wa.waitForResponse((r) => r.url().endsWith('/functions/v1/api/social/summary'), { timeout: 15000 }).catch(() => null)
-        await atid('tab-feed').filter({ visible: true }).click()
-        await sumResP
-        // Bildirişlər açılandan sonra oxunmamış nişan silinməli və Bülleten tabının aria-label dəyəri dəqiq "Bülleten" olmalıdır.
-        const deadline = Date.now() + 15000
-        let feedLabel = null
-        while (Date.now() < deadline) {
-          feedLabel = await atid('tab-feed').filter({ visible: true }).first().getAttribute('aria-label')
-          if (feedLabel === 'Bülleten') break
-          await wa.waitForTimeout(250)
-        }
-        expect(feedLabel === 'Bülleten', `bildirişlər açılandan sonra Bülleten tabının nişanı silinmədi: ${JSON.stringify(feedLabel)}`)
+        const sumRes = await sumResP
+        const sum = sumRes ? await sumRes.json().catch(() => null) : null
+        expect(sum && sum.unread === 0, `bildirişlər açılandan sonra oxunmamış say sıfırlanmadı: ${JSON.stringify(sum)}`)
+        // Nişan UI-da da yoxdur: Profil tabının etiketi "N yeni bildiriş" olmadan (TabBar: unread 0 → t.tabs.me).
+        await wa.waitForFunction(() => [...document.querySelectorAll('[data-testid="tab-me"]')].some((e) => e.getAttribute('aria-label') === 'Profil'), null, { timeout: 15000 })
+        await atid('tab-me').filter({ visible: true }).click()
       })
 
       await step('Dalğa 3: dostluqdan çıxarmaq (təsdiqlə)', async () => {
@@ -1177,6 +1031,7 @@ try {
   const serious = consoleErrors.filter((e) => !/favicon|DevTools|Download the React DevTools/.test(e))
   if (serious.length) console.log(`\nBrauzer konsol xətaları (${serious.length}):\n` + serious.slice(0, 10).map((e) => '  - ' + e.slice(0, 200)).join('\n'))
   await browser.close()
-  server.close()
+  // Keep-alive bağlantıları da bağlanır, yoxsa `close` onları gözləyir və proses gec bitir.
+  await new Promise((r) => { server.close(() => r()); server.closeAllConnections?.() })
 }
 console.log(`\nE2E: ${passed} addım keçdi`)

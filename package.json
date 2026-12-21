@@ -10,17 +10,22 @@
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc -p packages/core --noEmit && tsc -p apps/app --noEmit && tsc -p supabase/functions",
+    "lint": "eslint .",
     "db:test": "bash supabase/tests/run.sh",
     "test:int": "bash tests/integration/run.sh",
     "test:e2e": "bash tests/e2e/run.sh",
+    "test:e2e:mock": "node tests/e2e/mock/mock.e2e.mjs",
     "import:questions": "node scripts/import-questions.mts",
     "import:library": "node scripts/import-library.mts"
   },
   "devDependencies": {
+    "eslint": "^9.39.5",
+    "eslint-plugin-react-hooks": "^7.1.1",
     "pdf-lib": "1.17.1",
     "playwright": "^1.65.1",
     "supabase": "^3.0.0",
     "typescript": "~6.0.3",
+    "typescript-eslint": "^8.76.0",
     "vitest": "^5.1.0"
   }
 }
