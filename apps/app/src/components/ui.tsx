@@ -3,7 +3,7 @@
  * Vizual qayda (ADR 0013): krem fon, ağımtıl kart, əsas düymə tünd; qızılı yalnız zolaq, irəliləyiş və seçimdir.
  */
 import { router } from 'expo-router'
-import { useContext, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react'
+import { useContext, useEffect, useRef, useState, type ComponentRef, type ReactNode, type RefObject } from 'react'
 import {
   AccessibilityInfo, ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions,
   type StyleProp, type TextInputProps, type TextStyle, type ViewStyle,
@@ -24,6 +24,60 @@ import { usePalette, useSheet } from './Theme'
 export { Icon, type IconName } from './Icon'
 export { Text } from './Text'
 export { RoomTheme, usePalette, useSheet } from './Theme'
+
+/* ───────────────────────── Əlçatanlıq (veb semantikası) ───────────────────────── */
+
+const WEB = Platform.OS === 'web'
+/** Ekranın əsas nahiyəsi: vebdə `<main>`. Native-də ekran oxuyucusu nahiyə işlətmir, ona görə ötürülmür. */
+const MAIN = WEB ? ('main' as const) : undefined
+
+/**
+ * Başlıq səviyyəsi: react-native-web `aria-level`-ə görə `h1`/`h2`/`h3` çəkir (səviyyəsiz başlıq həmişə `h1` olur).
+ * Ekran başlığı 1, bölmə və pəncərə başlığı 2, kiçik başlıq 3. Native-də (TalkBack) səviyyə yoxdur, atribut ötürülmür.
+ */
+const headingLevel = (level: 1 | 2 | 3): { 'aria-level'?: number } => (WEB ? { 'aria-level': level } : {})
+
+/** Açıq pəncərələrin konteynerləri (ən üstdəki aktivdir) və `inert`-i bu modulun qoyduğunu göstərən nişan. */
+const openSheets: HTMLElement[] = []
+const INERT_MARK = 'data-sheet-inert'
+
+/** `body`-nin uşaqlarını yenidən qeyd edir: aktiv pəncərədən başqa hər şey `inert`; yalnız özümüzün qoyduğunu geri götürürük. */
+function syncInert() {
+  // Səhifədən çıxmış konteyner siyahıda qalıbsa atılır: əks halda "aktiv pəncərə" tapılmaz və bütün tətbiq donardı.
+  for (let i = openSheets.length - 1; i >= 0; i--) if (!openSheets[i]?.isConnected) openSheets.splice(i, 1)
+  const top = openSheets[openSheets.length - 1]
+  for (const el of Array.from(document.body.children)) {
+    if (el.tagName === 'SCRIPT' || el.tagName === 'STYLE' || el.tagName === 'NOSCRIPT' || el.tagName === 'LINK') continue
+    if (top && el !== top) {
+      if (!el.hasAttribute('inert')) { el.setAttribute('inert', ''); el.setAttribute(INERT_MARK, '') }
+    } else if (el.hasAttribute(INERT_MARK)) {
+      el.removeAttribute('inert'); el.removeAttribute(INERT_MARK)
+    }
+  }
+}
+
+/**
+ * Vebdə pəncərə açıq olanda arxa plan `inert` olur: Tab, siçan və ekran oxuyucusu arxadakı ekrana keçmir.
+ * Tab dövrü, Esc ilə bağlanma və bağlananda fokusun açan düyməyə qayıtması react-native-web 0.21 `Modal`-ındadır
+ * (ModalFocusTrap, ModalContent); bu qarmaq yalnız arxa planı gizlədir. `inert` fokus qayıtmazdan əvvəl götürülür:
+ * `visible` false olan kimi təmizlənir, Modal isə fokusu solma animasiyasından sonra qaytarır.
+ */
+function useInertBackground(visible: boolean, ref: RefObject<ComponentRef<typeof View> | null>) {
+  useEffect(() => {
+    if (!WEB || !visible || typeof document === 'undefined') return
+    let el = ref.current as unknown as HTMLElement | null
+    while (el && el.parentElement && el.parentElement !== document.body) el = el.parentElement
+    if (!el || el.parentElement !== document.body) return
+    const box = el
+    openSheets.push(box)
+    syncInert()
+    return () => {
+      const i = openSheets.lastIndexOf(box)
+      if (i >= 0) openSheets.splice(i, 1)
+      syncInert()
+    }
+  }, [visible, ref])
+}
 
 /* ───────────────────────── Hərəkət ───────────────────────── */
 
@@ -88,13 +142,13 @@ export function Screen({ children, scroll = true, title, titleLabel, back, right
   const body = <View style={[padded && s.pad, scroll ? { gap: space.lg, flexGrow: 1 } : { gap: space.lg, flex: 1, minHeight: 0 }]}>{children}</View>
   if (collapse && band !== undefined && top === undefined && scroll && !activeKeyboard) {
     return (
-      <SafeAreaView style={[s.screen, { backgroundColor: colors.band }]} edges={tab ? ['top', 'left', 'right'] : ['top', 'left', 'right', 'bottom']}>
+      <SafeAreaView role={MAIN} style={[s.screen, { backgroundColor: colors.band }]} edges={tab ? ['top', 'left', 'right'] : ['top', 'left', 'right', 'bottom']}>
         <StatusBar style="dark" />
         <View style={[s.band, { paddingBottom: 0, zIndex: 1 }]}>
           <View style={s.tabHeader}>
             {avatar ? <ProfileAvatar /> : null}
             <RA.View style={[{ flex: 1, transformOrigin: 'left center' }, titleAnim]}>
-              <Text accessibilityRole="header" numberOfLines={1} style={[s.tabTitle, { color: colors.onBand }]}>{title}</Text>
+              <Text accessibilityRole="header" {...headingLevel(1)} numberOfLines={1} style={[s.tabTitle, { color: colors.onBand }]}>{title}</Text>
             </RA.View>
             {right}
           </View>
@@ -115,7 +169,7 @@ export function Screen({ children, scroll = true, title, titleLabel, back, right
     )
   }
   return (
-    <SafeAreaView style={[s.screen, (band !== undefined || top !== undefined) && { backgroundColor: colors.band }]} edges={tab || top !== undefined ? ['top', 'left', 'right'] : ['top', 'left', 'right', 'bottom']}>
+    <SafeAreaView role={MAIN} style={[s.screen, (band !== undefined || top !== undefined) && { backgroundColor: colors.band }]} edges={tab || top !== undefined ? ['top', 'left', 'right'] : ['top', 'left', 'right', 'bottom']}>
       <StatusBar style="dark" />
       {top !== undefined ? (
         <View style={s.topBand}>{top}</View>
@@ -123,7 +177,7 @@ export function Screen({ children, scroll = true, title, titleLabel, back, right
         <View style={s.band}>
           <View style={s.tabHeader}>
             {avatar ? <ProfileAvatar /> : null}
-            <Text accessibilityRole="header" numberOfLines={1} style={[s.tabTitle, { color: colors.onBand }]}>{title}</Text>
+            <Text accessibilityRole="header" {...headingLevel(1)} numberOfLines={1} style={[s.tabTitle, { color: colors.onBand }]}>{title}</Text>
             {right}
           </View>
           {band ? <View style={s.bandBody}>{band}</View> : null}
@@ -131,7 +185,7 @@ export function Screen({ children, scroll = true, title, titleLabel, back, right
       ) : avatar && tab ? (
         <View style={s.tabHeader}>
           <ProfileAvatar />
-          <Text accessibilityRole="header" numberOfLines={1} style={s.tabTitle}>{title}</Text>
+          <Text accessibilityRole="header" {...headingLevel(1)} numberOfLines={1} style={s.tabTitle}>{title}</Text>
           {right}
         </View>
       ) : (title || back) && (
@@ -145,7 +199,7 @@ export function Screen({ children, scroll = true, title, titleLabel, back, right
               <Icon name="back" size={22} />
             </Pressable>
           ) : <View style={{ width: touch }} />}
-          <Text style={s.headerTitle} numberOfLines={1} accessibilityRole="header" accessibilityLabel={titleLabel}>{title}</Text>
+          <Text style={s.headerTitle} numberOfLines={1} accessibilityRole="header" {...headingLevel(1)} accessibilityLabel={titleLabel}>{title}</Text>
           <View style={{ minWidth: touch, alignItems: 'flex-end' }}>{right}</View>
         </View>
       )}
@@ -293,7 +347,7 @@ export function ToggleRow({ title, sub, value, onChange, busy, disabled, testID 
         <Text style={s.rowTitle}>{title}</Text>
         {sub ? <Text style={s.rowSub}>{sub}</Text> : null}
       </View>
-      <View style={[s.toggleTrack, { backgroundColor: value ? colors.btn : colors.lineStrong, alignItems: busy ? 'center' : 'flex-start' }]}>
+      <View style={[s.toggleTrack, { backgroundColor: value ? colors.btn : colors.lineControl, alignItems: busy ? 'center' : 'flex-start' }]}>
         {busy ? <ActivityIndicator size="small" color={colors.onBtn} /> : (
           <RA.View style={[s.toggleKnob, { transform: [{ translateX: value ? 18 : 0 }], transitionProperty: 'transform', transitionDuration: 220, transitionTimingFunction: springCurve }]} />
         )}
@@ -314,11 +368,13 @@ export function Sheet({ visible, onClose, title, children, testID }: { visible: 
   const s = useSheet(makeS)
   const { width } = useWindowDimensions()
   const wide = width >= 640
+  const scrimRef = useRef<ComponentRef<typeof View>>(null)
+  useInertBackground(visible, scrimRef)
   // Fokusu səhnələmə: fon tündləşir (Modal fade), pəncərə giriş bloku ilə aşağıdan qalxır (`enter.sheet`).
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <KeyboardFocusContext.Provider value={null}>
-        <View style={[s.scrim, wide ? { justifyContent: 'center', alignItems: 'center', padding: space.xl } : { justifyContent: 'flex-end' }]}>
+        <View ref={scrimRef} style={[s.scrim, wide ? { justifyContent: 'center', alignItems: 'center', padding: space.xl } : { justifyContent: 'flex-end' }]}>
           <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityRole="button" accessibilityLabel={t.common.close} />
           <RA.View entering={wide ? enter.up() : enter.sheet()} testID={testID} style={[s.sheet, wide ? s.sheetWide : s.sheetNarrow]} accessibilityViewIsModal role="dialog" aria-modal aria-label={title}>
             {!wide ? <View style={s.grabber} /> : null}
@@ -342,7 +398,7 @@ export function Sheet({ visible, onClose, title, children, testID }: { visible: 
 export function H({ children, level = 1, style }: { children: ReactNode; level?: 1 | 2 | 3; style?: StyleProp<TextStyle> }) {
   const colors = usePalette()
   const s = useSheet(makeS)
-  return <Text accessibilityRole="header" style={[level === 1 ? s.h1 : level === 2 ? s.h2 : s.h3, style]}>{children}</Text>
+  return <Text accessibilityRole="header" {...headingLevel(level)} style={[level === 1 ? s.h1 : level === 2 ? s.h2 : s.h3, style]}>{children}</Text>
 }
 export function P({ children, dim, style, small, testID }: { children: ReactNode; dim?: boolean; small?: boolean; style?: StyleProp<TextStyle>; testID?: string }) {
   const colors = usePalette()
@@ -522,7 +578,7 @@ export function Field({ label, error, hint, style, onFocus, onBlur, ...rest }: T
       <TextInput
         ref={ref}
         accessibilityLabel={label} aria-labelledby={`lbl-${label}`} placeholderTextColor={colors.ivoryFaint}
-        selectionColor={colors.gold} cursorColor={colors.gold}
+        selectionColor={colors.gold} cursorColor={colors.goldBright}
         onFocus={(e) => { setFocused(true); onKeyboardFocus?.(ref); onFocus?.(e) }} onBlur={(e) => { setFocused(false); onBlur?.(e) }}
         style={[s.input, focused && s.inputFocus, error ? { borderColor: colors.bad } : null, style]} {...rest}
       />
@@ -666,7 +722,7 @@ export function StepDock({ title, sub, action, onPress, loading, testID, tourId 
     <View ref={tourRef} style={s.dock}>
       <View style={s.dockIn}>
         <View style={{ gap: 2 }}>
-          <Text style={s.dockTitle} numberOfLines={2} accessibilityRole="header">{title}</Text>
+          <Text style={s.dockTitle} numberOfLines={2} accessibilityRole="header" {...headingLevel(2)}>{title}</Text>
           {sub ? <Text style={s.rowSub} numberOfLines={2}>{sub}</Text> : null}
         </View>
         <Button testID={testID} label={action} onPress={onPress} loading={loading} style={s.dockBtn} />
@@ -780,8 +836,8 @@ const makeS = (colors: Palette) => {
   boxOn: { backgroundColor: colors.btn, borderColor: colors.btn },
 
   label: { color: colors.ivoryDim, fontSize: font.small, fontWeight: '500' },
-  input: { minHeight: touch + 8, borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: colors.nightDeep, color: colors.ivory, borderRadius: radius.sm + 2, paddingHorizontal: space.lg, fontSize: 17, fontFamily: type.body, outlineWidth: 0 },
-  inputFocus: { borderColor: colors.gold, boxShadow: f.focusRing },
+  input: { minHeight: touch + 8, borderWidth: 1, borderColor: colors.lineControl, backgroundColor: colors.nightDeep, color: colors.ivory, borderRadius: radius.sm + 2, paddingHorizontal: space.lg, fontSize: 17, fontFamily: type.body, outlineWidth: 0 },
+  inputFocus: { borderColor: colors.goldBright, boxShadow: f.focusRing },
   err: { color: colors.bad, fontSize: font.small },
   hint: { color: colors.ivoryFaint, fontSize: font.tiny },
   errBox: { flexDirection: 'row', alignItems: 'center', gap: space.md, backgroundColor: colors.badWash, borderColor: 'rgba(166,52,38,0.35)', borderWidth: 1, borderRadius: radius.md, padding: space.md },
@@ -800,8 +856,8 @@ const makeS = (colors: Palette) => {
 
   otpRow: { flexDirection: 'row', gap: space.sm },
   otpHidden: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, opacity: 0, fontSize: 17 },
-  otpCell: { flex: 1, height: 60, borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: colors.nightDeep, borderRadius: radius.sm + 2, alignItems: 'center', justifyContent: 'center' },
-  otpCellOn: { borderColor: colors.gold, boxShadow: f.focusRing },
+  otpCell: { flex: 1, height: 60, borderWidth: 1, borderColor: colors.lineControl, backgroundColor: colors.nightDeep, borderRadius: radius.sm + 2, alignItems: 'center', justifyContent: 'center' },
+  otpCellOn: { borderColor: colors.goldBright, boxShadow: f.focusRing },
   otpDigit: { color: colors.ivory, fontSize: 24, fontFamily: type.semibold, fontVariant: ['tabular-nums'] },
 })
 }

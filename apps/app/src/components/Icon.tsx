@@ -4,6 +4,7 @@
  */
 import { Platform } from 'react-native'
 import Svg, { Circle, Path, Rect } from 'react-native-svg'
+import { iconColor } from '../theme'
 import { usePalette } from './Theme'
 
 type Shape = ['p', string] | ['c', number, number, number] | ['r', number, number, number, number, number]
@@ -76,7 +77,7 @@ export function Icon({ name, size = 20, color, strokeWidth = 1.75 }: { name: Ico
   const palette = usePalette()
   const shapes = ICONS[name] as readonly Shape[]
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color ?? palette.ivory} strokeWidth={strokeWidth}
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={iconColor(color, palette)} strokeWidth={strokeWidth}
       strokeLinecap="round" strokeLinejoin="round" {...HIDDEN} aria-hidden>
       {shapes.map((s, i) => s[0] === 'p' ? <Path key={i} d={s[1]} />
         : s[0] === 'c' ? <Circle key={i} cx={s[1]} cy={s[2]} r={s[3]} />

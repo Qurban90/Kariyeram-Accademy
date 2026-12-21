@@ -2,7 +2,8 @@
  * Vizual dil (ADR 0013, krem-qızılı): krem fon, ağımtıl kartlar, tünd qəhvəyi mürəkkəb mətn və qızılı başlıq zolağı.
  * Əsas düymə həmişə tünddür; qızılı yalnız zolaq, irəliləyiş, seçim və vurğu rəngidir. Qaranlıq tema yoxdur.
  * Açar adları köhnə palitradan qalıb (ivory = əsas mətn, night = fon) ki, bütün ekranlar dəyişmədən keçsin.
- * Kontrast WCAG AA (mətn ≥ 4.5:1) üçün seçilib.
+ * Kontrast WCAG AA: mətn ≥ 4.5:1, mənalı ikon, sahə çərçivəsi və vəziyyət göstəricisi ≥ 3:1 (1.4.11).
+ * Şərhlərdəki nisbətlər WCAG düsturu ilə hesablanıb; `theme.contrast.test.ts` cütləri yoxlayır (palitra geri düşməsin).
  */
 export const colors = {
   night: '#F8F1E3',          // əsas fon (krem)
@@ -10,14 +11,15 @@ export const colors = {
   surface: '#FFFDF8',        // kart
   surfaceHi: '#F3EADA',      // basılmış / seçilmiş sətir
   surfaceTop: '#FFFFFF',     // ən üst qat (modal)
-  line: '#E8DCC4',           // incə xətt
-  lineStrong: '#D6C6A5',
-  ivory: '#2B1F0A',          // əsas mətn (fon üzərində 14.6:1)
-  ivoryDim: '#5E513A',       // ikinci dərəcəli mətn (7.3:1)
-  ivoryFaint: '#6E5F45',     // üçüncü dərəcəli mətn (5.6:1)
-  gold: '#D9A23A',           // qrafik qızılı: irəliləyiş, seçim, ikon fonu
-  goldBright: '#8F6410',     // qızılı mətn və ikon (5.2:1)
-  goldDeep: '#8F6410',
+  line: '#E8DCC4',           // incə xətt (bəzək: kart, ayırıcı)
+  lineStrong: '#D6C6A5',     // bəzək xətti (pəncərə kənarı, çip); məna daşıyan çərçivə üçün `lineControl`
+  lineControl: '#98845B',    // giriş sahəsi, kod xanası, söndürülmüş keçid: fonda 3.2, kartda 3.6, basılmış sətirdə 3.0
+  ivory: '#2B1F0A',          // əsas mətn (fonda 14.3:1)
+  ivoryDim: '#5E513A',       // ikinci dərəcəli mətn (fonda 6.9:1; qızılı zolaqda 3.9: orada `onBand`)
+  ivoryFaint: '#6E5F45',     // üçüncü dərəcəli mətn (fonda 5.5:1, basılmış sətirdə 5.2)
+  gold: '#D9A23A',           // qrafik qızılı (bəzək): irəliləyiş zolağı, nişan fonu; ikon və çərçivə üçün yox (fonda 2.0)
+  goldBright: '#845C0E',     // qızılı mətn, ikon və fokus çərçivəsi (fonda 5.3, basılmış sətirdə 5.0, açıq qızılıda 4.8)
+  goldDeep: '#845C0E',
   goldWash: 'rgba(227,176,75,0.20)',
   goldLine: 'rgba(176,122,18,0.45)',
   onGold: '#2B1F0A',         // qızılı üzərində mətn
@@ -25,7 +27,7 @@ export const colors = {
   okWash: '#E5F2E8',
   bad: '#A63426',
   badWash: '#FBE8E4',
-  badSolid: '#A63426',       // təhlükəli düymə (ağ mətn 6.4:1)
+  badSolid: '#A63426',       // təhlükəli düymə (ağ mətn 6.7:1)
   warn: '#9A5516',
   trap: '#6E44A6',
   live: '#C8402F',
@@ -45,7 +47,7 @@ export const colors = {
   chalk: '#2B1F0A',
   chalkDim: '#5E513A',
   brass: '#D9A23A',
-  brassDeep: '#8F6410',
+  brassDeep: '#845C0E',
   wood: '#F3EADA',
   woodLight: '#D6C6A5',
   ink: '#2B1F0A',
@@ -67,6 +69,15 @@ export const layers = {
 
 /** Əvvəllər ayrıca "işıqlı sinif" palitrası idi; ADR 0013-dən bütün tətbiq bir palitradadır. */
 export const roomColors: Palette = colors
+
+/**
+ * İkon rəngi (`Icon`). Nazik xətt ikonu qrafik qızılıda (`gold`) krem fonda 2:1-dir (WCAG 1.4.11 tələbi 3:1): belə ikon
+ * qızılı mətn rəngi ilə (`goldBright`, 5:1) çəkilir. Bəzək qızılı (zolaq, nişan fonu) dəyişmir.
+ */
+export function iconColor(color: string | undefined, palette: Pick<Palette, 'ivory' | 'gold' | 'goldBright'>): string {
+  if (!color) return palette.ivory
+  return color.toUpperCase() === palette.gold.toUpperCase() ? palette.goldBright : color
+}
 
 /** Fənn rəngləri (torpaq tonları; ağ ikon üzərində AA). Tanınmayan fənn neytral alır. */
 const SUBJECT_COLORS: Record<string, string> = {
