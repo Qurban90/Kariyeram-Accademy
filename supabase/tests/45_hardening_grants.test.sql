@@ -73,7 +73,7 @@ declare v text;
 begin
   perform pg_temp.claims(p_user, p_aal);
   set local role authenticated;
-  execute format('select coalesce(string_agg(k, %L order by k), %L) from (select (%s)::text k from %s) x', ' ', '', p_key, p_from) into v;
+  execute format('select coalesce(string_agg(k, %L order by k collate "C"), %L) from (select (%s)::text k from %s) x', ' ', '', p_key, p_from) into v;
   reset role;
   return v;
 end $$;
@@ -82,7 +82,7 @@ create function pg_temp.old_keys(p_user uuid, p_aal text, p_key text, p_from tex
 declare v text;
 begin
   perform pg_temp.claims(p_user, p_aal);
-  execute format('select coalesce(string_agg(k, %L order by k), %L) from (select (%s)::text k from %s where %s) x', ' ', '', p_key, p_from,
+  execute format('select coalesce(string_agg(k, %L order by k collate "C"), %L) from (select (%s)::text k from %s where %s) x', ' ', '', p_key, p_from,
                  replace(p_pred, 'U', coalesce(quote_literal(p_user::text) || '::uuid', 'null::uuid'))) into v;
   return v;
 end $$;
@@ -139,7 +139,8 @@ begin
                    '45 D-108: _mask_email/_mask_phone klient → 42501');
 
   -- Klientin çağıra bildiyi funksiyalar dəqiq bu siyahıdır (heç biri istifadəçi ID-si qəbul etmir).
-  perform tests.ok((select coalesce(array_agg(fn order by fn), '{}') from (select p.oid::regprocedure::text fn from pg_proc p
+  -- Sıra `collate "C"` ilədir: bazanın dil ayarından asılı olmasın (en_US-də "_" və "(" nəzərə alınmır, sıra dəyişir).
+  perform tests.ok((select coalesce(array_agg(fn order by fn collate "C"), '{}') from (select p.oid::regprocedure::text fn from pg_proc p
                      where p.pronamespace = 'public'::regnamespace and has_function_privilege('authenticated', p.oid, 'execute')) x)
                    = array['_my_is_staff()', '_my_live_can_access(live_sessions)', '_my_live_can_access_own(live_sessions)',
                            '_my_live_is_host(uuid)', '_my_live_is_host_own(uuid)', '_my_live_is_participant(uuid)', '_staff_aal_ok()'],
