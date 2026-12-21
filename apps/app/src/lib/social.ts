@@ -451,8 +451,12 @@ function useAppActive(): boolean {
 
 // ---- Tab nişanının sorğusu (`social/summary`): şərt və dayanma qaydası ----
 
-/** Sorğu ritmi: 60 s; ardıcıl 5 xətada dayanır; dayanıbsa ən tez 10 dəqiqədən sonra ön plana qayıdışda bərpa olunur. */
-export const SUMMARY_POLL = { intervalMs: 60_000, maxFailures: 5, resumeAfterMs: 600_000 } as const
+/**
+ * Sorğu ritmi (D-603, pulsuz planda Edge çağırışlarını azaltmaq üçün): ön planda 5 dəqiqədən bir; ön plana/fokusa
+ * qayıdışda yalnız say `staleMs`-dən (60 s) köhnədirsə dərhal yenilənir. Ardıcıl 5 xətada dayanır; dayanıbsa ən tez
+ * 10 dəqiqədən sonra ön plana qayıdışda bərpa olunur.
+ */
+export const SUMMARY_POLL = { intervalMs: 300_000, staleMs: 60_000, maxFailures: 5, resumeAfterMs: 600_000 } as const
 
 /** `failures`: ardıcıl xəta sayı. `stoppedAt`: dayandığı an (ms); null = işləyir. */
 export type SummaryPollState = { failures: number; stoppedAt: number | null }
@@ -482,6 +486,14 @@ export function summaryPollOnForeground(s: SummaryPollState, now: number): Summa
   return { failures: 0, stoppedAt: null }
 }
 
+/**
+ * Ön plana qayıdışda sayı yeniləmək lazımdırmı (saf): heç alınmayıbsa (`dataUpdatedAt` 0) və ya son uğurlu sorğudan
+ * `staleMs` keçibsə. Tez-tez tətbiqdən çıxıb-qayıtmaq hər dəfə Edge çağırışı etməsin.
+ */
+export function summaryRefreshOnForeground(dataUpdatedAt: number, now: number): boolean {
+  return dataUpdatedAt <= 0 || now - dataUpdatedAt >= SUMMARY_POLL.staleMs
+}
+
 // Tətbiq seansı boyu bir vəziyyət (bütün `useSocialSummary` nüsxələri üçün ortaq).
 let summaryPoll: SummaryPollState = { failures: 0, stoppedAt: null }
 const summaryPollSubs = new Set<() => void>()
@@ -501,7 +513,10 @@ function failureOf(e: unknown): { code: string; status: number } {
 }
 
 /**
- * Tab nişanı: 60 s-dən bir yalnız ön planda; telefonda ön plana qayıdanda dərhal yenilənir. Girişsiz, razılıq və
+ * Tab nişanı: 5 dəqiqədən bir yalnız ön planda (telefonda arxa planda interval sönür; vebdə gizli tabda react-query
+ * intervalı işlətmir). Ön plana/fokusa qayıdanda say 60 s-dən köhnədirsə dərhal yenilənir (telefonda AppState, vebdə
+ * `refetchOnWindowFocus` + `staleTime`). Sayı dəyişən öz əməllər (`invalidateAfter`, `useReadNotifications`) keşi
+ * özü yeniləyir. Girişsiz, razılıq və
  * onboarding bitməmiş, köhnə sxemli profildə heç işləmir. 404/`not_found` və ya ardıcıl 5 xətadan sonra seans boyu
  * dayanır: yalnız ≥ 10 dəqiqədən sonra ön plana qayıdışda və ya açıq `refetch()`-də (uğurlu olsa) bərpa olunur.
  * react-query özü təkrar etmir (`call` şəbəkə/5xx xətasını artıq 3 dəfə yoxlayır; 4xx heç vaxt təkrar olunmur).
@@ -526,21 +541,28 @@ export function useSocialSummary() {
     },
     enabled: running,
     retry: false,
+    // Fokus, yenidən montaj və şəbəkə bərpası yalnız köhnə sayı yeniləyir (defolt 30 s əvəzinə 60 s).
+    staleTime: SUMMARY_POLL.staleMs,
     refetchOnWindowFocus: true,
     refetchInterval: running && active ? SUMMARY_POLL.intervalMs : false,
     refetchIntervalInBackground: false,
   })
   const wasActive = useRef(active)
+  const qc = useQueryClient()
   const { refetch } = q
-  // Telefon: ön plana qayıdış. Dayanıbsa və vaxt çatıbsa bərpa (enabled true olur, sorğu özü gedir); işləyirsə yenilə.
+  // Telefon: ön plana qayıdış. Dayanıbsa və vaxt çatıbsa bərpa (enabled true olur, sorğu özü gedir); işləyirsə və say
+  // köhnədirsə yenilə.
   useEffect(() => {
     if (active && !wasActive.current && allowed) {
-      const next = summaryPollOnForeground(summaryPoll, Date.now())
+      const now = Date.now()
+      const next = summaryPollOnForeground(summaryPoll, now)
       if (next !== summaryPoll) setSummaryPoll(next)
-      else if (next.stoppedAt === null) void refetch({ cancelRefetch: false })
+      else if (next.stoppedAt === null && summaryRefreshOnForeground(qc.getQueryState(socialKeys.summary())?.dataUpdatedAt ?? 0, now)) {
+        void refetch({ cancelRefetch: false })
+      }
     }
     wasActive.current = active
-  }, [active, allowed, refetch])
+  }, [active, allowed, refetch, qc])
   // Veb: pəncərə fokusa qayıdanda dayanmış sorğunu bərpa etmək (işləyən sorğunu react-query özü yeniləyir).
   useEffect(() => {
     if (Platform.OS !== 'web' || !allowed) return

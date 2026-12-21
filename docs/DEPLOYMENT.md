@@ -13,17 +13,23 @@ Pilot üçün pulsuz planlar kifayətdir: Supabase Free, LiveKit Cloud pulsuz pl
 | `SUPABASE_DB_PASSWORD` | Layihə yaradılanda təyin olunan baza parolu | bəli |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_SENDER` | E-poçt göndərən hesab (məs. Gmail: `smtp.gmail.com`, `587`, ünvan, tətbiq parolu, ünvan) | tələbələrə kod getməsi üçün bəli |
 | `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | cloud.livekit.io → Settings → Keys | canlı dərs üçün |
+| `BACKUP_PASSPHRASE` | Özünüz yaradırsınız: 32+ simvollu təsadüfi parol; parol menecerində və kağızda saxlanılır (`docs/BACKUP.md`) | gecəlik yedək üçün bəli |
+| `BACKUP_S3_ENDPOINT`, `BACKUP_S3_BUCKET`, `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY` | Cloudflare R2 (və ya başqa S3): yedəyin GitHub-dan kənar nüsxəsi | ixtiyari |
 
 | Dəyişən (Variables) | Dəyər |
 | --- | --- |
 | `APP_ORIGINS` | Veb tətbiqin ünvanı, məs. `https://qurban90.github.io` (CORS) |
 | `AUTH_METHODS` | Defolt `email`; SMS qoşulanda `phone,email` |
+| `SUPABASE_POOLER_HOST` | Supabase → Connect → Session pooler sətrindəki host (məs. `aws-0-eu-central-1.pooler.supabase.com`). GitHub serverləri IPv6 işlətmir, birbaşa baza ünvanı isə IPv6-dır: yedək bu IPv4 ünvanla qoşulur |
+| `HEALTH_WEB_URL` | İxtiyari: işləklik yoxlamasının veb ünvanı (defolt `https://qurban90.github.io/Kariyeram-Accademy/`) |
 
 İş axınları (Actions bölməsində əl ilə işə salınır):
 
 1. **Server deploy (Supabase)**: migrasiyalar, `supabase/prod/base.sql` (fənlər, məkanlar), Auth ayarları (`.github/scripts/auth-config.mjs`: OTP şablonları, TOTP, SMTP), funksiya sirləri, funksiyalar. `supabase config push` qəsdən işlədilmir: `config.toml` lokal mühit üçündür və test OTP nömrələri var.
 2. **Veb deploy (GitHub Pages)**: veb tətbiq `https://<istifadəçi>.github.io/<repo>/` ünvanında.
 3. **Android APK**: quraşdırıla bilən APK, "pilot" buraxılışına (Releases) əlavə olunur.
+4. **Baza yedəyi (gecəlik, şifrəli)**: hər gecə 02:50 Bakı vaxtı (və əl ilə) bazanın AES-256 ilə şifrələnmiş yedəyi, Actions artefaktı kimi 30 gün; ixtiyari R2 nüsxəsi. Quraşdırma, aylıq bərpa sınağı və bərpa: `docs/BACKUP.md`.
+5. **İşləklik yoxlaması**: hər 30 dəqiqədən bir veb, baza və Edge API; alınmasa axın qırmızı olur və GitHub e-poçt göndərir (`docs/BACKUP.md`, "İşləklik yoxlaması"). Server deploy da sonunda eyni yoxlamanı edir və API 5xx versə qırmızı olur.
 
 İlk admin: admin tətbiqə bir dəfə daxil olandan sonra Supabase paneli → SQL Editor:
 `update public.profiles set role = 'admin' where id = (select id from auth.users where email = '<e-poçt>');`
@@ -41,7 +47,7 @@ Məzmun (suallar, konspektlər) repoya yazılmır: `npm run import:questions` il
 
 ## 1. Supabase layihəsi
 
-1. Layihə yaradın (region qərarı ilə). Plan: Pro (gündəlik backup, PITR istəyə görə).
+1. Layihə yaradın (region qərarı ilə). Plan: Pro (gündəlik backup, PITR istəyə görə). **Hazırda (2026-12) layihə pulsuz plandadır: Supabase yedək saxlamır**, plandan asılı olmayan gecəlik şifrəli yedək `docs/BACKUP.md`-dədir; Pro-ya keçəndən sonra da saxlanılır (Supabase hesabından asılı olmayan nüsxə).
 2. Lokal repoda:
 
 ```bash
@@ -97,7 +103,20 @@ cd apps/app && npx eas build --profile production --platform all
 
 - `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY` EAS mühit dəyişənləri kimi.
 - iOS: kamera və mikrofon izah mətnləri `app.json`-dadır. Ekran paylaşma native-də yoxdur.
-- Veb: `npx expo export --platform web` → statik hostinq (SPA fallback `index.html`), domen `APP_ORIGINS`-də.
+- Veb: `npx expo export --platform web`, sonra `node ../../scripts/web/finalize.mjs dist` → statik hostinq, domen `APP_ORIGINS`-də. Təfərrüat aşağıda, "Veb səhifənin qabığı".
+
+### Veb səhifənin qabığı: şablon, CSP, açıq ünvanlar (2026-12-20)
+
+- **Şablon:** `apps/app/public/index.html`. `web.output: "single"`-də Expo məhz bu faylı götürür (`@expo/cli` → `webTemplate.js`: `public/index.html` varsa o, yoxsa standart şablon; `app/+html.tsx` yalnız `output: "static"`-də işləyir). İçində: `lang="az"`, başlıq, təsvir, `theme-color` (`#F8F1E3`, `theme.ts`-dəki krem fon), canonical, Open Graph və Twitter kartı (`og-image.png`, 1200×630), `apple-touch-icon.png` (180×180), `manifest.webmanifest` (ikonlar 192 və 512), `referrer` siyasəti. `public/` qovluğundakı fayllar yığıma olduğu kimi köçürülür. Şəkillər mövcud loqodan `node scripts/web/brand-images.mjs` ilə yığılır (kompüterdəki Chrome; yeni paket yoxdur). Təsvir mətni və paylaşım şəkli sahibin təsdiqi ilə dəyişir.
+- **Yığımdan sonra (`scripts/web/finalize.mjs`, `deploy-web.yml` çağırır):**
+  1. CSP `<meta>` (`scripts/web/csp.mjs`, vahid test `tests/util/web-csp.test.mjs`). `connect-src` və `img-src`-dəki Supabase ünvanı `EXPO_PUBLIC_SUPABASE_URL`-dən gəlir: istehsalda `https://<ref>.supabase.co` + `wss://`, lokal sınaqda `http://127.0.0.1:<port>` + `ws://`. Canlı dərs: `CSP_LIVEKIT_HOST` (GitHub Variables; boşdursa `*.livekit.cloud`). Öz LiveKit serverinə keçəndə bu dəyişən mütləq yazılmalıdır, yoxsa vebdə canlı dərs qoşulmaz. Yığımda inline skript peyda olsa, onun `sha256` hash-ı avtomatik əlavə olunur və jurnalda xəbərdarlıq çıxır.
+  2. Şablondakı öz fayllarımızın ünvanlarına alt qovluq (`EXPO_BASE_URL`) əlavə olunur; mütləq ünvanlar (`og:url`, canonical, `og:image`) `SITE_URL`-dən (`configure-pages`-in `base_url`-u).
+  3. **Birbaşa açılışda 200 verən ünvanlar** (öz başlığı və canonical-ı ilə): `/`, `/legal/terms/`, `/legal/privacy/`, `/account-delete/` (Google Play: məxfilik siyasəti və hesab silmə ünvanı), `/sign-in/` (sayt və Instagram keçidi). Siyahı: `finalize.mjs` → `PUBLIC_ROUTES`. Sonda `/` olmadan açılanda Pages 301 ilə `/`-li ünvana yönləndirir.
+  4. **Qalan bütün ünvanlar** (girişli ekranlar) `404.html` ilə açılır: tətbiq yüklənir və işləyir, amma HTTP statusu 404-dür və səhifədə `noindex` var, axtarışa düşmür. Bu qəsdəndir: girişli ekranın axtarışda yeri yoxdur.
+  5. `robots.txt`, `sitemap.xml` (yalnız 4 açıq səhifə), `.nojekyll`.
+- **GitHub Pages-in həddi:** sayt `github.io`-nun alt qovluğundadır; botlar `robots.txt`-i yalnız domenin kökündən oxuyur, yəni bizim `robots.txt` öz domenə keçənə qədər işləmir (qoruma `noindex` ilə olur). `sitemap.xml`-i Google Search Console-da `https://qurban90.github.io/Kariyeram-Accademy/` ünvan prefiksi kimi əlavə edib göndərmək olar. HTTP başlıqları (`frame-ancestors`, `X-Frame-Options`, `nosniff`, `Permissions-Policy`) Pages-də qoyula bilmir: `docs/SECURITY.md` R-12.
+- **Lokal və E2E:** `npx expo export` tək başına CSP yazmır (E2E `tests/e2e/run.sh` dəyişməyib). CSP ilə yoxlamaq üçün eksportdan sonra eyni əmr: `EXPO_PUBLIC_SUPABASE_URL=<lokal ünvan> node scripts/web/finalize.mjs apps/app/dist`.
+- **Deploydan sonra yoxlama:** `curl -sS -o /dev/null -w '%{http_code}' <veb ünvanı>/legal/privacy/` → 200 (eyni: `/legal/terms/`, `/account-delete/`, `/sign-in/`, `/robots.txt`, `/sitemap.xml`, `/manifest.webmanifest`, `/og-image.png`); `curl -s <veb ünvanı>/ | grep Content-Security-Policy` → bir sətir, içində `https://<ref>.supabase.co`; brauzerdə giriş, Əsas ekran, konspekt (mətn və PDF), QR skan, canlı dərs açılır və konsolda `Content Security Policy` xətası yoxdur; linki Telegram/WhatsApp-a yapışdıranda başlıq, təsvir və şəkil görünür.
 - Mağaza: hesab silmə tətbiq daxilindədir (Apple tələbi), məxfilik anketləri (toplanan məlumat: ad, telefon/e-poçt, test nəticələri).
 
 ## 5. Deploydan sonra yoxlama
@@ -108,6 +127,8 @@ cd apps/app && npx eas build --profile production --platform all
 - [ ] Funksiya loglarında `api_crash` yoxdur.
 - [ ] `select * from cron.job` → `karyeram-cleanup` var; ertəsi gün `cron.job_run_details`-də uğurlu.
 - [ ] Admin otağı açılır (admin hesabı ilə), texniki iş rejimi aç/bağla işləyir.
+- [ ] Server deploy-un sonundakı "Yoxlama" addımı yaşıldır (baza və API cavab verir); **İşləklik yoxlaması** əl ilə bir dəfə işə salınıb, yaşıldır.
+- [ ] **Baza yedəyi** əl ilə bir dəfə işə salınıb, artefakt yaranıb və `restore-check.sh` ilə açılıb (`docs/BACKUP.md`).
 
 ## Dalğa 2: onboarding və diaqnostika hovuzu (migrasiya `20261208000001`)
 
@@ -191,7 +212,7 @@ S2 isti yolu (`_stats_on_answer`) DB səviyyəsində ölçülüb (DATABASE.md: R
    ```bash
    mkdir -p dist/account-delete && cp dist/index.html dist/account-delete/index.html   # Google Play: /account-delete birbaşa açılış 200
    ```
-   Baza yolu (`EXPO_BASE_URL` = `configure-pages`-in `base_path`-ı, məs. `/<repo>`) faylın yerini dəyişmir: `dist` Pages saytının kökü kimi yüklənir və saytın özü baza yolunda açılır, yəni `dist/account-delete/index.html` → `<veb ünvanı>/account-delete/`. Nəticə: GitHub Pages `<veb ünvanı>/account-delete/` üçün 200 qaytarır; `/account-delete` (sonda `/` olmadan) Pages tərəfindən 301 ilə `/account-delete/`-ə yönləndirilir, sonra 200. Statik fayllar `EXPO_BASE_URL` ilə mütləq yoldadır, alt qovluqdan da yüklənir. Yoxlama (deploydan sonra): `curl -s -o /dev/null -w '%{http_code}' -L <veb ünvanı>/account-delete` → `200`; brauzerdə girişsiz açılır, tətbiq adı, addımlar və dəstək e-poçtu görünür. **Yoxlanmayıb:** expo-router-in `/account-delete/` (sonda `/`) ünvanını eyni ekrana uyğunlaşdırması (vebdə bir dəfə açıb baxın). Play Console-da ünvan: `<veb ünvanı>/account-delete` (öz domen sonra). Server tərəfi əlavə iş tələb etmir: ekran mövcud OTP girişi və `account/delete` marşrutunu çağırır; dəstək e-poçtu `app_config.support_email`-dən girişsiz oxunur.
+   (2026-12-20-dən bu nüsxələri `scripts/web/finalize.mjs` yazır: "Veb səhifənin qabığı", §4.) Baza yolu (`EXPO_BASE_URL` = `configure-pages`-in `base_path`-ı, məs. `/<repo>`) faylın yerini dəyişmir: `dist` Pages saytının kökü kimi yüklənir və saytın özü baza yolunda açılır, yəni `dist/account-delete/index.html` → `<veb ünvanı>/account-delete/`. Nəticə: GitHub Pages `<veb ünvanı>/account-delete/` üçün 200 qaytarır; `/account-delete` (sonda `/` olmadan) Pages tərəfindən 301 ilə `/account-delete/`-ə yönləndirilir, sonra 200. Statik fayllar `EXPO_BASE_URL` ilə mütləq yoldadır, alt qovluqdan da yüklənir. Yoxlama (deploydan sonra): `curl -s -o /dev/null -w '%{http_code}' -L <veb ünvanı>/account-delete` → `200`; brauzerdə girişsiz açılır, tətbiq adı, addımlar və dəstək e-poçtu görünür. **Yoxlanmayıb:** expo-router-in `/account-delete/` (sonda `/`) ünvanını eyni ekrana uyğunlaşdırması (vebdə bir dəfə açıb baxın). Play Console-da ünvan: `<veb ünvanı>/account-delete` (öz domen sonra). Server tərəfi əlavə iş tələb etmir: ekran mövcud OTP girişi və `account/delete` marşrutunu çağırır; dəstək e-poçtu `app_config.support_email`-dən girişsiz oxunur.
 7. **Deploydan sonra yoxlama:** (a) iki dost test hesabı (`[DEMO]`): B-nin şərhinə A `report` → `{ok:true}`; A `feed/comments` → şərh A-ya görünmür, B-yə görünür; (b) admin `aal2` ilə `admin/moderation/list` → şikayət; `admin/moderation/act {report, action:"dismiss"}` → `{resolved:1}`; `select * from public.audit_events where kind = 'moderation' order by id desc limit 3;`; (c) test hesabı avatar yükləyib `account/delete {confirm:"SİL"}` → `{deleted:true}`; SQL: `select count(*) from storage.objects where bucket_id = 'avatars' and name = '<yol>';` → 0, `select count(*) from public.profiles where id = '<uuid>';` → 0; köhnə token ilə `settings/get` → 401; (d) `select public.maintenance_cleanup();` → cavabda `avatar_orphans` (0 gözlənilir; > 0 olarsa `admin/maintenance/avatars` çağırın və səbəbi jurnalda `avatar_remove_failed` ilə axtarın).
 
 ## Dalğa 3: S3–S4 rəyinin düzəlişləri (migrasiya `20261209000007`)
@@ -227,4 +248,6 @@ S2 isti yolu (`_stats_on_answer`) DB səviyyəsində ölçülüb (DATABASE.md: R
 ## 6. Geri qaytarma
 
 - Funksiyalar: əvvəlki commit-dən yenidən deploy.
-- DB: migrasiyalar irəli yazılır; geri qaytarmaq üçün yeni düzəliş migrasiyası. Riskli dəyişiklikdən əvvəl backup/PITR nöqtəsi.
+- DB: migrasiyalar irəli yazılır; geri qaytarmaq üçün yeni düzəliş migrasiyası (eyni obyekti əvvəlki vəziyyətinə qaytaran `create or replace` / `alter`; tətbiq olunmuş faylı dəyişmək olmaz). Pulsuz planda PITR yoxdur.
+- **Riskli migrasiyadan əvvəl (D-405):** Actions → **Baza yedəyi** → Run workflow; yaşıl olandan sonra Server deploy. Məlumat itərsə bu yedəkdən cədvəl-cədvəl bərpa: `docs/BACKUP.md`, "Bərpa".
+- Hər riskli migrasiyanın geri qaytarma SQL-i: `docs/ROLLBACK.md` (ilk: `20261220000010`, D-105/106/108/207).

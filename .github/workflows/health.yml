@@ -1,0 +1,31 @@
+name: İşləklik yoxlaması
+# D-1004 (müvəqqəti həll): hər 30 dəqiqədən bir veb sayt, baza (PostgREST) və Edge API yoxlanır. Biri cavab
+# verməsə axın qırmızı olur və GitHub sahibə e-poçt göndərir. GitHub planı dəqiq deyil (gecikə, bəzən buraxıla bilər):
+# daha etibarlı kənar yoxlayıcı (UptimeRobot və s.) docs/BACKUP.md, "İşləklik"-də.
+# Xərc: hər qaçış 1 Edge çağırışı → ayda ~1 500 (pulsuz planın 500 000 həddinin ~0,3 %-i); açıq repoda Actions pulsuzdur.
+on:
+  schedule:
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: health
+  cancel-in-progress: true
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ünvan və anon açar (Management API)
+        # Anon açar ictimaidir (veb paketində də var); jurnalda gizlədilir.
+        run: bash .github/scripts/public-env.sh
+      - name: Veb, baza, API
+        env:
+          # Öz domenə keçəndə Variables-da HEALTH_WEB_URL təyin edin.
+          WEB_URL: ${{ vars.HEALTH_WEB_URL || 'https://qurban90.github.io/Kariyeram-Accademy/' }}
+        run: bash .github/scripts/health-check.sh web rest api

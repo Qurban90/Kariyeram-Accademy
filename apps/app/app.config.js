@@ -4,10 +4,17 @@
 // verilməsə app.json-dakı dəyər (və ya 1) işlənir.
 const versionCode = Number.parseInt(process.env.ANDROID_VERSION_CODE ?? '', 10)
 // AdMob tətbiq ID-si (sirr deyil, manifestə yazılır). Verilməsə Google-un rəsmi test ID-si işlənir: reklam
-// "Test Ad" kimi görünür. Real ID AdMob hesabı açılandan sonra GitHub-da `ADMOB_ANDROID_APP_ID` dəyişəni ilə verilir.
+// "Test Ad" kimi görünür (pilot və lokal yığım). Real ID AdMob hesabı açılandan sonra GitHub-da `ADMOB_ANDROID_APP_ID`
+// dəyişəni ilə verilir. Mağaza (store) yığımında reklam açıqdırsa real ID məcburidir: əsas yoxlama CI-dədir
+// (.github/scripts/ads-guard.mjs), bu isə ikinci qoruyucudur (audit D-201). Reklamsız yığımda (ADS=0) test ID-si
+// manifestdə qalır: SDK işə salınmır, sorğu getmir, amma ID olmadan kitabxana açılışda çökərdi.
 const ADMOB_TEST_ANDROID = 'ca-app-pub-3940256099942544~3347511713'
 const ADMOB_TEST_IOS = 'ca-app-pub-3940256099942544~1458002511'
 const admobId = (v, test) => (v && /^ca-app-pub-\d+~\d+$/.test(v) ? v : test)
+const androidAppId = admobId(process.env.ADMOB_ANDROID_APP_ID, ADMOB_TEST_ANDROID)
+if (process.env.BUILD_TYPE === 'store' && process.env.EXPO_PUBLIC_ADS === '1' && androidAppId.includes('3940256099942544')) {
+  throw new Error('Reklam yoxlaması: store yığımında ADMOB_ANDROID_APP_ID real AdMob ID-si olmalıdır (və ya ADS=0).')
+}
 
 module.exports = ({ config }) => ({
   ...config,
@@ -18,7 +25,7 @@ module.exports = ({ config }) => ({
   plugins: [
     ...(config.plugins ?? []),
     ['react-native-google-mobile-ads', {
-      androidAppId: admobId(process.env.ADMOB_ANDROID_APP_ID, ADMOB_TEST_ANDROID),
+      androidAppId,
       iosAppId: admobId(process.env.ADMOB_IOS_APP_ID, ADMOB_TEST_IOS),
       delayAppMeasurementInit: true,
     }],

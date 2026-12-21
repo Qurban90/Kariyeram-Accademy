@@ -42,8 +42,9 @@ jobs:
       # Play hər yükləmədə daha böyük versionCode istəyir; run_number hər işə salmada artır.
       ANDROID_VERSION_CODE: ${{ github.run_number }}
       # Reklam (AdMob). ID-lər sirr deyil (Settings → Secrets and variables → Actions → Variables).
-      # Verilməsə Google-un test reklamları göstərilir. ADS=0 reklamı tam söndürür.
-      EXPO_PUBLIC_ADS: ${{ vars.ADS || '1' }}
+      # EXPO_PUBLIC_ADS burada YOXDUR: onu "Reklam yoxlaması" addımı (.github/scripts/ads-guard.mjs) vars.ADS-dən
+      # hesablayıb $GITHUB_ENV-ə yazır. pilot: ADS boşdursa reklam açıq, ID-siz Google test reklamı. store: ADS açıq
+      # yazılmalıdır (1 = real reklam, üç ADMOB_* real ID məcburi; 0 = reklamsız), əks halda yığım dayanır (audit D-201).
       ADMOB_ANDROID_APP_ID: ${{ vars.ADMOB_ANDROID_APP_ID }}
       EXPO_PUBLIC_ADMOB_INTERSTITIAL_ANDROID: ${{ vars.ADMOB_INTERSTITIAL_ANDROID }}
       EXPO_PUBLIC_ADMOB_REWARDED_ANDROID: ${{ vars.ADMOB_REWARDED_ANDROID }}
@@ -55,6 +56,11 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      # Tez dayanmaq üçün ən əvvəl: store yığımı səhvən test reklamı ilə və ya ID-siz getməsin.
+      - name: Reklam yoxlaması (store-da test reklamı olmasın)
+        env:
+          ADS_VAR: ${{ vars.ADS }}
+        run: node .github/scripts/ads-guard.mjs
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

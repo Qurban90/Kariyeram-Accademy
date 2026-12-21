@@ -1,0 +1,122 @@
+name: Baza yedəyi (gecəlik, şifrəli)
+# D-1003: pulsuz Supabase planında avtomatik yedək yoxdur. Bu axın hər gecə bazanın yedəyini alır, AES-256 ilə
+# şifrələyir və BİR yerdə saxlayır:
+#   - BACKUP_S3_BUCKET sirri YOXDURSA (quraşdırmasız defolt): GitHub Actions artefaktı, 30 gün. Repo açıqdır:
+#     artefaktı GitHub-a daxil olmuş istənilən adam endirə bilər. Fayl şifrəlidir, amma yenə də hamının əlindədir.
+#   - BACKUP_S3_BUCKET VARSA: yalnız şəxsi S3/R2 bucket-i; ictimai artefakt YÜKLƏNMİR. Yükləmə alınmasa axın qırmızı olur.
+# Parol (BACKUP_PASSPHRASE: 32+ simvol, boşluqsuz, bir sətir) yoxdursa və ya qaydaya uymursa yedək alınmır və axın
+# qırmızı olur. Quraşdırma və bərpa: docs/BACKUP.md.
+on:
+  schedule:
+    # 22:50 UTC = 02:50 Bakı (sakit saat; gecəlik təmizlik 00:17 UTC-dədir). GitHub planı gecikdirə bilər.
+    - cron: '50 22 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: db-backup
+  cancel-in-progress: false
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # Şəxsi bucket (ixtiyari): BACKUP_S3_BUCKET varsa ictimai artefakt əvəzinə yalnız ora yüklənir (digər üç sirr də
+      # lazımdır, yoxdursa axın qırmızı olur). `if`-də sirr birbaşa oxunmur, ona görə env-dən.
+      BACKUP_S3_BUCKET: ${{ secrets.BACKUP_S3_BUCKET }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sirləri yoxla
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          SUPABASE_POOLER_HOST: ${{ vars.SUPABASE_POOLER_HOST }}
+        run: |
+          # Dəyərlər çap olunmur: yalnız "var/yoxdur" və format.
+          bad=0
+          err() { echo "::error::$1"; bad=1; }
+          (( ${#BACKUP_PASSPHRASE} >= 32 )) || err "BACKUP_PASSPHRASE yoxdur və ya 32 simvoldan qısadır: yedək alınmır (şifrəsiz yedək heç vaxt yüklənmir). docs/BACKUP.md, addım 1."
+          # gpg parolun yalnız birinci sətrini götürür: sirrə düşən Enter parolu səssizcə qısaldar. Baytla yoxlanır, dəyər çap olunmur.
+          if [[ "$(printf '%s' "$BACKUP_PASSPHRASE" | LC_ALL=C tr -d '\001-\040\177' | wc -c)" -ne "$(printf '%s' "$BACKUP_PASSPHRASE" | wc -c)" ]]; then
+            err "BACKUP_PASSPHRASE-də boşluq, sətir sonu (Enter), tab və ya başqa görünməz simvol var: parol zəifləyərdi. Sirri boşluqsuz, bir sətir kimi yenidən yazın. docs/BACKUP.md, addım 1."
+          fi
+          [[ "$SUPABASE_PROJECT_REF" =~ ^[a-z0-9]{20}$ ]] || err "SUPABASE_PROJECT_REF səhvdir və ya yoxdur (Project Settings → General → Project ID)."
+          [[ -n "$SUPABASE_DB_PASSWORD" ]] || err "SUPABASE_DB_PASSWORD boşdur (bazanın parolu)."
+          [[ "$SUPABASE_POOLER_HOST" =~ ^aws-[0-9]+-[a-z0-9-]+\.pooler\.supabase\.com$ ]] || err "SUPABASE_POOLER_HOST dəyişəni yoxdur və ya səhvdir: Supabase → Connect → 'Session pooler' sətrindəki host (məs. aws-0-eu-central-1.pooler.supabase.com). Settings → Secrets and variables → Actions → Variables. docs/BACKUP.md, addım 2."
+          exit $bad
+      - name: PostgreSQL 17 klienti
+        run: |
+          # Server Postgres 17-dir: pg_dump köhnə ola bilməz. Rəsmi PGDG apt deposu.
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSo /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" \
+            | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-17 >/dev/null
+          /usr/lib/postgresql/17/bin/pg_dump --version
+      - name: Yedək al və şifrələ
+        id: dump
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+          # GitHub runner-ləri yalnız IPv4 işlədir, Supabase-in birbaşa ünvanı (db.<ref>.supabase.co) isə IPv6-dır:
+          # ona görə Session pooler (port 5432, istifadəçi postgres.<ref>). Transaction pooler (6543) pg_dump üçün yaramır.
+          PGHOST: ${{ vars.SUPABASE_POOLER_HOST }}
+          PGPORT: '5432'
+          PGUSER: postgres.${{ secrets.SUPABASE_PROJECT_REF }}
+          PGPASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          PGDATABASE: postgres
+          PGSSLMODE: require
+          PG_BIN: /usr/lib/postgresql/17/bin
+          OUT_DIR: ${{ runner.temp }}/backup-out
+          MIN_BYTES: '100000'
+        run: |
+          set +e
+          bash scripts/backup/dump.sh
+          code=$?
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          # 3 = tətbiq hissəsi alındı, auth/storage alınmadı: şifrəli fayl yenə yüklənir, axın sonda qırmızı olur.
+          [[ $code -eq 0 || $code -eq 3 ]] || exit $code
+      - name: GitHub-a yüklə (şifrəli artefakt, 30 gün; yalnız şəxsi bucket qurulmayıbsa)
+        # Şəxsi bucket qurulubsa açıq repoda ictimai artefakt yaradılmır: yeganə yer şəxsi bucket-dir.
+        if: env.BACKUP_S3_BUCKET == ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: db-backup-${{ steps.dump.outputs.file }}
+          path: ${{ runner.temp }}/backup-out/*.tar.gpg
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0
+      - name: Şəxsi bucket-ə yüklə (S3 / Cloudflare R2; qurulubsa yeganə nüsxə)
+        if: env.BACKUP_S3_BUCKET != ''
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
+          BACKUP_S3_ENDPOINT: ${{ secrets.BACKUP_S3_ENDPOINT }}
+          AWS_DEFAULT_REGION: auto
+          # R2 yeni AWS CLI-nin defolt yoxlama cəmlərini tələb etmir; yalnız lazım olanda.
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+        run: |
+          set -euo pipefail
+          # Bu addım alınmasa yedək HEÇ YERDƏ saxlanmayıb (ictimai artefakt bu halda yüklənmir): axın qırmızı olmalıdır.
+          [[ -n "$AWS_ACCESS_KEY_ID" && -n "$AWS_SECRET_ACCESS_KEY" && "$BACKUP_S3_ENDPOINT" == https://* ]] \
+            || { echo "::error::BACKUP_S3_BUCKET var, amma BACKUP_S3_ENDPOINT (https://...), BACKUP_S3_ACCESS_KEY_ID və ya BACKUP_S3_SECRET_ACCESS_KEY yoxdur: bu gecənin yedəyi HEÇ YERƏ yüklənmədi."; exit 1; }
+          shopt -s nullglob
+          files=("$RUNNER_TEMP"/backup-out/*.tar.gpg)
+          (( ${#files[@]} > 0 )) || { echo "::error::Şifrəli yedək faylı tapılmadı: heç nə yüklənmədi."; exit 1; }
+          for f in "${files[@]}"; do
+            key="karyeram-db/$(basename "$f")"
+            aws s3 cp "$f" "s3://$BACKUP_S3_BUCKET/$key" --endpoint-url "$BACKUP_S3_ENDPOINT" --only-show-errors \
+              || { echo "::error::Şəxsi bucket-ə yükləmə alınmadı ($(basename "$f")): bu gecənin yedəyi HEÇ YERDƏ saxlanmadı. Açarları və endpoint-i yoxlayın."; exit 1; }
+            # Yüklənən obyekt bucket-də var və ölçüsü eynidir.
+            got=$(aws s3api head-object --bucket "$BACKUP_S3_BUCKET" --key "$key" --endpoint-url "$BACKUP_S3_ENDPOINT" --query ContentLength --output text) \
+              || { echo "::error::Yüklənən fayl bucket-də tapılmadı ($key)."; exit 1; }
+            [[ "$got" == "$(stat -c %s "$f")" ]] || { echo "::error::Bucket-dəki faylın ölçüsü fərqlidir ($key)."; exit 1; }
+          done
+          echo "Şəxsi bucket-ə yükləndi və yoxlandı: ${#files[@]} fayl (köhnələrin silinməsi bucket-in həyat dövrü qaydası ilə: docs/BACKUP.md)."
+      - name: Natamam yedək
+        if: steps.dump.outputs.code == '3'
+        run: |
+          echo "::error::Yalnız tətbiq məlumatı saxlanıldı; hesablar (auth) və storage alınmadı. 'Yedək al' addımının jurnalına baxın."
+          exit 1

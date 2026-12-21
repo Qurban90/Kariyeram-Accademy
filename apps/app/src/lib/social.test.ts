@@ -20,7 +20,7 @@ vi.mock('./auth', () => ({ useAuth: () => ({ session: null, profile: null }) }))
 import {
   checkCommentBody, feedLikeState, invalidationKeys, likeBegin, likeMutationOptions, likeSettle, markNotificationsRead, newClientId, nextPageParam,
   optimisticLike, readNotificationsMutationOptions, relationActions, setFeedLike, social, socialKeys, unreadAfterRead,
-  SUMMARY_POLL, summaryAllowed, summaryPollAfter, summaryPollOnForeground,
+  SUMMARY_POLL, summaryAllowed, summaryPollAfter, summaryPollOnForeground, summaryRefreshOnForeground,
   type FeedItem, type FeedPage, type FriendPage, type NotificationPage, type UserCard,
 } from './social'
 
@@ -458,7 +458,18 @@ describe('tab nişanı sorğusu: nə vaxt işləyir və nə vaxt dayanır (saf)'
     const running = { failures: 2, stoppedAt: null }
     expect(summaryPollOnForeground(running, t0 + 10 * SUMMARY_POLL.resumeAfterMs)).toBe(running)
   })
-  it('sabitlər', () => {
-    expect(SUMMARY_POLL).toEqual({ intervalMs: 60_000, maxFailures: 5, resumeAfterMs: 600_000 })
+  it('ön plana qayıdış: say yalnız heç alınmayıbsa və ya ≥ 60 s köhnədirsə yenilənir', () => {
+    expect(summaryRefreshOnForeground(0, t0)).toBe(true)
+    expect(summaryRefreshOnForeground(t0, t0)).toBe(false)
+    expect(summaryRefreshOnForeground(t0, t0 + SUMMARY_POLL.staleMs - 1)).toBe(false)
+    expect(summaryRefreshOnForeground(t0, t0 + SUMMARY_POLL.staleMs)).toBe(true)
+    expect(summaryRefreshOnForeground(t0, t0 + SUMMARY_POLL.intervalMs)).toBe(true)
+  })
+  it('sabitlər (D-603: interval 5 dəq, fokus həddi 60 s)', () => {
+    expect(SUMMARY_POLL).toEqual({ intervalMs: 300_000, staleMs: 60_000, maxFailures: 5, resumeAfterMs: 600_000 })
+    // Fokus həddi intervaldan qısa olmalıdır, yoxsa ön plana qayıdış heç vaxt yeniləməz.
+    expect(SUMMARY_POLL.staleMs).toBeLessThan(SUMMARY_POLL.intervalMs)
+    // Bir saatda ön planda interval ilə ən çox 12 sorğu (əvvəl 60).
+    expect(3_600_000 / SUMMARY_POLL.intervalMs).toBe(12)
   })
 })

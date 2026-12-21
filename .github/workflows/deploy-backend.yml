@@ -106,7 +106,13 @@ jobs:
         run: |
           npx supabase functions deploy api --use-api
           npx supabase functions deploy livekit-webhook --no-verify-jwt --use-api
-      - name: Yoxlama
-        run: |
-          code=$(curl -s -o /dev/null -w '%{http_code}' "https://$SUPABASE_PROJECT_REF.supabase.co/functions/v1/api/health" || true)
-          echo "API cavab kodu: $code (401/404 də funksiyanın işlədiyini göstərir; 5xx problemdir)"
+      - name: Yoxlama üçün ünvan və anon açar
+        run: bash .github/scripts/public-env.sh
+      - name: Yoxlama (baza və API cavab verir)
+        # Anon açarla POST api/health: funksiyanın öz 401 "unauthorized" cavabı = funksiya işə düşür (anon açar istifadəçi
+        # deyil). 5xx, cavabsızlıq və ya şlüzün öz 401-i (açar qəbul olunmur) deploy-u QIRMIZI edir. Yeni funksiyanın
+        # soyuq başlanğıcı üçün 5 cəhd, 10 saniyə ara. Qaydalar: .github/scripts/health-check.sh.
+        env:
+          ATTEMPTS: '5'
+          DELAY: '10'
+        run: bash .github/scripts/health-check.sh rest api

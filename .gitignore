@@ -30,3 +30,9 @@ apps/app/dist/
 
 # Obsidian-ın lokal ayarları (hər kompüterdə fərqlidir)
 docs/vault/.obsidian/
+
+# Baza yedəkləri (scripts/backup): heç vaxt repoya düşməsin
+*.dump
+*.tar.gpg
+bundle.tar
+backup-out/

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { COOLDOWN_MS, EVERY, TEST_UNITS, adsOn, freshGate, interstitialDue, noteFinished, noteShown, unitsFor } from './ads'
+import { COOLDOWN_MS, EVERY, TEST_UNITS, adsOn, freshGate, interstitialDue, noteFinished, noteShown, remoteAdsFlag, unitsFor } from './ads'
 
 describe('adsOn', () => {
   it('yalnız "1" reklamı açır', () => {
@@ -36,5 +36,20 @@ describe('tam ekran reklam qaydası', () => {
     g = finish(g, EVERY)
     expect(interstitialDue(g, 1_000 + COOLDOWN_MS - 1)).toBe(false)
     expect(interstitialDue(g, 1_000 + COOLDOWN_MS)).toBe(true)
+  })
+})
+
+describe('remoteAdsFlag (app_config.ads_enabled, uzaqdan söndürmə)', () => {
+  it('yalnız boolean dəyər qərar verir', () => {
+    expect(remoteAdsFlag({ ads_enabled: false })).toBe(false)
+    expect(remoteAdsFlag({ ads_enabled: true })).toBe(true)
+  })
+  it('sətir, sütun və ya düzgün tip yoxdursa null (qərar dəyişmir)', () => {
+    expect(remoteAdsFlag(null)).toBeNull()
+    expect(remoteAdsFlag(undefined)).toBeNull()
+    expect(remoteAdsFlag({})).toBeNull()
+    expect(remoteAdsFlag({ ads_enabled: 'false' })).toBeNull()
+    expect(remoteAdsFlag({ ads_enabled: 0 })).toBeNull()
+    expect(remoteAdsFlag('x')).toBeNull()
   })
 })
