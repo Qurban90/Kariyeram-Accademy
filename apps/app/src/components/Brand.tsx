@@ -49,12 +49,15 @@ export function BrandMark({ size = 40 }: { size?: number }) {
   )
 }
 
-/** "Karyeram / ACCADEMY": loqodakı kimi iki C qızılıdır. */
+/**
+ * "Karyeram / ACCADEMY": loqodakı kimi iki C qızılıdır. Başlıq deyil, brend şəklidir (ad: `t.brand`): ekranın
+ * yeganə h1-i ekranın öz başlığıdır, loqo yazısı başlıq ardıcıllığına qarışmır.
+ */
 export function Wordmark({ size = 22, align = 'left' }: { size?: number; align?: 'left' | 'center' }) {
   const sub = Math.max(9, Math.round(size * 0.36))
   const tracking = sub * 0.42
   return (
-    <View style={{ alignItems: align === 'center' ? 'center' : 'flex-start' }} accessible accessibilityRole="header" accessibilityLabel={t.brand}>
+    <View style={{ alignItems: align === 'center' ? 'center' : 'flex-start' }} accessible accessibilityRole="image" accessibilityLabel={t.brand}>
       <Text style={{ color: colors.ivory, fontFamily: type.displayBold, fontSize: size, lineHeight: Math.round(size * 1.12), letterSpacing: -0.2 }}>Karyeram</Text>
       <Text style={{ color: colors.ivoryDim, fontFamily: type.display, fontSize: sub, letterSpacing: tracking, marginRight: -tracking, marginTop: 1 }}>
         A<Text style={{ color: colors.gold, fontFamily: type.displayBold }}>CC</Text>ADEMY

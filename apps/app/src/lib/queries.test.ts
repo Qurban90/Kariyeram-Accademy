@@ -5,6 +5,8 @@ const m = vi.hoisted(() => ({ result: { data: null as unknown, error: null as un
 vi.mock('./api', () => ({ api: {} }))
 // queries.ts useAuth üçün auth.tsx-i (supabase, native) yükləyir; bu test hook çağırmır.
 vi.mock('./auth', () => ({ useAuth: () => ({ session: null }) }))
+// useLiveSessions ekran fokusunu expo-router-dən oxuyur (D-603); bu test hook çağırmır.
+vi.mock('expo-router', () => ({ useFocusEffect: () => {} }))
 vi.mock('./supabase', () => ({
   supabase: {
     from: (t: string) => ({
@@ -20,7 +22,7 @@ vi.mock('./supabase', () => ({
   },
 }))
 
-import { getSupportEmail, normalizeSupportEmail } from './queries'
+import { LIVE_POLL, getSupportEmail, livePollOptions, liveRefreshOnReturn, normalizeSupportEmail } from './queries'
 
 describe('dəstək e-poçtu: dəyərin yoxlanması (saf)', () => {
   it('düzgün ünvan kənar boşluqsuz qaytarılır', () => {
@@ -51,5 +53,35 @@ describe('getSupportEmail (app_config.support_email, girişsiz də oxunur)', () 
     await expect(getSupportEmail()).resolves.toBeNull()
     m.throws = true
     await expect(getSupportEmail()).resolves.toBeNull()
+  })
+})
+
+describe('canlı dərs siyahısının sorğu ritmi (D-603)', () => {
+  it('fokus/ön plana qayıdışda yalnız köhnə siyahı dərhal yenilənir', () => {
+    expect(liveRefreshOnReturn(0, 1_000)).toBe(true)
+    expect(liveRefreshOnReturn(100_000, 100_000 + LIVE_POLL.staleMs - 1)).toBe(false)
+    expect(liveRefreshOnReturn(100_000, 100_000 + LIVE_POLL.staleMs)).toBe(true)
+  })
+  it('aralıq 1 dəqiqədən çox deyil (dərsin başlaması ~1 dəqiqəyə görünür)', () => {
+    expect(LIVE_POLL.intervalMs).toBeLessThanOrEqual(60_000)
+    expect(LIVE_POLL.staleMs).toBeLessThan(LIVE_POLL.intervalMs)
+  })
+  it('son cəhd xəta idisə (oflayn) tez tab keçidi yeni sorğu göndərmir; xəta köhnələndə göndərir', () => {
+    const now = 1_000_000
+    // Heç uğurlu cavab olmayıb, amma 5 s əvvəl xəta alınıb: təkrar yox.
+    expect(liveRefreshOnReturn(0, now, now - 5_000)).toBe(false)
+    // Xəta staleMs-dən köhnədir: yenidən cəhd.
+    expect(liveRefreshOnReturn(0, now, now - LIVE_POLL.staleMs)).toBe(true)
+    // Köhnə məlumat + təzə xəta: təzə cəhd sayılır, təkrar yox.
+    expect(liveRefreshOnReturn(now - 10 * LIVE_POLL.staleMs, now, now - 1_000)).toBe(false)
+    // Təzə məlumat + köhnə xəta: təkrar yox.
+    expect(liveRefreshOnReturn(now - 1_000, now, now - 10 * LIVE_POLL.staleMs)).toBe(false)
+    // Heç cəhd yoxdur: dərhal.
+    expect(liveRefreshOnReturn(0, now, 0)).toBe(true)
+  })
+  it('sorğu ritmi: yalnız ekran fokusda + ön plandadırsa 60 s, fonda yox; köhnəlmə 45 s (defolt 30 s deyil)', () => {
+    // Rəqəmlər sabitə yox, qərarın özünə yoxlanır: sabit dəyişsə (məs. 30 s-ə qaytarılsa) test düşür.
+    expect(livePollOptions(true)).toEqual({ refetchInterval: 60_000, refetchIntervalInBackground: false, staleTime: 45_000 })
+    expect(livePollOptions(false)).toEqual({ refetchInterval: false, refetchIntervalInBackground: false, staleTime: 45_000 })
   })
 })

@@ -29,7 +29,7 @@ function goBack() {
 
 function NotFound() {
   return (
-    <Screen back title="">
+    <Screen back title={t.profile.title}>
       <Empty
         icon="user"
         title={t.profile.notFound}
@@ -77,7 +77,7 @@ function OtherProfile({ no }: { no: number }) {
 
   if (q.isLoading) {
     return (
-      <Screen back title="">
+      <Screen back title={t.profile.title}>
         <Loading />
       </Screen>
     )
@@ -89,7 +89,7 @@ function OtherProfile({ no }: { no: number }) {
     }
     const errMessage = errorMessage(q.error) || t.system.profileFailed
     return (
-      <Screen back title="">
+      <Screen back title={t.profile.title}>
         <ErrorBox message={errMessage} onRetry={() => { void q.refetch() }} />
       </Screen>
     )
@@ -97,7 +97,7 @@ function OtherProfile({ no }: { no: number }) {
 
   if (!q.data || isSelf) {
     return (
-      <Screen back title="">
+      <Screen back title={t.profile.title}>
         <Loading />
       </Screen>
     )
@@ -272,7 +272,7 @@ function OtherProfile({ no }: { no: number }) {
       <View style={styles.header}>
         <Avatar size={72} uri={card.avatar_url} name={card.name} premium={card.premium} />
         <View style={styles.headerCol}>
-          <NameLine card={card} level={2} />
+          <NameLine card={card} level={2} h1 />
           {username ? <P dim>{username}</P> : null}
           <View style={styles.selfStart}>
             <CopyId no={card.no} testID="copy-id" />
@@ -292,7 +292,7 @@ function OtherProfile({ no }: { no: number }) {
                     <View style={styles.streakRow} accessible accessibilityLabel={streakLabel}>
                       <MilestoneIcon kind="streak" />
                       <View style={styles.streakCol}>
-                        <H level={3}>{streakTitle}</H>
+                        <H level={2} look={3}>{streakTitle}</H>
                         <P dim small>{streakLongest}</P>
                       </View>
                     </View>

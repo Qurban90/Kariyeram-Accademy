@@ -6,7 +6,7 @@
  */
 import { router, useLocalSearchParams, useNavigation } from 'expo-router'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AppState, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native'
+import { AppState, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native'
 import { AnswerOptions, LETTERS, makeQuestionStyles } from '../../src/components/QuestionParts'
 import { QuestionReportSheet } from '../../src/components/QuestionReport'
 import { Text } from '../../src/components/Text'
@@ -22,6 +22,15 @@ import { useLibrary, useSubjects, useTopics } from '../../src/lib/queries'
 import { font, radius, space, touch, type Palette } from '../../src/theme'
 
 type Phase = 'loading' | 'asking' | 'sending' | 'feedback' | 'finishing' | 'blocked'
+
+/**
+ * Sualın çətinlik nişanı ("Asan / Orta / Çətin") hələlik gizlidir (D-404): bazadakı sualların 99,4%-i "Orta" işarələnib,
+ * yəni nişan tələbəyə heç nə demir. Səviyyələr real doldurulanda `true` etmək kifayətdir; server məntiqi dəyişməyib.
+ */
+const SHOW_LEVEL: boolean = false
+
+/** Başlıq səviyyəsi vebdə `aria-level` ilə (`ui.tsx`-dəki `H` ilə eyni qayda); native-də atribut ötürülmür. */
+const headingLevel = (level: 1 | 2): { 'aria-level'?: number } => (Platform.OS === 'web' ? { 'aria-level': level } : {})
 
 /** 59:05 və ya 1:58:12 (bir saatdan çox olanda). */
 function clock(s: number) {
@@ -185,11 +194,11 @@ function TestRunnerInner() {
   }
   const stay = () => { pendingLeave.current = null; setSheet('none') }
 
-  if (phase === 'loading' || phase === 'finishing') return <Screen back title=""><Loading /></Screen>
+  if (phase === 'loading' || phase === 'finishing') return <Screen back title={t.test.title}><Loading /></Screen>
 
   if (phase === 'blocked' && err) {
     return (
-      <Screen back title="">
+      <Screen back title={t.test.title}>
         <ErrorBox message={err.message} />
         {err.code === 'device_not_active' && <Button label={t.test.claimDevice} onPress={claim} />}
         {['network', 'timeout', 'internal'].includes(err.code) && <Button testID="test-retry" label={t.common.retry} onPress={() => (finalChoice.current ? finishWithLast() : load())} />}
@@ -223,7 +232,8 @@ function TestRunnerInner() {
           <IconButton testID="report-open" icon="flag" label={t.report.open} onPress={() => setReportOpen(true)} />
         ) : null}
       </View>
-      <Text style={st.topLine} numberOfLines={1} accessibilityLabel={t.test.question(q.position, q.total)}>
+      {/* Ekranın yeganə 1-ci səviyyəli başlığı: hansı sualdasan (ekran oxuyucusu "Sual 3 / 20" oxuyur). */}
+      <Text style={st.topLine} numberOfLines={1} accessibilityRole="header" {...headingLevel(1)} accessibilityLabel={t.test.question(q.position, q.total)}>
         {(exam ? t.run.examLine : t.run.practice)(where || t.test.question(q.position, q.total), q.position, q.total)}
       </Text>
     </>
@@ -260,17 +270,19 @@ function TestRunnerInner() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.night }}>
       <Screen top={top} dock={dock}>
-        <View style={st.meta}>
-          <Badge label={t.test.levels[q.level]} />
-          {q.trap && !exam ? <Badge tone="trap" icon="alert" label={t.test.trap} /> : null}
-          <View style={{ flex: 1 }} />
-          {exam ? (
-            <Pulse beat={marked}>
-              <Button small testID="exam-mark" variant={marked ? 'primary' : 'ghost'} icon="flag" label={marked ? t.run.marked : t.run.mark}
-                onPress={() => { toggleMark(session, q.position); bump((n) => n + 1) }} />
-            </Pulse>
-          ) : null}
-        </View>
+        {SHOW_LEVEL || (q.trap && !exam) || exam ? (
+          <View style={st.meta}>
+            {SHOW_LEVEL ? <Badge label={t.test.levels[q.level]} /> : null}
+            {q.trap && !exam ? <Badge tone="trap" icon="alert" label={t.test.trap} /> : null}
+            <View style={{ flex: 1 }} />
+            {exam ? (
+              <Pulse beat={marked}>
+                <Button small testID="exam-mark" variant={marked ? 'primary' : 'ghost'} icon="flag" label={marked ? t.run.marked : t.run.mark}
+                  onPress={() => { toggleMark(session, q.position); bump((n) => n + 1) }} />
+              </Pulse>
+            ) : null}
+          </View>
+        ) : null}
 
         <Text style={qs.stem} selectable={false} testID="stem">{q.stem}</Text>
 
@@ -341,7 +353,7 @@ function FeedbackPanel({ fb, q, blank, konspekt, reportSent, onReport, onNext }:
           <Pulse beat={q.question_id} style={[st.verdict, { backgroundColor: ok ? colors.ok : colors.badWash }]}>
             <Icon name={ok ? 'check' : blank ? 'minus' : 'x'} size={18} color={ok ? '#FFFFFF' : colors.bad} strokeWidth={2.6} />
           </Pulse>
-          <Text style={[st.panelTitle, ok && { color: colors.ok }]} accessibilityRole="header">
+          <Text style={[st.panelTitle, ok && { color: colors.ok }]} accessibilityRole="header" {...headingLevel(2)}>
             {ok ? t.test.correct : ci >= 0 && q.options[ci] !== undefined ? t.run.rightIs(LETTERS[ci]!, q.options[ci]!) : blank ? t.run.blankTitle : t.test.wrong}
           </Text>
           {!ok ? (

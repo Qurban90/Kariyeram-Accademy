@@ -5,7 +5,7 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { View } from 'react-native'
-import { Button, Card, Chip, ErrorBox, Field, H, Loading, P, Screen } from '../src/components/ui'
+import { Button, Card, Chip, Empty, ErrorBox, Field, H, Loading, P, Screen } from '../src/components/ui'
 import { t } from '../src/i18n/az'
 import { api, type AdminUser } from '../src/lib/api'
 import { checkAppConfig } from '../src/lib/appStatus'
@@ -43,7 +43,7 @@ function Users() {
   const search = async () => {
     if (!q.trim()) return
     setBusy(true); setErr(null)
-    try { setUsers((await api.adminFind(q.trim())).users) } catch (e) { setErr(msg(e)) } finally { setBusy(false) }
+    try { setUsers((await api.adminFind(q.trim()))?.users ?? []) } catch (e) { setErr(msg(e)) } finally { setBusy(false) }
   }
   const replace = (u: AdminUser) => setUsers((xs) => (xs ?? []).map((x) => (x.id === u.id ? u : x)))
   return (
@@ -53,7 +53,9 @@ function Users() {
       <Button testID="admin-search" label={t.admin.search} onPress={search} loading={busy} />
       <ErrorBox message={err} />
       <P dim small>{t.admin.adminNote}</P>
-      {users && users.length === 0 && <P dim>{t.admin.none}</P>}
+      {users && users.length === 0 && !err ? (
+        <Empty icon="search" title={t.admin.none} action={t.admin.clearSearch} onAction={() => { setQ(''); setUsers(null) }} testID="admin-none" headingLevel={2} />
+      ) : null}
       {(users ?? []).map((u) => <UserCard key={u.id} u={u} onChange={replace} />)}
     </View>
   )
@@ -81,7 +83,7 @@ function UserCard({ u, onChange }: { u: AdminUser; onChange: (u: AdminUser) => v
   const isAdmin = u.role === 'admin'
   return (
     <Card testID={`admin-user-${u.student_no}`}>
-      <H level={3}>{u.display_name || '—'} · № {u.student_no}</H>
+      <H level={2} look={3}>{u.display_name || '—'} · № {u.student_no}</H>
       <P dim small>{t.profile.role[u.role]} · {[u.email, u.phone].filter(Boolean).join(' · ')}</P>
       <P small style={{ color: u.suspended_until ? colors.bad : colors.ok }}>
         {u.suspended_until ? `${t.admin.suspendedUntil(fmt(u.suspended_until))} — ${u.suspension_reason ?? ''}` : t.admin.active}
@@ -125,9 +127,12 @@ function Audit() {
     queryKey: ['admin-audit', kind],
     initialPageParam: undefined as number | undefined,
     queryFn: ({ pageParam }) => api.adminAudit({ kind, before: pageParam }),
-    getNextPageParam: (last) => (last.events.length === 50 ? last.events[last.events.length - 1]!.id : undefined),
+    getNextPageParam: (last) => {
+      const ev = last?.events ?? []
+      return ev.length === 50 ? ev[ev.length - 1]?.id : undefined
+    },
   })
-  const events = q.data?.pages.flatMap((p) => p.events) ?? []
+  const events = q.data?.pages.flatMap((p) => p?.events ?? []) ?? []
   return (
     <View style={{ gap: space.md }}>
       <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
@@ -137,7 +142,10 @@ function Audit() {
         ))}
       </View>
       <ErrorBox message={q.error ? msg(q.error) : null} onRetry={q.error ? () => q.refetch() : undefined} />
-      {q.isLoading ? <Loading /> : events.length === 0 ? <P dim>{t.admin.empty}</P> : events.map((e) => (
+      {q.isLoading ? <Loading /> : events.length === 0 ? (q.error ? null : (
+        <Empty icon="notebook" title={t.admin.empty} action={kind ? t.admin.showAllKinds : t.system.checkAgain}
+          onAction={() => { if (kind) setKind(undefined); else void q.refetch() }} testID="admin-audit-empty" headingLevel={2} />
+      )) : events.map((e) => (
         <Card key={e.id}>
           <P small dim>{fmt(e.at)} · {t.admin.kinds[e.kind] ?? e.kind}</P>
           <P small>{e.display_name ? `${e.display_name} · № ${e.student_no}` : '—'}</P>
@@ -181,12 +189,12 @@ function AppConfig() {
       <Field testID="cfg-min" label={t.admin.minVersion} value={minV ?? cur?.min_version ?? ''} onChangeText={setMinV} autoCapitalize="none" maxLength={11} />
       <Field testID="cfg-msg" label={t.admin.message} value={msgText ?? cur?.message ?? ''} onChangeText={setMsgText} maxLength={500} multiline />
       <Button testID="cfg-save" label={t.admin.saveConfig} onPress={() => save({})} loading={busy} />
-      <H level={3}>{t.admin.maintenance}: {cur?.maintenance ? t.admin.on : t.admin.off}</H>
+      <H level={2} look={3}>{t.admin.maintenance}: {cur?.maintenance ? t.admin.on : t.admin.off}</H>
       <P dim small>{t.admin.maintenanceWarn}</P>
       <Button testID="cfg-maint" variant={cur?.maintenance ? 'primary' : 'danger'} loading={busy}
         label={cur?.maintenance ? `${t.admin.maintenance}: ${t.admin.off}` : `${t.admin.maintenance}: ${t.admin.on}`}
         onPress={() => save({ maintenance: !cur?.maintenance })} />
-      <H level={3}>{t.admin.staffMfa}: {cur?.staff_mfa_required ? t.admin.on : t.admin.off}</H>
+      <H level={2} look={3}>{t.admin.staffMfa}: {cur?.staff_mfa_required ? t.admin.on : t.admin.off}</H>
       <P dim small>{t.admin.staffMfaWarn}</P>
       <Button testID="cfg-staff-mfa" variant={cur?.staff_mfa_required ? 'quiet' : 'ghost'} loading={busy}
         label={`${t.admin.staffMfa}: ${cur?.staff_mfa_required ? t.admin.off : t.admin.on}`}

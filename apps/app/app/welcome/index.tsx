@@ -188,6 +188,7 @@ export default function Welcome() {
       glow
       title={t.welcome.step(n, STEPS)}
       titleLabel={t.welcome.stepA11y(n, STEPS)}
+      titleHeading={false} // addım sayğacı başlıq deyil: h1 aşağıdakı sualdır
       back={n > 1 ? goBack : undefined}
       right={<Button small variant="quiet" testID="welcome-skip" label={t.common.skip} onPress={skip} />}
     >

@@ -9,6 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { FlatList, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native'
 import { Text } from '../../src/components/Text'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import { edgesBelowBanner, useTopInsetTaken } from '../../src/components/topInset'
 import { Button, ErrorBox, HoldButton, Icon, Loading, P, Sheet, type IconName } from '../../src/components/ui'
 import { t } from '../../src/i18n/az'
 import { deskCount, initials, isHostRole, seatMap } from '../../src/live/model'
@@ -32,6 +33,8 @@ export default function LiveRoom() {
   const lk = useLiveRoom()
   const { width } = useWindowDimensions()
   const wide = width >= 900
+  // Oflayn zolağı görünəndə yuxarı təhlükəsiz sahəni o tutur (D-303): ekran onu ikinci dəfə əlavə etmir.
+  const edges = edgesBelowBanner(useTopInsetTaken())
 
   const [join, setJoin] = useState<LiveJoin | null>(null)
   const [joinErr, setJoinErr] = useState<string | null>(null)
@@ -126,7 +129,7 @@ export default function LiveRoom() {
 
   if (joinErr) {
     return (
-      <SafeAreaView style={st.screen}>
+      <SafeAreaView style={st.screen} edges={edges}>
         <View style={{ padding: space.lg, gap: space.lg }}>
           <ErrorBox message={joinErr} onRetry={doJoin} />
           <Button variant="quiet" label={t.common.back} onPress={() => (router.canGoBack() ? router.back() : router.replace('/live'))} />
@@ -134,11 +137,11 @@ export default function LiveRoom() {
       </SafeAreaView>
     )
   }
-  if (!join || lk.state.status === 'connecting' || lk.state.status === 'idle') return <SafeAreaView style={st.screen}><Loading /></SafeAreaView>
+  if (!join || lk.state.status === 'connecting' || lk.state.status === 'idle') return <SafeAreaView style={st.screen} edges={edges}><Loading /></SafeAreaView>
 
   if (lk.state.status === 'ended' || lk.state.status === 'removed' || state === 'ended' || state === 'cancelled') {
     return (
-      <SafeAreaView style={st.screen}>
+      <SafeAreaView style={st.screen} edges={edges}>
         <View style={{ padding: space.xl, gap: space.lg, alignItems: 'center' }}>
           <View style={st.endIcon}><Icon name={lk.state.status === 'removed' ? 'exit' : 'bell'} size={30} color={colors.gold} /></View>
           <P>{lk.state.status === 'removed' ? t.live.removed : t.live.ended}</P>
@@ -192,7 +195,7 @@ export default function LiveRoom() {
   )
 
   return (
-    <SafeAreaView style={st.screen} edges={['top', 'left', 'right', 'bottom']}>
+    <SafeAreaView style={st.screen} edges={edges}>
       <View style={st.top}>
         <Text style={st.title} numberOfLines={1}>{join.title}</Text>
         <View style={st.countBox} accessibilityLabel={`${peers.length}`}><Icon name="users" size={15} color={colors.ivoryDim} /><Text style={st.count}>{peers.length}</Text></View>
@@ -369,9 +372,12 @@ function ChatPanel({ session, enabled, peers, me }: { session: string; enabled: 
     // dərhal və 3 saniyə sonra yenidən oxuyuruq. Kanal xətada olanda isə 10 saniyədən bir oxuyuruq (yalnız o vaxt: miqyas üçün).
     const ch = supabase.channel(`chat:${session}`)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'live_chat', filter: `session_id=eq.${session}` }, (payload) => {
+        if (!alive) return
         merge([payload.new as ChatMsg])
       })
       .subscribe((status) => {
+        // Bağlandıqdan sonra gələn status (məs. oflaynda CHANNEL_ERROR) təmizlənməyən interval/taymer qurmasın.
+        if (!alive) return
         if (status === 'SUBSCRIBED') {
           stopPoll()
           void load()
@@ -401,7 +407,8 @@ function ChatPanel({ session, enabled, peers, me }: { session: string; enabled: 
         data={msgs} keyExtractor={(m) => String(m.id)} contentContainerStyle={{ padding: space.md, gap: space.sm }}
         renderItem={({ item }) => (
           <View>
-            <Text style={{ color: colors.brass, fontSize: font.tiny, fontWeight: '700' }}>{(item.user_id && names.get(item.user_id)) || t.system.participant}</Text>
+            {/* Ad mətni: bəzək qızılısı (`brass`) fonda 2.0:1 idi, `goldBright` 5.3:1-dir (WCAG AA, D-701). */}
+            <Text style={{ color: colors.goldBright, fontSize: font.tiny, fontWeight: '700' }}>{(item.user_id && names.get(item.user_id)) || t.system.participant}</Text>
             <Text style={{ color: colors.chalk, fontSize: font.small }}>{item.body}</Text>
           </View>
         )}

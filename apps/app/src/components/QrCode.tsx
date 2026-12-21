@@ -3,7 +3,7 @@ import { useMemo, type Ref } from 'react'
 import { View } from 'react-native'
 import Svg, { Path, Rect } from 'react-native-svg'
 import { qrPath } from '../lib/qrMatrix'
-import { roomColors } from '../theme'
+import { colors } from '../theme'
 
 export function QrCode({
   value,
@@ -29,8 +29,8 @@ export function QrCode({
     >
       {qr ? (
         <Svg ref={svgRef} width={size} height={size} viewBox={`0 0 ${qr.viewBox} ${qr.viewBox}`}>
-          <Rect x={0} y={0} width={qr.viewBox} height={qr.viewBox} fill={roomColors.surfaceTop} />
-          <Path d={qr.path} fill={roomColors.ivory} />
+          <Rect x={0} y={0} width={qr.viewBox} height={qr.viewBox} fill={colors.surfaceTop} />
+          <Path d={qr.path} fill={colors.ivory} />
         </Svg>
       ) : null}
     </View>

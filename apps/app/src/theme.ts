@@ -56,21 +56,6 @@ export const colors = {
 export type Palette = { readonly [K in keyof typeof colors]: string }
 
 /**
- * Qatlar (Instagram analizi 2, §5): "işıq mənbəyinə yaxın olan daha parlaqdır". Açıq temada qatlar ağlıq və kölgə ilə
- * ayrılır: krem fon → ağımtıl kart → ağ, kölgəli pəncərə. Komponent rəngi qatın adı ilə seçir, rəqəmlə yox.
- * Qaranlıq rejim gəlsə (ADR 0013-ə görə hələlik yoxdur), qaranlıq palitra da bu üç qatı eyni sıra ilə verməlidir:
- * fon ən tünd, kart bir pillə açıq, pəncərə ən açıq — açıq temanın sadə tərsi deyil.
- */
-export const layers = {
-  base: colors.night,
-  raised: colors.surface,
-  overlay: colors.surfaceTop,
-} as const
-
-/** Əvvəllər ayrıca "işıqlı sinif" palitrası idi; ADR 0013-dən bütün tətbiq bir palitradadır. */
-export const roomColors: Palette = colors
-
-/**
  * İkon rəngi (`Icon`). Nazik xətt ikonu qrafik qızılıda (`gold`) krem fonda 2:1-dir (WCAG 1.4.11 tələbi 3:1): belə ikon
  * qızılı mətn rəngi ilə (`goldBright`, 5:1) çəkilir. Bəzək qızılı (zolaq, nişan fonu) dəyişmir.
  */
@@ -84,15 +69,6 @@ const SUBJECT_COLORS: Record<string, string> = {
   qanun: '#34557F', 'az-dili': '#B4532F', informatika: '#3F7A6B', mentiq: '#7E4256', dunyagorusu: '#6B5A2E',
 }
 export const subjectColor = (id: string | undefined): string => (id && SUBJECT_COLORS[id]) || '#8C8270'
-
-/** Sinifdəki real materiallar (yazı lövhəsi, taxta, mis): illüstrasiyalar üçün. */
-export const materials = {
-  slate: '#22362E', slateDeep: '#182821', slateLine: 'rgba(240,236,224,0.16)',
-  chalk: '#F2EEE3', chalkDim: 'rgba(242,238,227,0.72)',
-  walnut: '#6B4426', walnutLight: '#8A5C36', walnutDeep: '#42270F',
-  wallLight: '#F7F0E2', wallShade: '#E4D8C2',
-  brass: '#C9A14A', brassDeep: '#8E6B21',
-} as const
 
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32, xxxl: 48 } as const
 export const radius = { sm: 8, md: 12, lg: 18, xl: 26, pill: 999 } as const
@@ -158,15 +134,14 @@ const HANKEN_WEIGHT: Record<string, number> = {
 /**
  * Xüsusi şriftlərdə hər çəki ayrı ailədir: `fontWeight` brauzerə saxta qalınlıq çəkdirir,
  * native-də isə ümumiyyətlə işləmir. Bu funksiya (ailə, çəki) cütünü düzgün Hanken faylına çevirir.
- * Çəki verilməyibsə ailənin öz çəkisi saxlanır (məs. `type.display` qalın qalır). Köhnə Fraunces adları qalın Hanken-ə keçir.
+ * Çəki verilməyibsə ailənin öz çəkisi saxlanır (məs. `type.display` qalın qalır).
  * Tanımadığı ailəyə (məs. monospace) toxunmur.
  */
 export function resolveFont(family: string | undefined, weight: Weight, _italic?: boolean): { fontFamily: string; fontWeight: 'normal'; fontStyle: 'normal' } | null {
-  const isDisplay = family?.startsWith('Fraunces')
   const isBody = !family || family.startsWith('HankenGrotesk') || family === 'System'
-  if (!isDisplay && !isBody) return null
+  if (!isBody) return null
   const own = family ? HANKEN_WEIGHT[family] : undefined
-  const w = weight === undefined ? (isDisplay ? 700 : own ?? 400) : Math.max(weightNum(weight), isDisplay ? 600 : 0)
+  const w = weight === undefined ? own ?? 400 : weightNum(weight)
   const fontFamily = w >= 700 ? type.bold : w >= 600 ? type.semibold : w >= 500 ? type.medium : type.body
   return { fontFamily, fontWeight: 'normal', fontStyle: 'normal' }
 }

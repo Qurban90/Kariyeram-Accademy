@@ -4,13 +4,14 @@ import { useState } from 'react'
 import { Platform, View } from 'react-native'
 import { Text } from '../src/components/Text'
 import * as DocumentPicker from 'expo-document-picker'
-import { Button, Card, Check, Chip, ErrorBox, Field, H, HoldButton, Icon, Loading, P, Screen, Sheet } from '../src/components/ui'
+import { Button, Card, Check, Chip, Empty, ErrorBox, Field, H, HoldButton, Icon, Loading, P, Screen, Sheet } from '../src/components/ui'
 import { t } from '../src/i18n/az'
 import { api, type QuestionReportRow } from '../src/lib/api'
 import { useLibrary, useSubjects } from '../src/lib/queries'
 import { supabase } from '../src/lib/supabase'
 import { colors, font, space } from '../src/theme'
 import { fmtDate } from '../src/lib/dates'
+import { fmtDec } from '../src/lib/numFmt'
 import { findKonspekt } from '../src/lib/konspekt'
 import { router } from 'expo-router'
 import { dbFailure, errorMessage } from '../src/lib/errorMsg'
@@ -63,8 +64,11 @@ function Reports() {
   if (q.isLoading) return <Loading />
   return (
     <View style={{ gap: space.md }}>
-      <ErrorBox message={err ?? (q.error ? msg(q.error) : null)} onRetry={q.error ? () => q.refetch() : undefined} />
-      {(q.data ?? []).length === 0 && !q.error ? <P dim>{t.report.staffNone}</P> : null}
+      {/* "Yenidən cəhd et" yalnız göstərilən mətn sorğu xətası olanda: əməl xətasına sorğunun təkrarı bağlanmır. */}
+      <ErrorBox message={err ?? (q.error ? msg(q.error) : null)} onRetry={!err && q.error ? () => q.refetch() : undefined} />
+      {(q.data ?? []).length === 0 && !q.error ? (
+        <Empty icon="flag" title={t.report.staffNone} action={t.system.checkAgain} onAction={() => { void q.refetch() }} testID="reports-empty" headingLevel={2} />
+      ) : null}
       {(q.data ?? []).map((r, n) => (
         <Card key={r.question_id} testID={`report-row-${n}`}>
           <P dim small>{r.topic} · {t.report.staffCount(r.count)}</P>
@@ -118,8 +122,11 @@ function ReviewQueue() {
   if (q.isLoading) return <Loading />
   return (
     <View style={{ gap: space.md }}>
-      <ErrorBox message={err ?? (q.error ? msg(q.error) : null)} onRetry={q.error ? () => q.refetch() : undefined} />
-      {(q.data ?? []).length === 0 && <P dim>{t.teacher.none}</P>}
+      {/* "Yenidən cəhd et" yalnız göstərilən mətn sorğu xətası olanda: əməl xətasına sorğunun təkrarı bağlanmır. */}
+      <ErrorBox message={err ?? (q.error ? msg(q.error) : null)} onRetry={!err && q.error ? () => q.refetch() : undefined} />
+      {(q.data ?? []).length === 0 && !q.error ? (
+        <Empty icon="file" title={t.teacher.queueEmpty} sub={t.teacher.queueEmptySub} action={t.system.checkAgain} onAction={() => { void q.refetch() }} testID="rq-empty" headingLevel={2} />
+      ) : null}
       {(q.data ?? []).map((x, n) => (
         <Card key={x.id} testID={`rq-${n}`}>
           <P dim small>{x.topics?.subject_id} · {x.topics?.name} · {t.teacher.status[x.status]} · {t.test.levels[x.level]}{x.trap ? ` · ${t.test.trap}` : ''}</P>
@@ -154,17 +161,20 @@ function CodeMaker() {
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [copied, setCopied] = useState(false)
+  const [copyErr, setCopyErr] = useState<string | null>(null)
 
   const create = async () => {
-    setErr(null); setCopied(false)
+    setErr(null); setCopied(false); setCopyErr(null)
     const n = Number(count)
     if (!subject) { setErr(t.teacher.pickSubject); return }
     if (!Number.isInteger(n) || n < 1 || n > 200) { setErr(t.teacher.countBad); return }
     setBusy(true)
-    try { setCodes((await api.staffCodes(subject, n, days)).codes) } catch (e) { setErr(msg(e)) } finally { setBusy(false) }
+    try { setCodes((await api.staffCodes(subject, n, days))?.codes ?? []) } catch (e) { setErr(msg(e)) } finally { setBusy(false) }
   }
   const copy = async () => {
-    try { await navigator.clipboard.writeText(codes.join('\n')); setCopied(true) } catch { /* brauzer icazə vermədi */ }
+    setCopyErr(null)
+    // Brauzer icazə verməyəndə (və ya `http` səhifədə panoya giriş olmayanda) müəllim kodları əl ilə seçib kopyalayır (D-203).
+    try { await navigator.clipboard.writeText(codes.join('\n')); setCopied(true) } catch { setCopied(false); setCopyErr(t.teacher.copyFailed) }
   }
 
   return (
@@ -184,7 +194,8 @@ function CodeMaker() {
         <Card style={{ borderColor: colors.warn }}>
           <P small style={{ color: colors.warn }}>{t.teacher.onceWarn}</P>
           <Text selectable testID="codes-out" style={{ color: colors.chalk, fontFamily: Platform.OS === 'web' ? 'monospace' : undefined, fontSize: font.body, lineHeight: 26 }}>{codes.join('\n')}</Text>
-          {Platform.OS === 'web' && <Button small variant="ghost" label={copied ? t.teacher.copied : t.teacher.copy} onPress={copy} />}
+          {Platform.OS === 'web' && <Button small testID="codes-copy" variant="ghost" label={copied ? t.teacher.copied : t.teacher.copy} onPress={copy} />}
+          <ErrorBox message={copyErr} />
         </Card>
       )}
     </View>
@@ -207,14 +218,16 @@ function Analysis() {
       <P dim small>{t.teacher.analysisNote}</P>
       {q.isLoading && subject ? <Loading /> : null}
       <ErrorBox message={q.error ? msg(q.error) : null} onRetry={() => q.refetch()} />
-      {subject && q.data && q.data.items.length === 0 && <P dim>{t.teacher.analysisEmpty}</P>}
+      {subject && q.data && (q.data.items ?? []).length === 0 && !q.error ? (
+        <Empty icon="target" title={t.teacher.analysisEmpty} action={t.system.checkAgain} onAction={() => { void q.refetch() }} testID="an-empty" headingLevel={2} />
+      ) : null}
       {(q.data?.items ?? []).map((it, n) => (
         <Card key={it.questionId} testID={`an-item-${n}`}>
           <P dim small>{it.topic} · {it.n} {t.teacher.nLabel}</P>
           <Text style={{ color: colors.chalk, fontSize: font.small }} numberOfLines={3}>{it.stem}</Text>
           <View style={{ flexDirection: 'row', gap: space.lg, flexWrap: 'wrap' }}>
             <P small>{t.teacher.pLabel}: {Math.round(it.p * 100)}%</P>
-            <P small>{t.teacher.discLabel}: {it.discrimination.toFixed(2)}</P>
+            <P small>{t.teacher.discLabel}: {fmtDec(it.discrimination)}</P>
           </View>
           <View style={{ flexDirection: 'row', gap: space.xs, flexWrap: 'wrap' }}>
             {it.flags.map((f) => (
@@ -242,9 +255,10 @@ function CodeList() {
   }
   return (
     <View style={{ gap: space.sm, marginTop: space.lg }}>
-      <H level={3}>{t.teacher.myCodes}</H>
-      <ErrorBox message={err ?? (q.error ? msg(q.error) : null)} />
-      {q.data && q.data.codes.length === 0 && <P dim small>{t.teacher.noCodes}</P>}
+      <H level={2} look={3}>{t.teacher.myCodes}</H>
+      <ErrorBox message={err ?? (q.error ? msg(q.error) : null)} onRetry={!err && q.error ? () => { void q.refetch() } : undefined} />
+      {/* Əməl yoxdur: kod yaratma forması elə bu siyahının üstündədir. */}
+      {q.data && (q.data.codes ?? []).length === 0 && !q.error ? <Empty icon="key" title={t.teacher.noCodes} testID="codes-empty" /> : null}
       {(q.data?.codes ?? []).slice(0, 100).map((c, i) => (
         <View key={c.id} testID={`code-row-${i}`} style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, flexWrap: 'wrap' }}>
           <Text style={{ color: colors.chalk, flex: 1, minWidth: 160, fontSize: font.small }}>

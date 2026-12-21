@@ -5,6 +5,7 @@
 import { compareVersions } from '@karyeram/core/src/version.ts'
 import { useSyncExternalStore } from 'react'
 import { config } from '../config'
+import { noteRead } from './online'
 import { supabase } from './supabase'
 
 export type AppStatus = { kind: 'ok' } | { kind: 'maintenance' | 'upgrade_required'; message: string | null }
@@ -23,7 +24,9 @@ export function useAppStatus(): AppStatus {
 
 /** app_config-i oxuyur; oxuna bilməsə vəziyyəti dəyişmir (şəbəkə xətası tətbiqi bağlamasın). */
 export async function checkAppConfig(): Promise<void> {
-  const { data, error } = await supabase.from('app_config').select('min_version, maintenance, message').limit(1).maybeSingle()
+  const { data, error, status } = await supabase.from('app_config').select('min_version, maintenance, message').limit(1).maybeSingle()
+  // Bağlantı göstəricisi (D-303): soyuq açılış oflayndırsa zolaq görünsün (yalnız bildirir, davranış dəyişmir).
+  noteRead(error, status)
   if (error || !data) return
   const c = data as { min_version: string; maintenance: boolean; message: string | null }
   if (compareVersions(config.appVersion, c.min_version) < 0) setAppStatus({ kind: 'upgrade_required', message: c.message })

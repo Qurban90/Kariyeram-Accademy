@@ -152,7 +152,8 @@ export default function SignIn() {
       <View style={{ flex: 1, gap: space.xl }}>
         <View style={{ gap: space.lg, paddingTop: space.md }}>
           <Lockup variant="row" />
-          <H style={st.headline}>{intent === 'save' ? t.auth.saveTagline : t.auth.tagline}</H>
+          {/* Ekranın yeganə h1-i şüardır (görünüşü 2-ci səviyyəli); loqo yazısı başlıq deyil, brend şəklidir (`Wordmark`). */}
+          <H level={1} look={2} style={st.headline}>{intent === 'save' ? t.auth.saveTagline : t.auth.tagline}</H>
           <P dim>{t.auth.value}</P>
         </View>
 

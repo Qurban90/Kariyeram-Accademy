@@ -3,7 +3,7 @@
  * Kredensial deyil (yalnız nömrə). pointerEvents="none": toxunmaya mane olmur. Ekran oxuyucudan gizlidir.
  */
 import { StyleSheet, View } from 'react-native'
-import { roomColors } from '../theme'
+import { colors } from '../theme'
 import { Text } from './Text'
 import { usePalette } from './Theme'
 
@@ -12,7 +12,7 @@ export function Watermark({ value }: { value: string | number | null | undefined
   if (value === null || value === undefined || value === '') return null
   const label = `№ ${value}`
   const rows = Array.from({ length: 12 })
-  const ink = palette === roomColors ? 'rgba(34,27,17,0.12)' : 'rgba(241,236,224,0.13)'
+  const ink = palette === colors ? 'rgba(34,27,17,0.12)' : 'rgba(241,236,224,0.13)'
   return (
     <View pointerEvents="none" style={st.clip} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
       <View style={st.rot}>

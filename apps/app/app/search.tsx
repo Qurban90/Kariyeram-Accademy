@@ -4,8 +4,9 @@
  */
 import { router } from 'expo-router'
 import { useMemo, useState } from 'react'
-import { Empty, Field, Group, ListRow, Loading, P, Screen } from '../src/components/ui'
+import { Empty, ErrorBox, Field, Group, ListRow, Loading, P, Screen } from '../src/components/ui'
 import { t } from '../src/i18n/az'
+import { errorMessage } from '../src/lib/errorMsg'
 import { useLibrary, useSubjects, useTopics } from '../src/lib/queries'
 import { search } from '../src/lib/search'
 
@@ -17,13 +18,22 @@ export default function Search() {
   const hits = useMemo(() => search(q, topics.data ?? [], library.data ?? []), [q, topics.data, library.data])
   const name = (id: string) => subjects.data?.find((s) => s.id === id)?.name ?? id
   const typed = q.trim().length >= 2
+  // Siyahılardan biri yüklənməyibsə "heç nə tapılmadı" yanlış səbəb olardı: xəta qutusu və təkrar cəhd göstərilir (D-304).
+  const loadErr = topics.error ?? library.error
+  // Xəta varsa yüklənmə göstərilmir (biri düşüb, digəri hələ yüklənirsə ekranda yalnız xəta və təkrar cəhd qalır).
+  const loading = !loadErr && (topics.isLoading || library.isLoading)
+  const retry = () => {
+    if (topics.error) void topics.refetch()
+    if (library.error) void library.refetch()
+  }
 
   return (
     <Screen back title={t.search.title} keyboard>
       <Field testID="search-field" label={t.search.label} placeholder={t.search.ph} value={q} onChangeText={setQ}
         autoFocus autoCorrect={false} returnKeyType="search" accessibilityRole="search" />
-      {topics.isLoading || library.isLoading ? <Loading /> : !typed ? (
-        <P dim small>{t.search.hint}</P>
+      {loadErr ? <ErrorBox message={`${t.search.failed} ${errorMessage(loadErr)}`} onRetry={retry} /> : null}
+      {loading ? <Loading /> : !typed ? (
+        loadErr ? null : <P dim small>{t.search.hint}</P>
       ) : hits.length ? (
         <Group>
           {hits.map((h) => (
@@ -34,8 +44,9 @@ export default function Search() {
                 : router.push({ pathname: '/library/[id]', params: { id: h.id, kind: library.data?.find((x) => x.id === h.id)?.kind ?? 'text', title: h.title } }))} />
           ))}
         </Group>
-      ) : (
-        <Empty icon="search" title={t.search.none} sub={t.search.noneSub} testID="search-empty" />
+      ) : loadErr ? null : (
+        <Empty icon="search" title={t.search.none} sub={t.search.noneSub} action={t.search.clear} onAction={() => setQ('')}
+          testID="search-empty" headingLevel={2} />
       )}
     </Screen>
   )

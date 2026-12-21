@@ -36,7 +36,8 @@ export default function PrivacySettings() {
 
   const active = (doc: string) => (consents.data ?? []).some((c) => c.doc === doc && !c.revoked_at)
   const boardOn = !!profile?.show_on_board
-  const blocksSub = blocks.data ? t.privacy.blocksSub(blocks.data.items.length) : undefined
+  // Gözlənilməz formalı cavabda (`items` yoxdur) ekran çökməsin (D-304).
+  const blocksSub = blocks.data ? t.privacy.blocksSub((blocks.data.items ?? []).length) : undefined
 
   // Hər sətir öz gözləmə vəziyyətini saxlayır: optimist yeniləmə yoxdur, yalnız server cavabından sonra dəyişir.
   const runRow = async (key: RowKey, fn: () => Promise<void>) => {

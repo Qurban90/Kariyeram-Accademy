@@ -1,12 +1,14 @@
 /** Şərəf lövhəsi: bu həftə, Wilson aşağı sərhədi ilə (həcm yox, etibarlı dəqiqlik). Yalnız razılıq verənlər görünür. */
 import { useQuery } from '@tanstack/react-query'
+import { router } from 'expo-router'
 import { useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { Text } from '../src/components/Text'
-import { Card, Chip, ErrorBox, H, Loading, P, Screen } from '../src/components/ui'
+import { Card, Chip, Empty, ErrorBox, H, Loading, P, Screen } from '../src/components/ui'
 import { t } from '../src/i18n/az'
 import { api, type BoardRow } from '../src/lib/api'
 import { useAuth } from '../src/lib/auth'
+import { errorMessage } from '../src/lib/errorMsg'
 import { useSubjects } from '../src/lib/queries'
 import { colors, font, radius, space } from '../src/theme'
 
@@ -17,6 +19,8 @@ export default function Board() {
   const subjects = useSubjects()
   const [subject, setSubject] = useState<string | null>(null)
   const q = useQuery({ queryKey: ['board', subject], queryFn: () => api.board(subject ?? undefined) })
+  // Gözlənilməz formalı cavabda (siyahı sahəsi yoxdur) ekran çökməsin (D-304).
+  const top = q.data?.top ?? []
 
   return (
     <Screen back title="">
@@ -29,11 +33,14 @@ export default function Board() {
         {(subjects.data ?? []).map((s) => <Chip key={s.id} label={s.name} selected={subject === s.id} onPress={() => setSubject(s.id)} />)}
       </View>
       {q.isLoading && <Loading />}
-      <ErrorBox message={q.error ? (q.error as Error).message : null} onRetry={() => q.refetch()} />
+      <ErrorBox message={q.error ? errorMessage(q.error) : null} onRetry={() => q.refetch()} />
       {q.data && (
         <>
-          {q.data.top.length === 0 && <P dim>{t.board.empty}</P>}
-          {q.data.top.map((r, i) => <Row key={i} r={r} />)}
+          {top.length === 0 && !q.error ? (
+            <Empty icon="trophy" title={t.board.empty} sub={t.board.emptySub} action={t.board.emptyAction}
+              onAction={() => router.navigate('/subjects')} testID="board-empty" headingLevel={2} />
+          ) : null}
+          {top.map((r, i) => <Row key={i} r={r} />)}
           {q.data.me && q.data.me.rank === null && (
             <Card testID="board-me" tone="gold">
               <P>{t.board.you}</P>

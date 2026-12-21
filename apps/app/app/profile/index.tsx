@@ -104,7 +104,7 @@ function ProfileStats({
             <View style={styles.streakRow} accessible accessibilityLabel={streakLabel}>
               <MilestoneIcon kind="streak" />
               <View style={styles.streakCol}>
-                <H level={3}>{streakTitle}</H>
+                <H level={2} look={3}>{streakTitle}</H>
                 <P dim small>{streakLongest}</P>
               </View>
             </View>

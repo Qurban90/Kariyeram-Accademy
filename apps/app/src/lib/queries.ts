@@ -1,9 +1,12 @@
 /** Birbaşa (RLS ilə qorunan) oxumalar. Suallar burada YOXDUR: onlar yalnız Edge API-dən gəlir. */
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useFocusEffect } from 'expo-router'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from './api'
 import { useAuth } from './auth'
 import { supabase } from './supabase'
 import { dbFailure } from './errorMsg'
+import { noteNet, noteRead, readOutcome, useForeground } from './online'
 
 export interface Subject { id: string; name: string; sort: number }
 export interface Topic { id: string; subject_id: string; name: string; sort: number; free: boolean }
@@ -20,7 +23,10 @@ export interface Venue { id: string; name: string; kind: 'classroom' | 'hall'; s
 async function rows<T>(p: PromiseLike<{ data: unknown; error: { message: string; code?: string } | null; status?: number }>): Promise<T> {
   const { data, error, status } = await p
   // Xam ingiliscə mətn ("TypeError: Failed to fetch") ekrana çıxmasın: kodlu ApiFailure (D-302).
-  if (error) throw dbFailure({ ...error, status })
+  const failure = error ? dbFailure({ ...error, status }) : null
+  // Bağlantı göstəricisi (D-303): HTTP cavabı → onlayn, şəbəkə xətası → şübhə/oflayn.
+  noteNet(readOutcome(error, status, failure?.code === 'network'))
+  if (failure) throw failure
   return data as T
 }
 
@@ -99,18 +105,68 @@ export function hasAccess(enr: Enrollment[] | undefined, subject: string, now = 
   return undefined
 }
 
-export const useLiveSessions = () => useQuery({
-  queryKey: ['live-sessions'],
-  refetchInterval: 30_000,
-  queryFn: () => rows<LiveSession[]>(
-    supabase.from('live_sessions')
-      .select('id, title, description, starts_at, ends_at, state, access, subject_id, host_id, venue_id, venues(name, kind, door_label, capacity)')
-      .in('state', ['scheduled', 'live'])
-      .gte('ends_at', new Date(Date.now() - 3600_000).toISOString())
-      .order('starts_at')
-      .limit(50),
-  ),
-})
+/**
+ * Canlı dərs siyahısının sorğu ritmi (D-603). Birbaşa REST oxumadır (PostgREST, RLS), Edge funksiyası deyil: funksiya
+ * həddinə düşmür. Yenə də boşuna getməsin: yalnız siyahını göstərən ekran fokusdadırsa və tətbiq ön plandadırsa,
+ * 60 saniyədən bir (əvvəl 30 s, həm də Əsas tab yaddaşda qaldığı üçün bütün seans boyu). Fokusa/ön plana qayıdışda
+ * siyahı `staleMs`-dən köhnədirsə dərhal yenilənir: dərsin başlamasını gözləyən tələbə onu ən gec ~1 dəqiqəyə görür.
+ */
+export const LIVE_POLL = { intervalMs: 60_000, staleMs: 45_000 } as const
+
+/**
+ * Fokus/ön plana qayıdışda yeniləmək lazımdırmı (saf). Son CƏHD (uğurlu və ya xətalı) `staleMs`-dən köhnədirsə və ya
+ * heç cəhd olmayıbsa. Xəta vaxtı da sayılır: oflaynda tablar arasında tez keçid hər dəfə yeni sorğu göndərmir.
+ */
+export function liveRefreshOnReturn(dataUpdatedAt: number, now: number, errorUpdatedAt = 0): boolean {
+  const last = Math.max(dataUpdatedAt || 0, errorUpdatedAt || 0)
+  return last <= 0 || now - last >= LIVE_POLL.staleMs
+}
+
+/** Sorğunun ritm parametrləri (saf): yalnız ekran fokusda və tətbiq ön plandadırsa 60 s-dən bir; köhnəlmə 45 s. */
+export function livePollOptions(running: boolean) {
+  return {
+    refetchInterval: running ? LIVE_POLL.intervalMs : (false as const),
+    refetchIntervalInBackground: false,
+    staleTime: LIVE_POLL.staleMs,
+  }
+}
+
+const LIVE_KEY = ['live-sessions'] as const
+
+export function useLiveSessions() {
+  const [focused, setFocused] = useState(false)
+  useFocusEffect(useCallback(() => {
+    setFocused(true)
+    return () => setFocused(false)
+  }, []))
+  const foreground = useForeground()
+  const running = focused && foreground
+  const qc = useQueryClient()
+  const q = useQuery({
+    queryKey: LIVE_KEY,
+    ...livePollOptions(running),
+    queryFn: () => rows<LiveSession[]>(
+      supabase.from('live_sessions')
+        .select('id, title, description, starts_at, ends_at, state, access, subject_id, host_id, venue_id, venues(name, kind, door_label, capacity)')
+        .in('state', ['scheduled', 'live'])
+        .gte('ends_at', new Date(Date.now() - 3600_000).toISOString())
+        .order('starts_at')
+        .limit(50),
+    ),
+  })
+  // Ekrana (tab dəyişəndə ekran yaddaşda qalır, yenidən montaj olmur) və ya ön plana qayıdış: köhnədirsə dərhal yenilə.
+  // Vaxtlar render-də yox, burada keşdən oxunur: hər 60 s-lik sorğu Əsas ekranı əlavə render etməsin.
+  const was = useRef(running)
+  const { refetch } = q
+  useEffect(() => {
+    if (running && !was.current) {
+      const st = qc.getQueryState(LIVE_KEY)
+      if (liveRefreshOnReturn(st?.dataUpdatedAt ?? 0, Date.now(), st?.errorUpdatedAt ?? 0)) void refetch({ cancelRefetch: false })
+    }
+    was.current = running
+  }, [running, refetch, qc])
+  return q
+}
 
 /** Şəxsi gündəlik: müəllim/admin aal2 sessiyasında RLS başqalarının sətirlərinə də icazə verir, ona görə sahib süzgəci məcburidir. */
 export const useDiary = () => {
@@ -137,9 +193,11 @@ export interface ActiveSession { id: string; subject_id: string; mode: string; c
 export const useActiveSession = () => useQuery({
   queryKey: ['active-session'],
   queryFn: async () => {
-    const { data, error } = await supabase.from('test_sessions')
+    const { data, error, status } = await supabase.from('test_sessions')
       .select('id, subject_id, mode, cursor, total, started_at, time_limit_s')
       .eq('state', 'active').order('started_at', { ascending: false }).limit(1)
+    // Bağlantı göstəricisi (D-303): yalnız bildirir; xəta mətni və təkrar qaydası dəyişmir (`rows()`-a keçirilmədi).
+    noteRead(error, status)
     if (error) throw dbFailure(error)
     return ((data ?? [])[0] as ActiveSession | undefined) ?? null
   },

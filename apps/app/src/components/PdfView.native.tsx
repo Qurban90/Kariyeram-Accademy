@@ -25,7 +25,8 @@ export function PdfView({ data, name }: { data: ArrayBuffer; name: string }) {
       fileRef.current = f
       if (f.exists) f.delete()
       f.create()
-      f.write(new Uint8Array(data))
+      // `write` asinxrondur (expo-file-system 58): gözləmədən paylaşsaq, boş və ya yarımçıq fayl gedər.
+      await f.write(new Uint8Array(data))
       if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(f.uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: name })
       else setErr(t.library.openFailed)
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)) }

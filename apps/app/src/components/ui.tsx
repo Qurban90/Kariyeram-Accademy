@@ -13,13 +13,14 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { t } from '../i18n/az'
 import { useTourTarget, type TourTarget } from '../lib/tour'
 import { StatusBar } from 'expo-status-bar'
-import { font, fx, fxOf, radius, roomColors, space, touch, type, type Palette } from '../theme'
+import { font, fx, fxOf, radius, space, touch, type, type Palette } from '../theme'
 import { ProfileAvatar } from './Avatar'
 import { Icon, type IconName } from './Icon'
 import { PULSE, enter, springCurve } from './Motion'
 import { KeyboardFocusContext, useKeyboardScroll } from './KeyboardScroll'
 import { Text } from './Text'
 import { usePalette, useSheet } from './Theme'
+import { ALL_EDGES, NO_BOTTOM_EDGES, edgesBelowBanner, useTopInsetTaken } from './topInset'
 
 export { Icon, type IconName } from './Icon'
 export { Text } from './Text'
@@ -98,10 +99,15 @@ export function Pulse({ beat, children, style }: { beat: unknown; children: Reac
 
 /* ───────────────────────── Konteynerlər ───────────────────────── */
 
-export function Screen({ children, scroll = true, title, titleLabel, back, right, padded = true, glow, tab, avatar, dock, keyboard, band, top, collapse }: {
+export function Screen({ children, scroll = true, title, titleLabel, titleHeading = true, back, right, padded = true, glow, tab, avatar, dock, keyboard, band, top, collapse }: {
   children: ReactNode; scroll?: boolean; title?: string; back?: boolean | (() => void); right?: ReactNode; padded?: boolean
   /** Başlığın ekran oxuyucusu üçün mətni (məs. "1 / 3" əvəzinə "Sual 1, cəmi 3"). */
   titleLabel?: string
+  /**
+   * Başlıq sətri ekranın h1-idirmi (defolt bəli). `false`: sətir adi mətndir (məs. "1 / 5" addım sayğacı),
+   * h1-i ekranın öz başlığı verir. Yalnız adi başlıq sətrinə aiddir (`band`/`avatar`/`top` yox).
+   */
+  titleHeading?: boolean
   /** Yuxarıdan düşən fənər işığı: giriş və məktəb zalı kimi "qarşılama" ekranları üçün. */
   glow?: boolean
   /** Tab ekranı: alt təhlükəsiz sahəni tab paneli tutur. */
@@ -129,7 +135,9 @@ export function Screen({ children, scroll = true, title, titleLabel, back, right
   const colors = usePalette()
   const s = useSheet(makeS)
   const insets = useSafeAreaInsets()
-  const activeKeyboard = Boolean(keyboard && scroll && Platform.OS !== 'web')
+  // Oflayn zolağı görünəndə yuxarı təhlükəsiz sahəni o tutur: ekran onu ikinci dəfə əlavə etmir (native SafeAreaView kontekstə baxmır).
+  const topTaken = useTopInsetTaken()
+  const activeKeyboard =Boolean(keyboard && scroll && Platform.OS !== 'web')
   const { scrollRef, onInputFocus, onScroll, onContentSizeChange } = useKeyboardScroll(activeKeyboard)
   // Yığılan başlıq: sürüşmə məsafəsi UI axınında oxunur (Reanimated), başlıq və xətt ona görə dəyişir.
   // (Scroll handler, ref yox: ref yalnız `collapse` ekranında qoşulur, digər ekranlarda boş ref xəbərdarlıq verirdi.)
@@ -142,13 +150,13 @@ export function Screen({ children, scroll = true, title, titleLabel, back, right
   const body = <View style={[padded && s.pad, scroll ? { gap: space.lg, flexGrow: 1 } : { gap: space.lg, flex: 1, minHeight: 0 }]}>{children}</View>
   if (collapse && band !== undefined && top === undefined && scroll && !activeKeyboard) {
     return (
-      <SafeAreaView role={MAIN} style={[s.screen, { backgroundColor: colors.band }]} edges={tab ? ['top', 'left', 'right'] : ['top', 'left', 'right', 'bottom']}>
+      <SafeAreaView role={MAIN} style={[s.screen, { backgroundColor: colors.band }]} edges={edgesBelowBanner(topTaken, tab ? NO_BOTTOM_EDGES : ALL_EDGES)}>
         <StatusBar style="dark" />
         <View style={[s.band, { paddingBottom: 0, zIndex: 1 }]}>
           <View style={s.tabHeader}>
             {avatar ? <ProfileAvatar /> : null}
             <RA.View style={[{ flex: 1, transformOrigin: 'left center' }, titleAnim]}>
-              <Text accessibilityRole="header" {...headingLevel(1)} numberOfLines={1} style={[s.tabTitle, { color: colors.onBand }]}>{title}</Text>
+              {title ? <Text accessibilityRole="header" {...headingLevel(1)} numberOfLines={1} style={[s.tabTitle, { color: colors.onBand }]}>{title}</Text> : null}
             </RA.View>
             {right}
           </View>
@@ -169,7 +177,7 @@ export function Screen({ children, scroll = true, title, titleLabel, back, right
     )
   }
   return (
-    <SafeAreaView role={MAIN} style={[s.screen, (band !== undefined || top !== undefined) && { backgroundColor: colors.band }]} edges={tab || top !== undefined ? ['top', 'left', 'right'] : ['top', 'left', 'right', 'bottom']}>
+    <SafeAreaView role={MAIN} style={[s.screen, (band !== undefined || top !== undefined) && { backgroundColor: colors.band }]} edges={edgesBelowBanner(topTaken, tab || top !== undefined ? NO_BOTTOM_EDGES : ALL_EDGES)}>
       <StatusBar style="dark" />
       {top !== undefined ? (
         <View style={s.topBand}>{top}</View>
@@ -177,7 +185,7 @@ export function Screen({ children, scroll = true, title, titleLabel, back, right
         <View style={s.band}>
           <View style={s.tabHeader}>
             {avatar ? <ProfileAvatar /> : null}
-            <Text accessibilityRole="header" {...headingLevel(1)} numberOfLines={1} style={[s.tabTitle, { color: colors.onBand }]}>{title}</Text>
+            {title ? <Text accessibilityRole="header" {...headingLevel(1)} numberOfLines={1} style={[s.tabTitle, { color: colors.onBand }]}>{title}</Text> : <View style={{ flex: 1 }} />}
             {right}
           </View>
           {band ? <View style={s.bandBody}>{band}</View> : null}
@@ -185,7 +193,7 @@ export function Screen({ children, scroll = true, title, titleLabel, back, right
       ) : avatar && tab ? (
         <View style={s.tabHeader}>
           <ProfileAvatar />
-          <Text accessibilityRole="header" {...headingLevel(1)} numberOfLines={1} style={s.tabTitle}>{title}</Text>
+          {title ? <Text accessibilityRole="header" {...headingLevel(1)} numberOfLines={1} style={s.tabTitle}>{title}</Text> : <View style={{ flex: 1 }} />}
           {right}
         </View>
       ) : (title || back) && (
@@ -199,7 +207,10 @@ export function Screen({ children, scroll = true, title, titleLabel, back, right
               <Icon name="back" size={22} />
             </Pressable>
           ) : <View style={{ width: touch }} />}
-          <Text style={s.headerTitle} numberOfLines={1} accessibilityRole="header" {...headingLevel(1)} accessibilityLabel={titleLabel}>{title}</Text>
+          {/* Başlıqsız ekranda (yalnız "geri") boş h1 çəkilmir: yer tutucu düzülüşü saxlayır, h1-i ekranın özü verir. */}
+          {!title ? <View style={{ flex: 1 }} /> : titleHeading ? (
+            <Text style={s.headerTitle} numberOfLines={1} accessibilityRole="header" {...headingLevel(1)} accessibilityLabel={titleLabel}>{title}</Text>
+          ) : <Text style={s.headerTitle} numberOfLines={1} accessibilityLabel={titleLabel}>{title}</Text>}
           <View style={{ minWidth: touch, alignItems: 'flex-end' }}>{right}</View>
         </View>
       )}
@@ -395,10 +406,15 @@ export function Sheet({ visible, onClose, title, children, testID }: { visible: 
 
 /* ───────────────────────── Mətn ───────────────────────── */
 
-export function H({ children, level = 1, style }: { children: ReactNode; level?: 1 | 2 | 3; style?: StyleProp<TextStyle> }) {
+/**
+ * Başlıq. `level` semantik səviyyədir (h1/h2/h3); `look` yalnız görünüşdür (defolt `level`): başlıq ardıcıllığı
+ * atlamasın deyə səviyyəni qaldıranda görünüş dəyişməsin (məs. üstündə h2 olmayan kiçik başlıq: `level={2} look={3}`).
+ */
+export function H({ children, level = 1, look, style }: { children: ReactNode; level?: 1 | 2 | 3; look?: 1 | 2 | 3; style?: StyleProp<TextStyle> }) {
   const colors = usePalette()
   const s = useSheet(makeS)
-  return <Text accessibilityRole="header" {...headingLevel(level)} style={[level === 1 ? s.h1 : level === 2 ? s.h2 : s.h3, style]}>{children}</Text>
+  const v = look ?? level
+  return <Text accessibilityRole="header" {...headingLevel(level)} style={[v === 1 ? s.h1 : v === 2 ? s.h2 : s.h3, style]}>{children}</Text>
 }
 export function P({ children, dim, style, small, testID }: { children: ReactNode; dim?: boolean; small?: boolean; style?: StyleProp<TextStyle>; testID?: string }) {
   const colors = usePalette()
@@ -737,25 +753,11 @@ export function Dock({ children }: { children: ReactNode }) {
   return <View style={[s.dock, s.dockPlain]}><View style={s.dockIn}>{children}</View></View>
 }
 
-/** Adı, faizi və zolağı olan göstərici (hazırlıq, mənimsəmə). Rəqəm zolaqla yanaşı yazılır: rəngə bağlı deyil. */
-export function Meter({ label, value, caption, testID }: { label: string; value: number; caption?: string; testID?: string }) {
-  const s = useSheet(makeS)
-  const v = Math.max(0, Math.min(100, Math.round(value)))
-  return (
-    <View style={{ gap: 6 }} testID={testID}>
-      <View style={s.meterHead}>
-        <Text style={s.label}>{label}</Text>
-        <Text style={s.meterValue}>{v}%</Text>
-      </View>
-      <Bar value={v} />
-      {caption ? <Text style={s.rowSub}>{caption}</Text> : null}
-    </View>
-  )
-}
-
 /** Boş vəziyyət: nə olduğunu deyir və bir əməl təklif edir (boş ekran çıxılmaz yer olmamalıdır). */
-export function Empty({ icon, title, sub, action, onAction, testID }: {
+export function Empty({ icon, title, sub, action, onAction, testID, headingLevel: level = 3 }: {
   icon: IconName; title: string; sub?: string; action?: string; onAction?: () => void; testID?: string
+  /** Başlıq səviyyəsi: üstündə h2 olmayan ekranda 2 ver ki, başlıq ardıcıllığı h1 → h3 atlamasın. */
+  headingLevel?: 2 | 3
 }) {
   const colors = usePalette()
   const s = useSheet(makeS)
@@ -763,7 +765,7 @@ export function Empty({ icon, title, sub, action, onAction, testID }: {
     <View style={s.empty} testID={testID}>
       <View style={s.rowIcon}><Icon name={icon} size={20} color={colors.goldBright} /></View>
       <View style={{ gap: 4 }}>
-        <H level={3}>{title}</H>
+        <H level={level} look={3}>{title}</H>
         {sub ? <P dim small>{sub}</P> : null}
       </View>
       {action && onAction ? <Button small variant="ghost" label={action} onPress={onAction} testID={testID ? `${testID}-action` : undefined} style={{ alignSelf: 'flex-start' }} /> : null}
@@ -850,8 +852,6 @@ const makeS = (colors: Palette) => {
   dockIn: { gap: space.md, maxWidth: 760 - space.lg * 2, width: '100%', alignSelf: 'center' },
   dockTitle: { color: colors.ivory, fontFamily: type.display, fontSize: 17, lineHeight: 23, letterSpacing: -0.2 },
   dockBtn: { minHeight: 54 },
-  meterHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: space.md },
-  meterValue: { color: colors.ivory, fontFamily: type.display, fontSize: font.h2, lineHeight: 26, fontVariant: ['tabular-nums'] },
   empty: { gap: space.md, padding: space.lg, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, borderStyle: 'dashed' },
 
   otpRow: { flexDirection: 'row', gap: space.sm },

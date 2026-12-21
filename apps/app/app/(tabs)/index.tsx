@@ -5,7 +5,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { router, useFocusEffect } from 'expo-router'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Pressable, StyleSheet, View } from 'react-native'
+import { Platform, Pressable, StyleSheet, View } from 'react-native'
 import { CoachMark, type TourStep } from '../../src/components/CoachMark'
 import { SyncPendingRow } from '../../src/components/GuestSync'
 import { BandMeter, BandPill, TopicPath } from '../../src/components/Learn'
@@ -14,6 +14,7 @@ import { Badge, Button, Chip, ErrorBox, Field, Group, ListRow, Loading, Screen, 
 import { t } from '../../src/i18n/az'
 import { useAuth } from '../../src/lib/auth'
 import { crumb } from '../../src/lib/diag'
+import { errorMessage } from '../../src/lib/errorMsg'
 import { daysUntil, maskDate, parseDate, useExamDate } from '../../src/lib/examDate'
 import { bySubject, nextStep, pathOf, readiness, reviewSize, type PathNode } from '../../src/lib/learning'
 import { progressFrom } from '../../src/lib/progress'
@@ -27,7 +28,8 @@ import { font, space, touch, type as fontType, type Palette } from '../../src/th
 
 /** Zolaqdakı nişanlar 32 px hündürdür: toxunma sahəsi 44-ə genişlənir, görünüş dəyişmir (D-704). */
 const PILL_HIT = { top: 6, bottom: 6 }
-import { errorMessage } from '../../src/lib/errorMsg'
+/** Mövzu yolunun başlığı 2-ci səviyyədir: ekranın 1-ci səviyyəli başlığı salamlamadır (`Screen title`). Səviyyə yalnız vebdə ötürülür. */
+const H2 = Platform.OS === 'web' ? { 'aria-level': 2 } : {}
 
 /** Lokal bitmiş tur statusunu serverə təkrar göndərməyin bir dəfəlik qoruyucusu. */
 let tourResent = false
@@ -196,7 +198,7 @@ export default function Home() {
       {pathSubject ? (
         <View style={{ gap: space.md }}>
           <View style={st.pathHead}>
-            <Text accessibilityRole="header" style={st.pathTitle} numberOfLines={1}>{t.path.title(name(pathSubject))}</Text>
+            <Text accessibilityRole="header" {...H2} style={st.pathTitle} numberOfLines={1}>{t.path.title(name(pathSubject))}</Text>
             <Pressable testID={`door-${pathSubject}`} accessibilityRole="link" accessibilityLabel={t.path.openRoom} style={{ minHeight: touch, justifyContent: 'center' }}
               onPress={() => router.push({ pathname: '/room/[subject]', params: { subject: pathSubject } })}>
               <Text style={st.link}>{t.path.openRoom}</Text>

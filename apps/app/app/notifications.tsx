@@ -157,7 +157,8 @@ export default function NotificationsScreen() {
   const { mutate: markRead } = read
 
   const items = useMemo(
-    () => q.data?.pages.flatMap((p) => p.items) ?? [],
+    // Gözlənilməz formalı səhifədə (`items` yoxdur) ekran çökməsin (D-304).
+    () => q.data?.pages.flatMap((p) => p?.items ?? []) ?? [],
     [q.data],
   )
 
@@ -317,7 +318,8 @@ const makeStyles = (colors: Palette) => StyleSheet.create({
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: colors.gold,
+    // Oxunmamış nişanı məna daşıyır: bəzək qızılısı (`gold`) açıq qızılı sətirdə 1.8:1 idi, `goldBright` 4.8:1-dir (D-701).
+    backgroundColor: colors.goldBright,
     flexShrink: 0,
   },
   col: {

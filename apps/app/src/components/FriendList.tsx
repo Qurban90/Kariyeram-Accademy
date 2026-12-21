@@ -61,7 +61,8 @@ export function FriendList({
   }, [badCursor, isFetching, kind, refetch])
 
   const items = useMemo<FriendItem[]>(
-    () => data?.pages.flatMap((p) => p.items) ?? [],
+    // Gözlənilməz formalı səhifədə (`items` yoxdur) dost siyahısı çökməsin (D-304).
+    () => data?.pages.flatMap((p) => p?.items ?? []) ?? [],
     [data],
   )
 

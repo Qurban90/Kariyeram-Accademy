@@ -90,8 +90,8 @@ Bu qaydalar səthi, şablon ekranların qarşısını alır. Yeni ekran və ya k
 
 ## Dizayn sistemi (dəyişmə, genişləndir)
 
-- Mənbə: `apps/app/src/theme.ts`. Bir işıqlı palitra (ADR 0013, krem-qızılı): krem fon, ağımtıl kart, tünd qəhvəyi mətn, qızılı başlıq zolağı (`band`). `roomColors` köhnə ad kimi eyni palitranı göstərir. Əsas düymə həmişə tünddür (`btn`); qızılı yalnız zolaq, irəliləyiş və seçimdir. Fənn rəngi: `subjectColor`.
-- Komponentlər yalnız `apps/app/src/components/ui.tsx`-dən: `Screen` (`tab`, `dock`), `Section`, `Card`, `Group`, `ListRow`, `SelectRow`, `Sheet` (modal), `Button`, `Chip`, `Segmented`, `Field`, `Badge`, `Stat`, `Bar`, `Meter`, `StepDock`, `Dock`, `Empty`. Kart içində kart qoyma.
+- Mənbə: `apps/app/src/theme.ts`. Bir işıqlı palitra (ADR 0013, krem-qızılı): krem fon, ağımtıl kart, tünd qəhvəyi mətn, qızılı başlıq zolağı (`band`). Palitra bir obyektdir: `colors` (köhnə `roomColors` adı silinib). Əsas düymə həmişə tünddür (`btn`); qızılı yalnız zolaq, irəliləyiş və seçimdir. Fənn rəngi: `subjectColor`.
+- Komponentlər yalnız `apps/app/src/components/ui.tsx`-dən: `Screen` (`tab`, `dock`), `Section`, `Card`, `Group`, `ListRow`, `SelectRow`, `Sheet` (modal), `Button`, `Chip`, `Segmented`, `Field`, `Badge`, `Stat`, `Bar`, `StepDock`, `Dock`, `Empty`. Kart içində kart qoyma.
 - Figma faylı (tokenlər, komponentlər, altı ekran; ünvan və vəziyyət `docs/AI_HANDOFF.md`-də) koddan sonra gəlir: mənbə həmişə `theme.ts` və `ui.tsx`-dir.
 - Rəng: komponent daxilində `usePalette()`, stil cədvəli `useSheet(makeStyles)`. Sabit hex yazma.
 - Mətn: `react-native`-in `Text`-i yox, `src/components/Text.tsx` (şrift çəkisini düzgün fayla çevirir). Şrift: yalnız Hanken Grotesk (başlıqlar qalın); Fraunces işlənmir.

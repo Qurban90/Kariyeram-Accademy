@@ -7,7 +7,7 @@
  */
 import { useState } from 'react'
 import type { BottomTabBarProps } from 'expo-router/js-tabs'
-import { Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native'
+import { Platform, Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native'
 import RA from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { t } from '../i18n/az'
@@ -29,6 +29,12 @@ import { errorMessage } from '../lib/errorMsg'
 const PILL_W = 60
 const PILL_H = 30
 const PILL_TOP = 8
+
+/**
+ * Vebdə tab zolağı naviqasiya nahiyəsidir (`<nav>`, D-703): ekran oxuyucusu onu nahiyələr siyahısında adı ilə tapır.
+ * Native-də rol ötürülmür: TalkBack/VoiceOver davranışı (tablist) dəyişmir.
+ */
+const NAV = Platform.OS === 'web' ? { role: 'navigation' as const, 'aria-label': t.tabs.navA11y } : {}
 
 /** ADR 0013: Əsas, Fənlər, Sınaq, Təkrar, Profil. Bülleten və Paket marşrutları qalır, amma tab deyil (Profildən açılır). */
 const TABS: Record<string, { icon: IconName; label: string }> = {
@@ -99,7 +105,7 @@ export function TabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
   const barH = compact ? 52 : 66
 
   return (
-    <View style={[s.bar, { paddingBottom: insets.bottom }]}>
+    <View {...NAV} style={[s.bar, { paddingBottom: insets.bottom }]}>
       <RA.View style={[s.inner, { height: barH, transitionProperty: 'height', transitionDuration: 200, transitionTimingFunction: 'ease-out' }]}
         accessibilityRole="tablist" onLayout={onInnerLayout}>
         {innerWidth > 0 && activeIdx >= 0 ? (

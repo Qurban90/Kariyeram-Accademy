@@ -3,14 +3,14 @@
  * Komponentlər rəngi `usePalette()`, stilləri `useSheet(makeStyles)` ilə alır.
  */
 import { createContext, useContext, type ReactNode } from 'react'
-import { colors, roomColors, type Palette } from '../theme'
+import { colors, type Palette } from '../theme'
 
 const Ctx = createContext<Palette>(colors)
 
 export const usePalette = (): Palette => useContext(Ctx)
 
 export function RoomTheme({ children }: { children: ReactNode }) {
-  return <Ctx.Provider value={roomColors}>{children}</Ctx.Provider>
+  return <Ctx.Provider value={colors}>{children}</Ctx.Provider>
 }
 
 const cache = new WeakMap<object, Map<Palette, unknown>>()

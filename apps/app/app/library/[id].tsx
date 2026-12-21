@@ -6,7 +6,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useLocalSearchParams } from 'expo-router'
 import { useState } from 'react'
-import { Pressable, StyleSheet, View } from 'react-native'
+import { Platform, Pressable, StyleSheet, View } from 'react-native'
 import { Text } from '../../src/components/Text'
 import { useScreenGuard } from '../../src/components/ScreenGuard'
 import { PdfView } from '../../src/components/PdfView'
@@ -18,6 +18,8 @@ import { t } from '../../src/i18n/az'
 import { font, radius, space, touch, type as fontType, type Palette } from '../../src/theme'
 
 const SIZES = [16, 18, 21] as const
+/** Konspektdəki "§" bölmə başlıqları 2-ci səviyyədir: 1-ci səviyyə konspektin adıdır (`Screen title`). Səviyyə yalnız vebdə ötürülür. */
+const H2 = Platform.OS === 'web' ? { 'aria-level': 2 } : {}
 
 function LibraryTextInner() {
   const colors = usePalette()
@@ -38,7 +40,7 @@ function LibraryTextInner() {
   ) : undefined
   return (
     <View style={{ flex: 1, backgroundColor: colors.night }}>
-      <Screen back title={q.data?.title ?? title ?? ''} right={aa}>
+      <Screen back title={q.data?.title || title || t.library.text} right={aa}>
         {(q.isLoading || pdf.isLoading) && <Loading label={isPdf ? t.library.preparing : undefined} />}
         <ErrorBox message={q.error ? (q.error as Error).message : null} onRetry={() => q.refetch()} />
         <ErrorBox message={pdf.error ? (pdf.error as Error).message : null} onRetry={() => pdf.refetch()} />
@@ -46,7 +48,7 @@ function LibraryTextInner() {
         {q.data?.body ? (
           <View style={{ gap: space.md }} testID="library-body">
             {blocks(q.data.body).map((b, i) => b.kind === 'h' ? (
-              <Text key={i} accessibilityRole="header" selectable={false} style={[st.h, { fontSize: fs + 4, lineHeight: (fs + 4) * 1.3 }]}>{b.text}</Text>
+              <Text key={i} accessibilityRole="header" {...H2} selectable={false} style={[st.h, { fontSize: fs + 4, lineHeight: (fs + 4) * 1.3 }]}>{b.text}</Text>
             ) : (
               <Text key={i} selectable={false} style={[st.p, { fontSize: fs, lineHeight: Math.round(fs * 1.65) }]}>{b.text}</Text>
             ))}

@@ -19,7 +19,7 @@ export default function Room() {
   const enr = useEnrollments()
   const [dock, setDock] = useState<ReactNode>(null)
 
-  if (subjects.isLoading) return <Screen back title=""><Loading /></Screen>
+  if (subjects.isLoading) return <Screen back title={t.tabs.subjects}><Loading /></Screen>
 
   const name = (subjects.data ?? []).find((s) => s.id === subject)?.name ?? ''
   const access = hasAccess(enr.data, subject)
@@ -31,7 +31,7 @@ export default function Room() {
         <View style={styles.head} testID="room-head">
           <SubjectTile id={subject} size={48} />
           <View style={{ flex: 1, gap: 2 }}>
-            <H level={2}>{name}</H>
+            <H level={1} look={2}>{name}</H>
             {note ? <P dim small>{note}</P> : null}
           </View>
         </View>

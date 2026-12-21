@@ -4,7 +4,7 @@
  * `ui.tsx`-dən asılıdır (`ui.tsx` bu faylı idxal etmir).
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { AccessibilityInfo, Pressable, StyleSheet, View } from 'react-native'
+import { AccessibilityInfo, Platform, Pressable, StyleSheet, View } from 'react-native'
 import { t } from '../i18n/az'
 import { tapSelect } from '../lib/haptics'
 import { copyText } from '../lib/native'
@@ -53,11 +53,15 @@ export function PremiumTick({ size = 16 }: { size?: 14 | 16 }) {
   )
 }
 
-/** İstifadəçinin adı, paket nişanı, rol və "Sən" etiketi bir sətirdə. */
-export function NameLine({ card, level = 3, me }: { card: UserCard; level?: 2 | 3; me?: boolean }) {
+/**
+ * İstifadəçinin adı, paket nişanı, rol və "Sən" etiketi bir sətirdə. `h1`: sətir ekranın 1-ci səviyyəli başlığıdır
+ * (başqasının profili: ekranın başlıq sətri boşdur, adın özü başlıqdır). `level` yalnız ölçüdür.
+ */
+export function NameLine({ card, level = 3, me, h1 }: { card: UserCard; level?: 2 | 3; me?: boolean; h1?: boolean }) {
   const s = useSheet(makeStyles)
+  const heading = h1 ? { accessibilityRole: 'header' as const, ...(Platform.OS === 'web' ? { 'aria-level': 1 } : {}) } : {}
   return (
-    <View style={s.nameLine} accessible accessibilityLabel={cardLabel(card)}>
+    <View style={s.nameLine} accessible accessibilityLabel={cardLabel(card)} {...heading}>
       <Text numberOfLines={1} style={[s.nameBase, level === 2 ? s.nameL2 : s.nameL3]}>
         {card.name}
       </Text>

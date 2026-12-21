@@ -8,6 +8,7 @@ import { errorText } from '../i18n/az'
 import { setAppStatus } from './appStatus'
 import { getDeviceId } from './device'
 import { getNavSegment } from './nav'
+import { noteNet, wasAborted } from './online'
 import { attemptsFor, authGoneEvidence, deleteAccountStep, isRetriable } from './retry'
 import type { TopicProgress } from './learning'
 // Yalnız tip (iş vaxtı dövri asılılıq yoxdur): Dalğa 3 tipləri social.ts-dədir.
@@ -57,10 +58,16 @@ async function request(route: string, body: Record<string, unknown>, anon = fals
         signal: ctrl.signal,
       })
     } catch (e) {
-      throw new ApiFailure((e as Error).name === 'AbortError' ? 'timeout' : 'network', 0)
+      // Telefonda `expo/fetch` ləğvdə adı `Error` olan xəta atır: vaxt aşımını öz siqnalımızdan tanıyırıq.
+      const aborted = wasAborted(e, ctrl.signal)
+      // Bağlantı göstəricisi (D-303): yalnız şəbəkə xətası sübutdur; vaxt aşımı yavaş şəbəkə də ola bilər.
+      if (!aborted) noteNet('fail')
+      throw new ApiFailure(aborted ? 'timeout' : 'network', 0)
     } finally {
       clearTimeout(timer)
     }
+    // İstənilən HTTP cavabı (xəta kodu olsa da) internetin olduğunu göstərir.
+    noteNet('ok')
     // 401: token serverdə etibarsızdır — bir dəfə yenilə və təkrarla; alınmırsa çıxış (Gate girişə aparır).
     if (res.status === 401 && attempt === 0 && !anon) {
       // Gate 3: API-nin səbəbi (`user_not_found` = hesab silinib) yenilənmədən əvvəl oxunur; gövdə zədəlidirsə səbəb yoxdur.

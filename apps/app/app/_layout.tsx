@@ -16,6 +16,7 @@ import { configError } from '../src/config'
 import { AuthProvider, useAuth } from '../src/lib/auth'
 import { checkAppConfig, useAppStatus } from '../src/lib/appStatus'
 import { MfaChallenge, useMfaState } from '../src/components/Mfa'
+import { OfflineBanner } from '../src/components/OfflineBanner'
 import { crumb, installCrashCapture, useCrash } from '../src/lib/diag'
 import { WELCOME_KEY, markWelcomeSeen } from '../src/lib/guest'
 import { setNavSegment } from '../src/lib/nav'
@@ -32,6 +33,14 @@ const PUBLIC = new Set(['sign-in', 'welcome'])
 const OPEN = new Set(['account-delete', 'legal'])
 // Kök naviqasiya yığınının ortaq parametrləri (başlıqsız, tünd fon, sağdan keçid).
 const STACK_OPTIONS = { headerShown: false, contentStyle: { backgroundColor: colors.board }, animation: 'slide_from_right' } as const
+
+/**
+ * Gate-in gözləmə ekranı `Screen` içindədir (təhlükəsiz sahə, kənar boşluğu): çılpaq `Loading` status panelinin və
+ * kəsiyin altına düşürdü (oflayn soyuq açılışda postgrest GET təkrarları ilə ~7 s). Başlıqsız `Screen` başlıq çəkmir.
+ */
+function GateLoading() {
+  return <Screen><Loading /></Screen>
+}
 
 /** Marşrut qoruyucusu: sessiya → razılıq → məktəb. */
 function Gate() {
@@ -102,7 +111,7 @@ function Gate() {
       </Screen>
     )
   }
-  if (!ready) return <Loading />
+  if (!ready) return <GateLoading />
   if (session && mfa.ready && mfa.needsStepUp) {
     return <MfaChallenge onDone={() => { void mfa.recheck() }} onSignOut={() => { void signOutEverywhere('local').catch(() => signOut().catch(() => {})).then(() => router.replace('/sign-in')) }} />
   }
@@ -113,13 +122,13 @@ function Gate() {
       </Screen>
     )
   }
-  if (!session && welcomeSeen === null) return <Loading />
+  if (!session && welcomeSeen === null) return <GateLoading />
   // Marşrut hədəflə uyğun deyilsə Stack qurulmur: səhv ekranın bir anlıq açılıb bağlanması (və Android-də
   // screens fragment çöküşü) baş vermir. Yönləndirmə yuxarıdaki effect-dədir.
   const routeOk = !session
     ? PUBLIC.has(first)
     : !!profile && (!profile.onboarded_at ? first === 'onboarding' : !PUBLIC.has(first))
-  if (!routeOk) return <Loading />
+  if (!routeOk) return <GateLoading />
   return <Stack screenOptions={STACK_OPTIONS} />
 }
 
@@ -175,7 +184,7 @@ export default function RootLayout() {
         <AuthProvider>
           <View style={{ flex: 1, backgroundColor: colors.board }}>
             <StatusBar style="dark" />
-            <Gate />
+            <OfflineBanner><Gate /></OfflineBanner>
           </View>
         </AuthProvider>
       </QueryClientProvider>

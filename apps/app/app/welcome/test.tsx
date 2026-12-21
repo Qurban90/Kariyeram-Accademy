@@ -130,7 +130,7 @@ function GuestTestInner() {
   if (phase === 'loading') {
     return (
       <View style={st.root}>
-        <Screen back={back} title="">
+        <Screen back={back} title={t.test.title}>
           <Loading label={t.guest.loading} />
         </Screen>
       </View>
@@ -144,7 +144,7 @@ function GuestTestInner() {
       <View style={st.root}>
         <Screen
           back={back}
-          title=""
+          title={t.test.title}
           dock={(
             <Dock>
               <Button
