@@ -68,8 +68,13 @@ select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000019a1
 do $$
 begin
   perform tests.ok((select show_in_feed from public.profiles where id = '00000000-0000-0000-0000-0000000019a1'), 'klient: öz sətrinin yeni sütunlarını oxuyur');
-  update public.profiles set username = 'oğurlanmış', is_private = true where id = '00000000-0000-0000-0000-0000000019a1';
-  perform tests.ok(not found, 'klient: profili birbaşa dəyişə bilmir (RLS)');
+  -- 20261220000010 (D-106)-dan bəri UPDATE icazəsi də yoxdur: cəhd 0 sətir (RLS) əvəzinə 42501 verir. İkisi də "dəyişə bilmir".
+  begin
+    update public.profiles set username = 'oğurlanmış', is_private = true where id = '00000000-0000-0000-0000-0000000019a1';
+    perform tests.ok(not found, 'klient: profili birbaşa dəyişə bilmir (RLS)');
+  exception when insufficient_privilege then
+    perform tests.ok(true, 'klient: profili birbaşa dəyişə bilmir (icazə yoxdur)');
+  end;
 end $$;
 reset role;
 

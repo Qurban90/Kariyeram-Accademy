@@ -14,6 +14,31 @@ export function bodyLimitFor(route: string): number {
 }
 
 /**
+ * Hər API cavabına qoyulan təhlükəsizlik başlıqları: brauzer cavabın növünü təxmin etmir (nosniff), cavab çərçivədə
+ * (iframe) açılmır və keşlənmir (cavablar istifadəçiyə məxsusdur; bütün marşrutlar POST-dur, `public/*` də
+ * IP limitli və gündəlik dəyişən cavab verir, ona görə keşlənən marşrut yoxdur).
+ */
+export const SECURITY_HEADERS: Readonly<Record<string, string>> = Object.freeze({
+  'x-content-type-options': 'nosniff',
+  'x-frame-options': 'DENY',
+  'referrer-policy': 'no-referrer',
+  'cache-control': 'no-store',
+})
+
+/**
+ * `api` funksiyasının bütün cavabları (uğur, xəta, OPTIONS, 413, çökmə) üçün başlıqlar. Təhlükəsizlik başlıqları
+ * CORS-dan SONRA yazılır: heç bir CORS dəyəri onları əvəz edə bilməz.
+ */
+export function apiHeaders(origin: string, allowed: string[], rid: string): Record<string, string> {
+  return { ...corsHeaders(origin, allowed), ...SECURITY_HEADERS, 'content-type': 'application/json', 'x-request-id': rid }
+}
+
+/** Fayl cavabı (su nişanlı PDF): eyni başlıqlar, yalnız növ və fayl adı dəyişir. */
+export function fileHeaders(base: Record<string, string>, contentType: string, filename: string): Record<string, string> {
+  return { ...base, 'content-type': contentType, 'content-disposition': `inline; filename="${filename.replace(/[^\w.-]/g, '_')}"`, ...SECURITY_HEADERS }
+}
+
+/**
  * CORS: APP_ORIGINS verilməyibsə ACAO başlığı ÜMUMİYYƏTLƏ göndərilmir (native tətbiqə CORS lazım deyil,
  * brauzer deploy-u siyahını açıq verir). Naməlum origin üçün də ACAO yoxdur — '*' və ya origins[0] əks olunmur.
  */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bodyLimitFor, corsHeaders, MAX_BODY, MAX_BODY_AVATAR, MAX_BODY_LIBRARY, readBody } from './http.ts'
+import { apiHeaders, bodyLimitFor, corsHeaders, fileHeaders, MAX_BODY, MAX_BODY_AVATAR, MAX_BODY_LIBRARY, readBody, SECURITY_HEADERS } from './http.ts'
 
 const req = (body: string | null, headers: Record<string, string> = {}) =>
   new Request('https://x.example/api/answer', { method: 'POST', body, headers })
@@ -56,5 +56,36 @@ describe('gövdə limiti', () => {
     })
     const r = new Request('https://x.example/api/staff/library/add', { method: 'POST', body: stream, duplex: 'half' } as RequestInit)
     expect(await readBody(r, 100 * 1024)).toBeNull() // 120 KB > 100 KB
+  })
+})
+
+describe('təhlükəsizlik başlıqları (SECURITY_HEADERS)', () => {
+  it('hər API cavabı: nosniff, çərçivə qadağası, referrer yox, keş yox', () => {
+    expect(SECURITY_HEADERS).toEqual({
+      'x-content-type-options': 'nosniff',
+      'x-frame-options': 'DENY',
+      'referrer-policy': 'no-referrer',
+      'cache-control': 'no-store',
+    })
+  })
+  it('apiHeaders: JSON cavab, sorğu ID-si, CORS (icazəli origin) və bütün təhlükəsizlik başlıqları', () => {
+    const h = apiHeaders('https://app.example', ['https://app.example'], 'rid-1')
+    expect(h).toMatchObject({ ...SECURITY_HEADERS, 'content-type': 'application/json', 'x-request-id': 'rid-1', 'Access-Control-Allow-Origin': 'https://app.example' })
+    const anon = apiHeaders('https://evil.example', ['https://app.example'], 'rid-2')
+    expect(anon['Access-Control-Allow-Origin']).toBeUndefined()
+    expect(anon).toMatchObject(SECURITY_HEADERS)
+    // OPTIONS (preflight) və xəta cavabları eyni obyekti işlədir: Response-a düşəndə də başlıqlar qalır.
+    const r = new Response(null, { headers: h })
+    for (const [k, v] of Object.entries(SECURITY_HEADERS)) expect(r.headers.get(k)).toBe(v)
+  })
+  it('fileHeaders: PDF cavabı da nosniff/no-store saxlayır; fayl adı başlığı poza bilmir', () => {
+    const base = apiHeaders('', [], 'rid-3')
+    const h = fileHeaders(base, 'application/pdf', 'konspekt.pdf')
+    expect(h).toMatchObject({ ...SECURITY_HEADERS, 'content-type': 'application/pdf', 'content-disposition': 'inline; filename="konspekt.pdf"', 'x-request-id': 'rid-3' })
+    expect(fileHeaders(base, 'application/pdf', 'a"; x=\r\nb.pdf')['content-disposition']).toBe('inline; filename="a___x___b.pdf"')
+    expect(fileHeaders({ ...base, 'cache-control': 'public, max-age=60' }, 'application/pdf', 'k.pdf')['cache-control']).toBe('no-store')
+  })
+  it('SECURITY_HEADERS dəyişdirilə bilmir (dondurulub)', () => {
+    expect(Object.isFrozen(SECURITY_HEADERS)).toBe(true)
   })
 })

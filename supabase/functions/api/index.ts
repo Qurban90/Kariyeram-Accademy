@@ -9,7 +9,8 @@ import { suspendedGate } from '../_shared/admin.ts'
 import { cachedConfig, configGate } from '../_shared/config.ts'
 import { mfaGate } from '../_shared/mfa.ts'
 import { deleteAuthUser, getAppConfig, lookupUser, restAvatars, restDb, restStorage, setAuthBan } from '../_shared/supabase.ts'
-import { bodyLimitFor, corsHeaders, readBody } from '../_shared/http.ts'
+import { apiHeaders, bodyLimitFor, fileHeaders, readBody } from '../_shared/http.ts'
+import { describeError } from '../_shared/logsafe.ts'
 import { handlePublic, isPublicRoute, MAX_BODY_PUBLIC } from '../_shared/public.ts'
 
 const env = (k: string) => Deno.env.get(k) ?? ''
@@ -37,14 +38,28 @@ const origins = env('APP_ORIGINS').split(',').map((s) => s.trim()).filter(Boolea
 const log = (level: 'info' | 'warn' | 'error', msg: string, data: Record<string, unknown>) =>
   console.log(JSON.stringify({ level, msg, ...data, at: new Date().toISOString() }))
 
+const routeOf = (req: Request) => new URL(req.url).pathname.split('/api/')[1] ?? ''
+type Reply = (body: unknown, status?: number) => Response
+
 Deno.serve(async (req) => {
   const rid = req.headers.get('x-request-id')?.slice(0, 64) || crypto.randomUUID()
-  const headers = { ...corsHeaders(req.headers.get('origin') ?? '', origins), 'content-type': 'application/json', 'x-request-id': rid, 'cache-control': 'no-store' }
-  const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers })
+  const headers = apiHeaders(req.headers.get('origin') ?? '', origins, rid)
+  const reply: Reply = (body, status = 200) => new Response(JSON.stringify(body), { status, headers })
+  try {
+    return await handle(req, rid, headers, reply)
+  } catch (e) {
+    // try-dan kənarda qalan çökmə (məs. GoTrue sorğusunun vaxtı bitdi): Deno-nun başlıqsız 500-ü yox,
+    // eyni təhlükəsizlik/CORS başlıqları, sorğu ID-si və təmizlənmiş jurnal sətri.
+    log('error', 'api_crash', { rid, route: routeOf(req), ...describeError(e) })
+    return reply({ error: 'internal', requestId: rid }, 500)
+  }
+})
+
+async function handle(req: Request, rid: string, headers: Record<string, string>, reply: Reply): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response(null, { headers })
   if (req.method !== 'POST') return reply({ error: 'method' }, 405)
 
-  const route = new URL(req.url).pathname.split('/api/')[1] ?? ''
+  const route = routeOf(req)
   // Texniki iş və minimum versiya: auth-dan əvvəl (ucuz, keşlənir), ki texniki işdə GoTrue-ya da yük getməsin.
   const cfg = await appConfig()
   const blocked = configGate(route, cfg, req.headers.get('x-app-version'))
@@ -57,7 +72,7 @@ Deno.serve(async (req) => {
       return reply({ error: e.code, requestId: rid }, e.status)
     }
     if (e instanceof SyntaxError) return reply({ error: 'bad_json', requestId: rid }, 400)
-    log('error', 'api_crash', { rid, route, err: String(e).slice(0, 300) })
+    log('error', 'api_crash', { rid, route, ...describeError(e) })
     return reply({ error: 'internal', requestId: rid }, 500)
   }
 
@@ -104,10 +119,10 @@ Deno.serve(async (req) => {
     // Fayl cavabı (su nişanlı PDF): JSON deyil, baytlar; keşlənmir, çünki hər tələbənin nüsxəsi fərqlidir.
     if (out && typeof out === 'object' && '__file' in out) {
       const f = (out as { __file: { bytes: Uint8Array; contentType: string; filename: string } }).__file
-      return new Response(new Uint8Array(f.bytes), { status: 200, headers: { ...headers, 'content-type': f.contentType, 'content-disposition': `inline; filename="${f.filename}"`, 'x-content-type-options': 'nosniff' } })
+      return new Response(new Uint8Array(f.bytes), { status: 200, headers: fileHeaders(headers, f.contentType, f.filename) })
     }
     return reply(out)
   } catch (e) {
     return fail(e, started)
   }
-})
+}

@@ -8,18 +8,29 @@ export interface SupaConfig {
   timeoutMs?: number
 }
 
-async function call(cfg: SupaConfig, path: string, init: { method: string; headers?: Record<string, string>; body?: string | Uint8Array<ArrayBuffer> }) {
+type CallInit = { method: string; headers?: Record<string, string>; body?: string | Uint8Array<ArrayBuffer> }
+
+async function call(cfg: SupaConfig, path: string, init: CallInit) {
+  const { r, done } = await callOpen(cfg, path, init)
+  done()
+  return r
+}
+
+/** `call` kimi, amma timeout gövdə oxunana qədər qüvvədə qalır: çağıran gövdəni oxuyub `done()` çağırır. */
+async function callOpen(cfg: SupaConfig, path: string, init: CallInit): Promise<{ r: Response; done: () => void }> {
   const ctl = new AbortController()
   const t = setTimeout(() => ctl.abort(), cfg.timeoutMs ?? 8000)
   try {
-    return await fetch(`${cfg.url}${path}`, {
+    const r = await fetch(`${cfg.url}${path}`, {
       method: init.method,
       headers: { apikey: cfg.serviceKey, authorization: `Bearer ${cfg.serviceKey}`, 'content-type': 'application/json', ...init.headers },
       body: init.body,
       signal: ctl.signal,
     })
-  } finally {
+    return { r, done: () => clearTimeout(t) }
+  } catch (e) {
     clearTimeout(t)
+    throw e
   }
 }
 
@@ -116,6 +127,35 @@ export interface StorageDeps {
   download(path: string): Promise<Uint8Array>
   signUpload(path: string): Promise<{ path: string; token: string }>
   remove(path: string): Promise<void>
+  /**
+   * Faylın ilk ən çox `n` baytı, HƏMİŞƏ 0-cı baytdan (Range sorğusu, bütün fayl yaddaşa yüklənmir) və ümumi ölçüsü
+   * (bilinmirsə null). `bytes.byteLength` həqiqətən oxunan bayt sayıdır (boş və ya qısa ola bilər).
+   * Fayl yoxdursa null. Başqa hər gözlənilməz cavab (204, 0-dan başlamayan 206, tanınmayan 400, 5xx, timeout) xəta atır.
+   * D-112: yüklənmiş PDF-in məzmun yoxlaması.
+   */
+  head(path: string, n: number): Promise<{ bytes: Uint8Array; size: number | null } | null>
+  /** `library_items`-də bu yola istinad edən sətir varmı (service_role ilə REST; bilinmirsə xəta atır). */
+  referenced(path: string): Promise<boolean>
+}
+
+/** Cavab gövdəsindən ən çox `n` bayt oxuyur, qalanını oxumadan axını bağlayır (server Range-i nəzərə almasa da). */
+async function readPrefix(r: Response, n: number): Promise<Uint8Array> {
+  const out = new Uint8Array(n)
+  let got = 0
+  if (!r.body) return out.subarray(0, 0)
+  const reader = r.body.getReader()
+  try {
+    while (got < n) {
+      const { done, value } = await reader.read()
+      if (done || !value) break
+      const take = Math.min(value.byteLength, n - got)
+      out.set(value.subarray(0, take), got)
+      got += take
+    }
+  } finally {
+    await reader.cancel().catch(() => {})
+  }
+  return out.subarray(0, got)
 }
 
 export function restStorage(cfg: SupaConfig, bucket: string): StorageDeps {
@@ -137,6 +177,54 @@ export function restStorage(cfg: SupaConfig, bucket: string): StorageDeps {
     async remove(path) {
       const r = await call(cfg, `/storage/v1/object/${bucket}`, { method: 'DELETE', body: JSON.stringify({ prefixes: [path] }) })
       if (!r.ok) throw new Error(`storage remove: ${r.status}`)
+    },
+    async head(path, n) {
+      // Timeout gövdə oxunana qədər işləyir (yalnız başlıqlara qədər yox): ilişib qalan gövdə də kəsilir.
+      const { r, done } = await callOpen(cfg, `/storage/v1/object/${bucket}/${p(path)}`, { method: 'GET', headers: { range: `bytes=0-${n - 1}` } })
+      try {
+        const drop = () => r.body?.cancel().catch(() => {})
+        if (r.status === 404) { await drop(); return null }
+        // Köhnə Storage "obyekt yoxdur"u 400 ilə qaytarır ({"statusCode":"404","error":"not_found",...}); başqa 400 xətadır.
+        if (r.status === 400) {
+          const text = new TextDecoder().decode(await readPrefix(r, 512))
+          if (/not.?found/i.test(text)) return null
+          throw new Error(`storage head: 400`)
+        }
+        // 416: aralıq ödənilə bilmir (fayl boşdur): 0 bayt oxunub, ölçü "bytes */0"-dan (yoxdursa bilinmir).
+        if (r.status === 416) {
+          await drop()
+          const total = r.headers.get('content-range')?.match(/^bytes \*\/(\d+)$/)?.[1]
+          return { bytes: new Uint8Array(0), size: total ? Number(total) : null }
+        }
+        if (r.status === 206) {
+          // Yalnız 0-cı baytdan başlayan aralıq qəbul olunur ("bytes 0-1023/52000"; ölçü bilinmirsə "/*").
+          const m = r.headers.get('content-range')?.match(/^bytes 0-\d+\/(\d+|\*)$/)
+          if (!m) { await drop(); throw new Error('storage head: 206 bad range') }
+          return { bytes: await readPrefix(r, n), size: m[1] === '*' ? null : Number(m[1]) }
+        }
+        if (r.status === 200) {
+          // Range nəzərə alınmayıb: gövdə faylın əvvəlidir; ölçü Content-Length (sıxılmış gövdədə bilinmir).
+          const len = r.headers.get('content-length')
+          const size = len && /^\d+$/.test(len) && !r.headers.get('content-encoding') ? Number(len) : null
+          return { bytes: await readPrefix(r, n), size }
+        }
+        // 204 və başqa hər cavab: gözlənilməzdir, "0 bayt oxundu" sayılmır.
+        await drop()
+        throw new Error(`storage head: ${r.status}`)
+      } finally {
+        done()
+      }
+    },
+    async referenced(path) {
+      const { r, done } = await callOpen(cfg, `/rest/v1/library_items?select=id&storage_path=eq.${encodeURIComponent(path)}&limit=1`, { method: 'GET' })
+      try {
+        if (!r.ok) { await r.body?.cancel().catch(() => {}); throw new Error(`library_items lookup: ${r.status}`) }
+        const rows = (await r.json()) as unknown
+        if (!Array.isArray(rows)) throw new Error('library_items lookup: bad body')
+        return rows.length > 0
+      } finally {
+        done()
+      }
     },
   }
 }

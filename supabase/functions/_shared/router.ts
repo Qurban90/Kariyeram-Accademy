@@ -110,7 +110,7 @@ export const routes: Record<string, Handler> = {
   'staff/library/upload-url': (c, b) => library.uploadUrl(c.db, c.storage, c.userId, str(b, 'subject', 1, 40)!),
   'staff/library/add': (c, b) => {
     const kind = oneOf(b, 'kind', ['text', 'pdf'])!
-    return library.add(c.db, c.userId, {
+    return library.add(c.db, c.storage, c.userId, {
       subject: str(b, 'subject', 1, 40)!, topic: b.topic ? uuid(b, 'topic') : undefined, title: str(b, 'title', 1, 140)!, kind,
       free: bool(b, 'free')!, body: kind === 'text' ? str(b, 'body', 1, 200_000)! : undefined,
       path: kind === 'pdf' ? str(b, 'path', 5, 200)! : undefined, bytes: int(b, 'bytes', 1, 15 * 1024 * 1024, true),

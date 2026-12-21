@@ -116,9 +116,12 @@ begin
                               and pg_get_expr(x.polqual, x.polrelid) ~ '_staff_aal_ok'),
                      'struktur: ' || r.relname || '.' || r.polname || ' məhdudlaşdırıcı aal siyasəti ilə bağlıdır');
   end loop;
-  perform tests.ok(not has_function_privilege('anon', 'public._live_is_host_own(uuid,uuid)', 'execute')
-                   and has_function_privilege('authenticated', 'public._live_is_host_own(uuid,uuid)', 'execute'),
-                   '_live_is_host_own: anon yox, authenticated (RLS) var');
+  -- 20261220000010 (D-105): siyasətlər ID-ni auth.uid()-dən götürən `_my_live_is_host_own(session)`-ı işlədir;
+  -- başqasının ID-si ilə çağırılan `_live_is_host_own(uuid,uuid)` klientə bağlıdır (test 45).
+  perform tests.ok(not has_function_privilege('anon', 'public._my_live_is_host_own(uuid)', 'execute')
+                   and has_function_privilege('authenticated', 'public._my_live_is_host_own(uuid)', 'execute')
+                   and not has_function_privilege('authenticated', 'public._live_is_host_own(uuid,uuid)', 'execute'),
+                   '_my_live_is_host_own: anon yox, authenticated (RLS) var; _live_is_host_own klientə bağlı');
 end $$;
 
 rollback;
