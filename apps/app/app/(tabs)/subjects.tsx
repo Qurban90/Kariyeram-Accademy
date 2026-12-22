@@ -12,7 +12,7 @@ import { Badge, Dock, ErrorBox, Icon, Loading, Screen, Text, usePalette, useShee
 import { t } from '../../src/i18n/az'
 import { FADING, bySubject, pathOf } from '../../src/lib/learning'
 import { useProgress, useSubjects, useTopics } from '../../src/lib/queries'
-import { font, radius, space, subjectColor, type Palette } from '../../src/theme'
+import { font, fxOf, radius, space, subjectColor, type Palette } from '../../src/theme'
 
 export default function Subjects() {
   const colors = usePalette()
@@ -81,7 +81,7 @@ export default function Subjects() {
 
 const makeSt = (colors: Palette) => StyleSheet.create({
   lead: { color: colors.onBand, fontSize: font.small, lineHeight: 20 },
-  card: { backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.line, padding: space.lg, gap: space.md, boxShadow: '0px 1px 2px rgba(43,31,10,0.06), 0px 6px 16px rgba(43,31,10,0.07)' },
+  card: { backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.line, padding: space.lg, gap: space.md, boxShadow: fxOf(colors).cardShadow },
   head: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   name: { flex: 1, color: colors.ivory, fontSize: font.body, fontWeight: '700' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },

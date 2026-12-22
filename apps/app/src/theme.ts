@@ -109,7 +109,7 @@ export const font = {
 /** Toxunma hədəfi ən azı 44×44 (iOS HIG, WCAG 2.5.5). */
 export const touch = 44
 
-export const motion = { fast: 120, base: 200, slow: 360 } as const
+export const motion = { fast: 90, base: 140, slow: 200 } as const
 
 /** Təkrar işlənən işıq və kölgə effektləri (RN 0.88 və veb: backgroundImage, boxShadow). */
 export const fx = {

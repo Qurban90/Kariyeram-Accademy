@@ -13,7 +13,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { t } from '../i18n/az'
 import { useTourTarget, type TourTarget } from '../lib/tour'
 import { StatusBar } from 'expo-status-bar'
-import { font, fx, fxOf, radius, space, touch, type, type Palette } from '../theme'
+import { font, fxOf, motion, radius, space, touch, type, type Palette } from '../theme'
 import { ProfileAvatar } from './Avatar'
 import { Icon, type IconName } from './Icon'
 import { PULSE, enter, springCurve } from './Motion'
@@ -61,7 +61,7 @@ function syncInert() {
  * Vebdə pəncərə açıq olanda arxa plan `inert` olur: Tab, siçan və ekran oxuyucusu arxadakı ekrana keçmir.
  * Tab dövrü, Esc ilə bağlanma və bağlananda fokusun açan düyməyə qayıtması react-native-web 0.21 `Modal`-ındadır
  * (ModalFocusTrap, ModalContent); bu qarmaq yalnız arxa planı gizlədir. `inert` fokus qayıtmazdan əvvəl götürülür:
- * `visible` false olan kimi təmizlənir, Modal isə fokusu solma animasiyasından sonra qaytarır.
+ * `visible` false olan kimi təmizlənir, Modal isə fokusu növbəti çəkilişdə (pəncərə DOM-dan çıxanda) qaytarır.
  */
 function useInertBackground(visible: boolean, ref: RefObject<ComponentRef<typeof View> | null>) {
   useEffect(() => {
@@ -91,7 +91,7 @@ export function Pulse({ beat, children, style }: { beat: unknown; children: Reac
     setN((x) => x + 1)
   }, [beat])
   return (
-    <RA.View key={n} style={[style, n > 0 && { animationName: PULSE, animationDuration: '280ms', animationTimingFunction: 'ease-out' }]}>
+    <RA.View key={n} style={[style, n > 0 && { animationName: PULSE, animationDuration: motion.base, animationTimingFunction: 'ease-out' }]}>
       {children}
     </RA.View>
   )
@@ -362,7 +362,7 @@ export function ToggleRow({ title, sub, value, onChange, busy, disabled, testID 
       </View>
       <View style={[s.toggleTrack, { backgroundColor: value ? colors.btn : colors.lineControl, alignItems: busy ? 'center' : 'flex-start' }]}>
         {busy ? <ActivityIndicator size="small" color={colors.onBtn} /> : (
-          <RA.View style={[s.toggleKnob, { transform: [{ translateX: value ? 18 : 0 }], transitionProperty: 'transform', transitionDuration: 220, transitionTimingFunction: springCurve }]} />
+          <RA.View style={[s.toggleKnob, { transform: [{ translateX: value ? 18 : 0 }], transitionProperty: 'transform', transitionDuration: motion.base, transitionTimingFunction: springCurve }]} />
         )}
       </View>
     </Pressable>
@@ -383,13 +383,15 @@ export function Sheet({ visible, onClose, title, children, testID }: { visible: 
   const wide = width >= 640
   const scrimRef = useRef<ComponentRef<typeof View>>(null)
   useInertBackground(visible, scrimRef)
-  // Fokusu səhnələmə: fon tündləşir (Modal fade), pəncərə giriş bloku ilə aşağıdan qalxır (`enter.sheet`).
+  // Hərəkət birdir (ADR 0014, vaxt büdcəsi): Modal-ın öz solması yoxdur, fon və pəncərə eyni anda, `ENTER_MS` ərzində gəlir.
+  // Bağlanma dərhaldır: istifadəçi qərarını verib, gözləməməlidir.
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
+    <Modal visible={visible} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
       <KeyboardFocusContext.Provider value={null}>
         <View ref={scrimRef} style={[s.scrim, wide ? { justifyContent: 'center', alignItems: 'center', padding: space.xl } : { justifyContent: 'flex-end' }]}>
+          <RA.View entering={enter.fade()} pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: colors.overlay }]} />
           <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityRole="button" accessibilityLabel={t.common.close} />
-          <RA.View entering={wide ? enter.up() : enter.sheet()} testID={testID} style={[s.sheet, wide ? s.sheetWide : s.sheetNarrow]} accessibilityViewIsModal role="dialog" aria-modal aria-label={title}>
+          <RA.View entering={enter.sheet()} testID={testID} style={[s.sheet, wide ? s.sheetWide : s.sheetNarrow]} accessibilityViewIsModal role="dialog" aria-modal aria-label={title}>
             {!wide ? <View style={s.grabber} /> : null}
             <View style={s.sheetHead}>
               <H level={2} style={{ flex: 1 }}>{title}</H>
@@ -434,7 +436,7 @@ export function Button({ label, onPress, variant = 'primary', disabled, loading,
   const colors = usePalette()
   const s = useSheet(makeS)
   const off = disabled || loading
-  const fg = variant === 'primary' ? colors.onBtn : variant === 'danger' ? '#FFFFFF' : colors.ivory
+  const fg = variant === 'primary' ? colors.onBtn : variant === 'danger' ? colors.onBtn : colors.ivory
   return (
     <Pressable
       testID={testID} accessibilityRole="button" accessibilityLabel={label} aria-disabled={!!off} aria-busy={!!loading} disabled={!!off}
@@ -472,7 +474,7 @@ export function HoldButton({ label, hint, onConfirm, variant = 'primary', disabl
     return () => { alive = false }
   }, [])
   const off = !!(disabled || loading)
-  const fg = variant === 'primary' ? colors.onBtn : '#FFFFFF'
+  const fg = colors.onBtn
   const start = () => {
     if (off || reader) return
     setHolding(true)
@@ -489,8 +491,8 @@ export function HoldButton({ label, hint, onConfirm, variant = 'primary', disabl
         onPressIn={start} onPressOut={stop} onPress={reader && !off ? onConfirm : undefined}
         style={[s.btn, s[`btn_${variant}`], off && s.btnOff, { overflow: 'hidden' }]}>
         <RA.View pointerEvents="none" style={[StyleSheet.absoluteFill, {
-          backgroundColor: 'rgba(255,255,255,0.22)', width: holding ? '100%' : '0%',
-          transitionProperty: 'width', transitionDuration: holding ? ms : 180, transitionTimingFunction: holding ? 'linear' : 'ease-out',
+          backgroundColor: `${colors.onBtn}38`, width: holding ? '100%' : '0%',
+          transitionProperty: 'width', transitionDuration: holding ? ms : motion.base, transitionTimingFunction: holding ? 'linear' : 'ease-out',
         }]} />
         {loading ? <ActivityIndicator color={fg} /> : <Text style={[s.btnTxt, { color: fg }]}>{label}</Text>}
       </Pressable>
@@ -679,14 +681,15 @@ export function Loading({ label = t.common.loading }: { label?: string }) {
 /* ───────────────────────── Vidjetlər ───────────────────────── */
 
 type Tone = 'neutral' | 'gold' | 'ok' | 'bad' | 'trap' | 'live' | 'warn'
+/** Çərçivə və fon tonları palitradan çıxır: `59` = 35%, `14` = 8% qatılıq (#RRGGBBAA). */
 const toneOf = (colors: Palette): Record<Tone, { fg: string; bg: string; line: string }> => ({
   neutral: { fg: colors.ivoryDim, bg: 'transparent', line: colors.lineStrong },
   gold: { fg: colors.goldBright, bg: colors.goldWash, line: colors.goldLine },
-  ok: { fg: colors.ok, bg: colors.okWash, line: 'rgba(36,102,63,0.35)' },
-  bad: { fg: colors.bad, bg: colors.badWash, line: 'rgba(166,52,38,0.35)' },
-  warn: { fg: colors.warn, bg: 'rgba(154,85,22,0.08)', line: 'rgba(154,85,22,0.35)' },
-  trap: { fg: colors.trap, bg: 'rgba(110,68,166,0.08)', line: 'rgba(110,68,166,0.35)' },
-  live: { fg: '#FFFFFF', bg: colors.badSolid, line: colors.live },
+  ok: { fg: colors.ok, bg: colors.okWash, line: `${colors.ok}59` },
+  bad: { fg: colors.bad, bg: colors.badWash, line: `${colors.bad}59` },
+  warn: { fg: colors.warn, bg: `${colors.warn}14`, line: `${colors.warn}59` },
+  trap: { fg: colors.trap, bg: `${colors.trap}14`, line: `${colors.trap}59` },
+  live: { fg: colors.onBtn, bg: colors.badSolid, line: colors.live },
 })
 
 export function Badge({ label, tone = 'neutral', icon, dot, testID }: { label: string; tone?: Tone; icon?: IconName; dot?: boolean; testID?: string }) {
@@ -803,7 +806,7 @@ const makeS = (colors: Palette) => {
   toggleTrack: { width: 44, height: 26, borderRadius: 13, padding: 3, justifyContent: 'center', flexShrink: 0 },
   toggleKnob: { width: 20, height: 20, borderRadius: 10, backgroundColor: colors.surfaceTop },
 
-  scrim: { flex: 1, backgroundColor: colors.overlay },
+  scrim: { flex: 1 },
   sheet: { backgroundColor: colors.surfaceTop, borderColor: colors.lineStrong, borderWidth: 1, padding: space.xl, gap: space.lg, maxHeight: '88%', boxShadow: f.lift },
   sheetNarrow: { borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, borderBottomWidth: 0, paddingTop: space.md, paddingBottom: space.xxl },
   sheetWide: { borderRadius: radius.xl, width: '100%', maxWidth: 460 },
@@ -844,7 +847,7 @@ const makeS = (colors: Palette) => {
   inputFocus: { borderColor: colors.goldBright, boxShadow: f.focusRing },
   err: { color: colors.bad, fontSize: font.small },
   hint: { color: colors.ivoryFaint, fontSize: font.tiny },
-  errBox: { flexDirection: 'row', alignItems: 'center', gap: space.md, backgroundColor: colors.badWash, borderColor: 'rgba(166,52,38,0.35)', borderWidth: 1, borderRadius: radius.md, padding: space.md },
+  errBox: { flexDirection: 'row', alignItems: 'center', gap: space.md, backgroundColor: colors.badWash, borderColor: `${colors.bad}59`, borderWidth: 1, borderRadius: radius.md, padding: space.md },
 
   badge: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', borderWidth: 1, borderRadius: 6, paddingHorizontal: 10, paddingVertical: 4 },
   bar: { height: 6, borderRadius: radius.pill, backgroundColor: colors.line, overflow: 'hidden' },

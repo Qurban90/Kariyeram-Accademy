@@ -143,11 +143,11 @@ function ResultInner() {
         <IconButton testID="result-close" icon="x" label={t.common.back} onPress={toRoom} />
         <Text style={st.heading} numberOfLines={2} accessibilityRole="header">{heading}</Text>
       </View>
-      <RA.View entering={enter.pop(120)} style={st.scoreRow} accessible accessibilityLabel={`${r.correct} / ${r.total}. ${t.done.percent(Math.round(r.percent))}`}>
+      <RA.View entering={enter.pop()} style={st.scoreRow} accessible accessibilityLabel={`${r.correct} / ${r.total}. ${t.done.percent(Math.round(r.percent))}`}>
         <Text style={st.score} testID="score">{r.correct}</Text>
         <Text style={st.scoreOf}>{exam ? t.done.examOf(r.total) : t.done.of(r.total)}</Text>
       </RA.View>
-      <RA.View entering={enter.up(320)} style={st.pills}>
+      <RA.View entering={enter.up(50)} style={st.pills}>
         <BandPill testID="percent" icon="target" label={t.done.percent(Math.round(r.percent))} />
         {streak > 0 ? <BandPill dark icon="flame" label={t.path.streakPill(streak)} /> : null}
       </RA.View>

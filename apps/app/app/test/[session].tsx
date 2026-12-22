@@ -21,7 +21,8 @@ import { findKonspekt } from '../../src/lib/konspekt'
 import { useLibrary, useSubjects, useTopics } from '../../src/lib/queries'
 import { font, radius, space, touch, type Palette } from '../../src/theme'
 
-type Phase = 'loading' | 'asking' | 'sending' | 'feedback' | 'finishing' | 'blocked'
+/** `moving`: növbəti sual yüklənir, indiki sual (və rəy paneli) ekranda qalır; `loading` yalnız ekranda hələ sual olmayandadır. */
+type Phase = 'loading' | 'asking' | 'sending' | 'feedback' | 'moving' | 'finishing' | 'blocked'
 
 /**
  * Sualın çətinlik nişanı ("Asan / Orta / Çətin") hələlik gizlidir (D-404): bazadakı sualların 99,4%-i "Orta" işarələnib,
@@ -106,11 +107,12 @@ function TestRunnerInner() {
   }, [q, session, finish])
 
   const load = useCallback(async () => {
-    setPhase('loading'); setErr(null); setFb(null); setChosen(null); setReportSent(false)
+    // Sualdan suala keçiddə boş yüklənmə ekranı çəkilmir: cavab gələnə qədər indiki sual qalır, sonra hamısı bir dəfəyə dəyişir.
+    setPhase((p) => (p === 'loading' || p === 'blocked' ? 'loading' : 'moving')); setErr(null)
     try {
       const r = await api.next(session)
       if (r.done) { await finish(); return }
-      setQ(r)
+      setQ(r); setFb(null); setChosen(null); setReportSent(false)
       setLeft(r.time_left_s)
       // Mütləq son vaxt: fon vəziyyətində setTimeout dayansa da göstərici düzgün qalır.
       deadline.current = r.time_left_s === null ? null : Date.now() + r.time_left_s * 1000
@@ -168,7 +170,7 @@ function TestRunnerInner() {
   const close = () => (router.canGoBack() ? router.back() : router.replace('/'))
 
   // Yarıda çıxma təsdiqi: "Testdən çıx" düyməsi, Android geri düyməsi və geri sürüşdürmə pəncərəni açır.
-  guardOn.current = q !== null && (phase === 'asking' || phase === 'sending' || phase === 'feedback')
+  guardOn.current = q !== null && (phase === 'asking' || phase === 'sending' || phase === 'feedback' || phase === 'moving')
   const openLeave = useCallback(() => {
     setSheet('leave')
     if (subject && finishers === null) {
@@ -210,12 +212,13 @@ function TestRunnerInner() {
   if (!q) return null
 
   const exam = q.mode === 'exam'
-  const showResult = phase === 'feedback' && fb && typeof fb.correct === 'boolean'
+  const answered = fb !== null && (phase === 'feedback' || phase === 'moving')
+  const showResult = answered && typeof fb.correct === 'boolean'
   // Çoxfənli qarışıq testdə `subject` boşdur: bir fənnin adı yazılmır.
   const where = exam ? subjectName : topicRow?.name ?? (subject ? subjectName : t.mix.title)
   const log = examLog(session)
   const marked = exam && log.marks.has(q.position)
-  const done = Math.max(0, q.position - 1) + (phase === 'feedback' ? 1 : 0)
+  const done = Math.max(0, q.position - 1) + (answered ? 1 : 0)
 
   const top = (
     <>
@@ -242,14 +245,14 @@ function TestRunnerInner() {
 
   let dock
   if (showResult && fb && typeof fb.correct === 'boolean') {
-    dock = <FeedbackPanel fb={fb} q={q} blank={chosen === null} konspekt={konspekt} reportSent={reportSent}
+    dock = <FeedbackPanel fb={fb} q={q} blank={chosen === null} konspekt={konspekt} reportSent={reportSent} moving={phase === 'moving'}
       onReport={() => setReportOpen(true)} onNext={() => (fb.done ? finish() : load())} />
   } else if (exam) {
     dock = (
       <Dock>
         <View style={st.dockRow}>
           <Button testID="exam-palette" variant="ghost" icon="grid" label={t.run.palette} onPress={() => setSheet('palette')} style={st.side} />
-          <Button testID="confirm" label={q.position >= q.total ? t.run.results : t.run.next} loading={phase === 'sending'}
+          <Button testID="confirm" label={q.position >= q.total ? t.run.results : t.run.next} loading={phase === 'sending' || phase === 'moving'}
             onPress={() => (q.position >= q.total ? setSheet('finish') : submit(chosen))} style={st.main} />
         </View>
       </Dock>
@@ -259,7 +262,7 @@ function TestRunnerInner() {
       <Dock>
         <View style={st.dockRow}>
           <Button testID="skip" variant="ghost" label={t.test.skip} onPress={() => submit(null)} disabled={phase !== 'asking'} style={st.side} />
-          <Button testID="confirm" label={t.run.check} onPress={() => submit(chosen)} disabled={chosen === null} loading={phase === 'sending'} style={st.main} />
+          <Button testID="confirm" label={t.run.check} onPress={() => submit(chosen)} disabled={chosen === null} loading={phase === 'sending' || phase === 'moving'} style={st.main} />
         </View>
       </Dock>
     )
@@ -270,7 +273,8 @@ function TestRunnerInner() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.night }}>
-      <Screen top={top} dock={dock}>
+      {/* `key`: yeni sual həmişə yuxarıdan başlayır (sürüşmə yeri əvvəlki sualdan qalmır). */}
+      <Screen key={q.question_id} top={top} dock={dock}>
         {SHOW_LEVEL || (q.trap && !exam) || exam ? (
           <View style={st.meta}>
             {SHOW_LEVEL ? <Badge label={t.test.levels[q.level]} /> : null}
@@ -336,9 +340,9 @@ function TestRunnerInner() {
 }
 
 /** Cavabdan sonra altda açılan panel: düz = yaşıl başlıq; səhv və boş = neytral kart, düzgün cavab, izah, konspekt. */
-function FeedbackPanel({ fb, q, blank, konspekt, reportSent, onReport, onNext }: {
+function FeedbackPanel({ fb, q, blank, konspekt, reportSent, moving, onReport, onNext }: {
   fb: AnswerResult; q: Question; blank: boolean; konspekt: { id: string; title: string; kind: 'text' | 'pdf' } | null
-  reportSent: boolean; onReport: () => void; onNext: () => void
+  reportSent: boolean; moving: boolean; onReport: () => void; onNext: () => void
 }) {
   const colors = usePalette()
   const st = useSheet(makeSt)
@@ -380,7 +384,7 @@ function FeedbackPanel({ fb, q, blank, konspekt, reportSent, onReport, onNext }:
         ) : null}
         {reportSent ? <Text style={[st.law, { color: colors.ok }]}>{t.report.sent}</Text> : null}
       </ScrollView>
-      <Button testID="next" label={fb.done ? t.test.finish : t.run.cont} onPress={onNext} style={{ minHeight: 54 }} />
+      <Button testID="next" label={fb.done ? t.test.finish : t.run.cont} loading={moving} onPress={onNext} style={{ minHeight: 54 }} />
     </View>
   )
 }
