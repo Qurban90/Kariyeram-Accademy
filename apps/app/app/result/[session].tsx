@@ -27,7 +27,7 @@ import { pathOf } from '../../src/lib/learning'
 import { againBody, pickOf, sessionSubjects, subjectsLabel, type StartBody } from '../../src/lib/mix'
 import { msTitle } from '../../src/lib/milestones'
 import { isPremium } from '../../src/lib/premium'
-import { useEnrollments, useProgress, useSubjects, useTopics } from '../../src/lib/queries'
+import { refreshAfterTest, useEnrollments, useProgress, useSubjects, useTopics } from '../../src/lib/queries'
 import { rescheduleReminders } from '../../src/lib/reminderSync'
 import { useSettings } from '../../src/lib/settings'
 import { startTest, type TestOrigin } from '../../src/lib/startTest'
@@ -65,8 +65,8 @@ function ResultInner() {
       void invalidateAfter(qc, { kind: 'sessionFinish' })
         .then(() => rescheduleReminders(qc))
         .catch(() => {})
-      void progress.refetch()
-      void me.refetch()
+      // İrəliləyiş, gündəlik və yarımçıq sessiya bir dəfə yenilənir (profil `sessionFinish`-dədir).
+      void refreshAfterTest(qc)
       // Reklam: bitən test sayılır və tam ekran reklam əvvəlcədən yüklənir (göstərilməsi çıxışdadır).
       onTestFinished(premium)
     }
@@ -143,11 +143,11 @@ function ResultInner() {
         <IconButton testID="result-close" icon="x" label={t.common.back} onPress={toRoom} />
         <Text style={st.heading} numberOfLines={2} accessibilityRole="header">{heading}</Text>
       </View>
-      <RA.View entering={enter.pop(120)} style={st.scoreRow} accessible accessibilityLabel={`${r.correct} / ${r.total}. ${t.done.percent(Math.round(r.percent))}`}>
+      <RA.View entering={enter.pop()} style={st.scoreRow} accessible accessibilityLabel={`${r.correct} / ${r.total}. ${t.done.percent(Math.round(r.percent))}`}>
         <Text style={st.score} testID="score">{r.correct}</Text>
         <Text style={st.scoreOf}>{exam ? t.done.examOf(r.total) : t.done.of(r.total)}</Text>
       </RA.View>
-      <RA.View entering={enter.up(320)} style={st.pills}>
+      <RA.View entering={enter.up(50)} style={st.pills}>
         <BandPill testID="percent" icon="target" label={t.done.percent(Math.round(r.percent))} />
         {streak > 0 ? <BandPill dark icon="flame" label={t.path.streakPill(streak)} /> : null}
       </RA.View>

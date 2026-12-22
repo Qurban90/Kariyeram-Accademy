@@ -22,7 +22,7 @@ import { daysUntil, maskDate, parseDate, useExamDate } from '../../src/lib/examD
 import { lastMistakes, weekOf, weekSummary } from '../../src/lib/homeWeek'
 import { bySubject, nextStep, pathOf, readiness, reviewSize, type PathNode } from '../../src/lib/learning'
 import { bakuDate, progressFrom } from '../../src/lib/progress'
-import { useActiveSession, useDiary, useLiveSessions, useProgress, useSubjects, useTopics, type VoicedLesson } from '../../src/lib/queries'
+import { useActiveSession, useDiary, useFocusRefresh, useLiveSessions, useProgress, useSubjects, useTopics, type VoicedLesson } from '../../src/lib/queries'
 import { rescheduleReminders } from '../../src/lib/reminderSync'
 import { useMyProfile } from '../../src/lib/social'
 import { activeSubjects, subjectsLabel } from '../../src/lib/mix'
@@ -32,6 +32,9 @@ import { markTourDone, readTourFlag, shouldShowTour } from '../../src/lib/tourSt
 
 /** Yolda eyni anda göstərilən mövzu sayı ("buradasan"dan bir əvvəlki ilə başlayır). */
 const WINDOW = 6
+
+/** Testdən və ya başqa tabdan qayıdanda yenilənən məlumat (30 saniyədən təzədirsə sorğu getmir). */
+const FOCUS_KEYS = [['active-session'], ['progress'], ['diary'], ['profile', 'me']]
 
 /** Lokal bitmiş tur statusunu serverə təkrar göndərməyin bir dəfəlik qoruyucusu. */
 let tourResent = false
@@ -65,10 +68,8 @@ export default function Home() {
   ], [])
 
   // Testdən qayıdanda rəqəmlər təzələnir.
-  useFocusEffect(useCallback(() => {
-    void active.refetch(); void progress.refetch(); void diary.refetch(); void me.refetch()
-    void rescheduleReminders(qc)
-  }, [active.refetch, progress.refetch, diary.refetch, me.refetch, qc]))
+  useFocusRefresh(FOCUS_KEYS)
+  useFocusEffect(useCallback(() => { void rescheduleReminders(qc) }, [qc]))
 
   const rows = useMemo(() => progress.data ?? [], [progress.data])
   const list = useMemo(() => subjects.data ?? [], [subjects.data])

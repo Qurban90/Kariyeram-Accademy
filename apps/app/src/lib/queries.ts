@@ -1,5 +1,5 @@
 /** Birbaşa (RLS ilə qorunan) oxumalar. Suallar burada YOXDUR: onlar yalnız Edge API-dən gəlir. */
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query'
 import { useFocusEffect } from 'expo-router'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from './api'
@@ -166,6 +166,56 @@ export function useLiveSessions() {
     was.current = running
   }, [running, refetch, qc])
   return q
+}
+
+/** Tab fokusunda məlumat bu qədər təzədirsə yeniləmə getmir. */
+export const FOCUS_STALE_MS = 30_000
+
+interface FreshState { status: 'pending' | 'error' | 'success'; dataUpdatedAt: number; isInvalidated: boolean }
+
+/**
+ * Ekran fokusa qayıdanda sorğu yenilənməlidirmi (saf). Yalnız son UĞURLU cavab `staleMs`-dən təzədirsə yox:
+ * xəta, heç yüklənməmiş və köhnəlmiş sayılan (`invalidateQueries`, məs. testdən sonra) məlumat həmişə yenilənir.
+ */
+export function focusRefreshNeeded(s: FreshState, now: number, staleMs: number = FOCUS_STALE_MS): boolean {
+  return s.isInvalidated || s.status !== 'success' || now - s.dataUpdatedAt >= staleMs
+}
+
+/**
+ * Ekran fokusa gələndə verilən açarları (başlanğıcına görə) yeniləyir, amma yalnız lazım olanları (`focusRefreshNeeded`).
+ * Tablar yaddaşda qaldığı üçün əvvəl hər keçid bütün sorğuları təkrar göndərirdi. Eyni anda gedən sorğu təkrarlanmır
+ * (`cancelRefetch: false`), söndürülmüş və heç yerdə işlənməyən sorğulara toxunulmur. `keys` modul sabiti ola bilər və
+ * ya hər render-də yeni massiv: müqayisə məzmunla gedir.
+ */
+export function useFocusRefresh(keys: readonly QueryKey[], staleMs: number = FOCUS_STALE_MS): void {
+  const qc = useQueryClient()
+  const id = JSON.stringify(keys)
+  useFocusEffect(useCallback(() => { void refreshStale(qc, JSON.parse(id) as QueryKey[], staleMs) }, [qc, id, staleMs]))
+}
+
+/** `useFocusRefresh`-in React-siz hissəsi. */
+export async function refreshStale(qc: QueryClient, keys: readonly QueryKey[], staleMs: number = FOCUS_STALE_MS): Promise<void> {
+  const now = Date.now()
+  await Promise.all(keys.map((queryKey) => qc.refetchQueries(
+    { queryKey, type: 'active', predicate: (q) => focusRefreshNeeded(q.state, now, staleMs) },
+    { cancelRefetch: false },
+  )))
+}
+
+/** Test cavabının dəyişdiyi oxumalar: irəliləyiş, gündəlik və yarımçıq sessiya. */
+const TEST_KEYS: readonly QueryKey[] = [['progress'], ['diary'], ['active-session']]
+
+/**
+ * Test başlayıb və ya cavab göndərilib: məlumat köhnəlmiş sayılır, amma sorğu dərhal getmir (tələbə hələ testdədir).
+ * Növbəti fokus (`useFocusRefresh`) onu 30 saniyəni gözləmədən yeniləyir: "davam et" və rəqəmlər düzgün görünür.
+ */
+export async function markTestDataStale(qc: QueryClient): Promise<void> {
+  await Promise.all(TEST_KEYS.map((queryKey) => qc.invalidateQueries({ queryKey, refetchType: 'none' })))
+}
+
+/** Test bitib (nəticə alınıb): ekranda olan sorğular dərhal, bir dəfə yenilənir. */
+export async function refreshAfterTest(qc: QueryClient): Promise<void> {
+  await Promise.all(TEST_KEYS.map((queryKey) => qc.invalidateQueries({ queryKey })))
 }
 
 /** Şəxsi gündəlik: müəllim/admin aal2 sessiyasında RLS başqalarının sətirlərinə də icazə verir, ona görə sahib süzgəci məcburidir. */

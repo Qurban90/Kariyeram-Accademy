@@ -2,13 +2,13 @@
  * Təkrar: bu gün unudulmaq üzrə olan suallar (FSRS növbəsi), son cavabı səhv olanlar və ən zəif mövzular.
  * Ən yuxarıda bir neçə fəndən mövzu seçilən qarışıq testə keçid. Əsas əməl (təkrara başla) altda sabitdir; qalan sətirlər hədəfli məşq başladır.
  */
-import { router, useFocusEffect } from 'expo-router'
-import { useCallback, useMemo, useState } from 'react'
+import { router } from 'expo-router'
+import { useMemo, useState } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
 import { Bar, Empty, ErrorBox, Group, Icon, ListRow, Loading, P, Screen, Section, StepDock, Text, usePalette, useSheet } from '../../src/components/ui'
 import { t } from '../../src/i18n/az'
 import { bySubject, reviewSize } from '../../src/lib/learning'
-import { useDiary, useProgress, useSubjects, useTopics } from '../../src/lib/queries'
+import { useDiary, useFocusRefresh, useProgress, useSubjects, useTopics } from '../../src/lib/queries'
 import { startTest } from '../../src/lib/startTest'
 import { weakFromDiary } from '../../src/lib/weak'
 import { font, space, touch, type Palette } from '../../src/theme'
@@ -23,7 +23,7 @@ export default function Review() {
   const diary = useDiary()
   const [busy, setBusy] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
-  useFocusEffect(useCallback(() => { void progress.refetch(); void diary.refetch() }, [progress.refetch, diary.refetch]))
+  useFocusRefresh([['progress'], ['diary']])
 
   const rows = progress.data ?? []
   const per = useMemo(() => [...bySubject(rows.filter((r) => r.open)).values()], [rows])

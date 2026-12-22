@@ -12,7 +12,7 @@ və sistemin "Hərəkəti azalt" ayarına baxır. Moti (Reanimated üzərində b
 açıq asılılığıdır (`npx expo install`, 4.7.1 + worklets 0.13.3). Babel ayarı lazım deyil (babel-preset-expo özü qoşur).
 
 ## Qərar
-- Bütün hərəkət `apps/app/src/components/Motion.tsx`-dəki bloklardan seçilir: `enter.fade/up/pop/sheet/list(i)` (giriş),
+- (Vaxtlar 2026-12-22-də dəyişib: bax "Vaxt büdcəsi".) Bütün hərəkət `apps/app/src/components/Motion.tsx`-dəki bloklardan seçilir: `enter.fade/up/pop/sheet/list(i)` (giriş),
   `springCurve` (keçid əyrisi), `PULSE` və `POP` (CSS açar kadrları). Yeni blok yalnız bu faylda yaranır.
 - Vəziyyət dəyişikliyi (tab lövhəsi, açar düyməsi, basıb saxla zolağı, yığcam tab bar) CSS keçidi ilə yazılır
   (`transitionProperty`, `transitionDuration`), ekrana gəliş isə giriş bloku ilə (`entering`).
@@ -22,3 +22,21 @@ açıq asılılığıdır (`npx expo install`, 4.7.1 + worklets 0.13.3). Babel a
 - Yeni native modul: APK yenidən yığılmalı və telefonda/emulyatorda yoxlanmalıdır (CLAUDE.md, məhsul qaydası 11). Vebdə yoxlanıb.
 - Vahid testlər Reanimated-i yükləmir: saf məntiq `src/lib/`-dədir (`tabBarMode`, `learning.fadeOf`).
 - Kartın genişlənməsi (shared element) Reanimated 4-də hələ eksperimentaldır: götürülmədi.
+
+## Vaxt büdcəsi (2026-12-22)
+Sahibin rəyi: "Sorğu pəncərələri çox animasiyalıdır, bunun vaxtını azaltmaq lazımdır". Səbəb iki qat hərəkət idi: Modal-ın öz
+solması (`fade`) və onun üstündə yaylı `SlideInDown`; giriş blokları da yaylı idi (müddəti `damping`-dən asılı, sərt həddi yox).
+
+| Hərəkət | Hədd | Necə |
+| --- | --- | --- |
+| Sorğu pəncərəsi (`Sheet`, `CoachMark`) açılır | ≤ 180 ms | `animationType="none"`; fon (`enter.fade`, 140 ms) və pəncərə (`enter.sheet`, 160 ms, 25 px) eyni anda başlayır |
+| Sorğu pəncərəsi bağlanır | ≤ 120 ms | dərhal, animasiyasız: qərar verilib |
+| Ekran elementi (`enter.up/pop/list`) | ≤ 180 ms, gecikmə ≤ 75 ms | `duration` + bezier "ease-out"; `list` ən çox 3 addım × 25 ms |
+| Vəziyyət keçidi (açar düyməsi, nəbz) | ≤ 160 ms | `theme.ts` `motion.base` (140 ms) |
+| Nəticə bayramı | ≤ 500 ms, bir dəfə | gecikmə həddi blokun içindədir: çağıran böyük rəqəm yazsa da keçmir |
+| Sualdan suala keçid | animasiya yox | növbəti sual gələnə qədər indiki sual qalır, arada boş yüklənmə ekranı çəkilmir |
+
+- Yay (`springify`) və hədəfi aşan əyri işlənmir. `springCurve` adı qalıb, amma əyri artıq aşmır.
+- Əyri `Easing.bezier` ilə yazılır: Reanimated vebdə `Easing.out(...)` funksiyasını tanımır və xətti hərəkətə keçir.
+- `HoldButton`-un saxlama vaxtı (1,2 s) animasiya deyil, təhlükəsizlikdir: dəyişmir.
+- Hədləri `apps/app/src/components/Motion.test.ts` qoruyur (yay və Modal animasiyası qayıtsa da test düşür).

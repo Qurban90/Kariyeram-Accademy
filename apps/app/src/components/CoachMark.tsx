@@ -5,7 +5,6 @@
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react'
 import {
   AccessibilityInfo,
-  Animated,
   Modal,
   Platform,
   StyleSheet,
@@ -13,6 +12,7 @@ import {
   useWindowDimensions,
   type LayoutChangeEvent,
 } from 'react-native'
+import RA from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Path, Rect as SvgRect } from 'react-native-svg'
 import { t } from '../i18n/az'
@@ -27,6 +27,7 @@ import {
   keepMeasured,
   type Rect,
 } from '../tour/layout'
+import { enter } from './Motion'
 import { Button, H, P, Text, usePalette, useSheet } from './ui'
 
 export interface TourStep {
@@ -56,7 +57,6 @@ export function CoachMark({ steps, onClose, onUnavailable }: {
   const [fresh, setFresh] = useState<string | null>(null)
   const [reduceMotion, setReduceMotion] = useState(false)
   const [measuredCard, setMeasuredCard] = useState<{ index: number; height: number } | null>(null)
-  const [opacity] = useState(() => new Animated.Value(0))
 
   const cardRef = useRef<ComponentRef<typeof View>>(null)
   const initialStepsRef = useRef(steps)
@@ -131,26 +131,6 @@ export function CoachMark({ steps, onClose, onUnavailable }: {
     }
   }, [hasItems, cardH, index])
 
-  // Kartın hündürlüyü bilinən kimi görünmə animasiyası (azaldılmış hərəkətdə dərhal görünür).
-  useEffect(() => {
-    if (!cardVisible) {
-      opacity.setValue(0)
-      return
-    }
-    if (reduceMotion) {
-      opacity.setValue(1)
-      return
-    }
-    opacity.setValue(0)
-    const anim = Animated.timing(opacity, {
-      toValue: 1,
-      duration: motion.base,
-      useNativeDriver: Platform.OS !== 'web',
-    })
-    anim.start()
-    return () => { anim.stop() }
-  }, [cardVisible, index, reduceMotion, opacity])
-
   // Yalnız yerli platformalarda ekran oxuyucusuna elan edilir; vebdə canlı sahə (`accessibilityLiveRegion`) istifadə olunur ki, ikiqat oxunmasın.
   const currentTitle = current?.step.title
   const currentBody = current?.step.body
@@ -193,8 +173,6 @@ export function CoachMark({ steps, onClose, onUnavailable }: {
             })
             setFresh(stepKey)
           } else if (index + 1 < (itemsRef.current?.length ?? 0)) {
-            opacity.stopAnimation()
-            opacity.setValue(0)
             setIndex(index + 1)
           } else {
             handleClose()
@@ -208,7 +186,7 @@ export function CoachMark({ steps, onClose, onUnavailable }: {
       if (raf1 !== null) cancelAnimationFrame(raf1)
       if (raf2 !== null) cancelAnimationFrame(raf2)
     }
-  }, [hasItems, isFresh, index, win.width, win.height, stepKey, handleClose, opacity])
+  }, [hasItems, isFresh, index, win.width, win.height, stepKey, handleClose])
 
   // Yalnız veb: Escape turu bağlayır.
   useEffect(() => {
@@ -249,8 +227,6 @@ export function CoachMark({ steps, onClose, onUnavailable }: {
       handleClose()
       return
     }
-    opacity.stopAnimation()
-    opacity.setValue(0)
     setIndex(index + 1)
   }
 
@@ -269,11 +245,12 @@ export function CoachMark({ steps, onClose, onUnavailable }: {
       visible
       transparent
       statusBarTranslucent
-      animationType={reduceMotion ? 'none' : 'fade'}
+      animationType="none"
       onRequestClose={handleClose}
     >
       <View style={s.root}>
-        <View
+        <RA.View
+          entering={enter.fade()}
           style={StyleSheet.absoluteFill}
           pointerEvents="none"
           accessibilityElementsHidden
@@ -296,13 +273,14 @@ export function CoachMark({ steps, onClose, onUnavailable }: {
               />
             ) : null}
           </Svg>
-        </View>
+        </RA.View>
 
-        <View
+        {/* Kart ölçülənə qədər gizlidir; yeri bilinən kimi qısa keçidlə görünür. Gizlənmə dərhaldır (növbəti addımın yeri başqadır). */}
+        <RA.View
           pointerEvents={cardVisible ? 'auto' : 'none'}
-          style={[s.cardPos, { width, left, top }, !cardVisible && s.hidden]}
+          style={[s.cardPos, { width, left, top, opacity: cardVisible ? 1 : 0, transitionProperty: 'opacity', transitionDuration: cardVisible && !reduceMotion ? motion.base : 0 }]}
         >
-          <Animated.View
+          <View
             ref={cardRef}
             onLayout={handleCardLayout}
             accessibilityViewIsModal
@@ -310,7 +288,7 @@ export function CoachMark({ steps, onClose, onUnavailable }: {
             aria-modal
             aria-label={t.tour.dialogLabel}
             accessibilityLiveRegion={Platform.OS === 'web' ? 'polite' : 'none'}
-            style={[s.card, { opacity }]}
+            style={s.card}
           >
             <Text testID="tour-step" accessibilityLabel={t.tour.stepA11y(stepNumber, total)} style={s.step}>
               {t.tour.step(stepNumber, total)}
@@ -334,8 +312,8 @@ export function CoachMark({ steps, onClose, onUnavailable }: {
                 />
               )}
             </View>
-          </Animated.View>
-        </View>
+          </View>
+        </RA.View>
       </View>
     </Modal>
   )
@@ -344,7 +322,6 @@ export function CoachMark({ steps, onClose, onUnavailable }: {
 const makeStyles = (colors: Palette) => StyleSheet.create({
   root: { flex: 1 },
   cardPos: { position: 'absolute' },
-  hidden: { opacity: 0 },
   card: {
     backgroundColor: colors.surfaceTop,
     borderColor: colors.lineStrong,

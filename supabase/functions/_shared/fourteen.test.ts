@@ -68,7 +68,10 @@ const OVERRIDE: Record<string, Record<string, unknown>> = {
   'live/role': { role: 'speaker' },
 }
 /** Gövdə yoxlamasında dayanan (bazaya çatmayan) marşrutlar: burada səbəbi ilə. */
-const NO_RPC: Record<string, string> = { 'settings/avatar': 'şəkil base64 deyil → bad_image' }
+const NO_RPC: Record<string, string> = {
+  'settings/avatar': 'şəkil base64 deyil → bad_image',
+  'account/password-check': 'prefix-dən başqa hər sahə rədd olunur → bad_prefix (aktor: passwordCheck.test.ts)',
+}
 
 describe('bənd 2 · linkdəki ID: aktor həmişə tokendəndir', () => {
   const names = Object.keys(routes)

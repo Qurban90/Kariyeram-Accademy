@@ -806,8 +806,8 @@ export class FakeBackend {
     const subjects = [...new Set(items.map((it) => it.q.subject_id))]
     const s = {
       id: randomUUID(), userId: user.id, subject: subject ?? subjects[0], subjects, mode, items, cursor: 0, state: 'active',
-      // handlers.ts: sınaqda timeLimitS ?? sual sayı × 72 s.
-      startedMs: Date.now(), finishedMs: 0, limit: mode === 'exam' ? (timeLimitS ?? items.length * 72) : null, res: null,
+      // handlers.ts: sınaqda sual sayı × 72 s; klient yalnız qısalda bilər.
+      startedMs: Date.now(), finishedMs: 0, limit: mode === 'exam' ? Math.min(timeLimitS ?? Infinity, items.length * 72) : null, res: null,
     }
     this.sessions.set(s.id, s)
     return { session_id: s.id, total: items.length, subjects }

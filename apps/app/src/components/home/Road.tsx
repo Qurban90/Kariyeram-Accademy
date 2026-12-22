@@ -11,7 +11,7 @@ import Svg, { Circle, Path, Polygon } from 'react-native-svg'
 import { t } from '../../i18n/az'
 import { ROAD, beamPoints, roadLayout } from '../../lib/homeRoad'
 import type { PathNode } from '../../lib/learning'
-import { font, radius, space, touch, type as fontType, type Palette } from '../../theme'
+import { font, motion, radius, space, touch, type as fontType, type Palette } from '../../theme'
 import { Icon } from '../Icon'
 import { enter, springCurve } from '../Motion'
 import { Text } from '../Text'
@@ -136,7 +136,7 @@ const Stop = memo(function Stop({ node: n, no, right, onPick }: { node: PathNode
     <Pressable testID={`path-${n.id}`} accessibilityRole="button" accessibilityLabel={t.path.topicA11y(n.name, state)} onPress={() => onPick(n)} style={s.stop}>
       {({ pressed }) => (
         <RA.View style={[s.stopIn, right && s.stopRight, {
-          transform: [{ scale: pressed ? 0.97 : 1 }], transitionProperty: 'transform', transitionDuration: 180, transitionTimingFunction: springCurve,
+          transform: [{ scale: pressed ? 0.97 : 1 }], transitionProperty: 'transform', transitionDuration: motion.base, transitionTimingFunction: springCurve,
         }]}>
           {n.level === 3 ? (
             <View style={[s.dot, { backgroundColor: colors.btn }]}><Icon name="check" size={20} color={colors.accent} strokeWidth={2.4} /></View>

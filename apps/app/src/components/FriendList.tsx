@@ -143,6 +143,8 @@ export function FriendList({
       contentContainerStyle={s.content}
       onEndReached={handleEndReached}
       onEndReachedThreshold={0.5}
+      initialNumToRender={12}
+      windowSize={9}
     />
   )
 }

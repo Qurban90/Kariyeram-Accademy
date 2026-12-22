@@ -12,7 +12,7 @@ import { errorMessage } from '../src/lib/errorMsg'
 import { useSubjects } from '../src/lib/queries'
 import { colors, font, radius, space } from '../src/theme'
 
-const PODIUM = [colors.gold, '#C9CDD2', '#C08A5A']
+const PODIUM = [colors.gold, colors.silver, colors.bronze]
 
 export default function Board() {
   const { profile } = useAuth()
@@ -61,7 +61,7 @@ function Row({ r }: { r: BoardRow }) {
   return (
     <View style={[st.row, r.me && { borderColor: colors.goldLine, backgroundColor: colors.surfaceHi }]} accessibilityLabel={`${r.rank}. ${r.name}, ${r.score} ${t.board.score}`}>
       <View style={[st.rankBox, top && { borderColor: PODIUM[r.rank! - 1], backgroundColor: 'transparent' }]}>
-        <Text style={[st.rank, top && { color: PODIUM[r.rank! - 1] }]}>{r.rank}</Text>
+        <Text style={[st.rank, top && { color: colors.ivory }]}>{r.rank}</Text>
       </View>
       <Text style={st.name} numberOfLines={1}>{r.name}{r.me ? ` (${t.board.you})` : ''}</Text>
       <Text style={st.score}>{r.score}</Text>

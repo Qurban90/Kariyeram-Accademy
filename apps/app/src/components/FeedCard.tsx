@@ -4,7 +4,7 @@
  */
 import { useQueryClient } from '@tanstack/react-query'
 import { router } from 'expo-router'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import { AccessibilityInfo, Pressable, StyleSheet, View, type AccessibilityProps } from 'react-native'
 import { t } from '../i18n/az'
 import { ApiFailure } from '../lib/api'
@@ -108,13 +108,17 @@ function LikeButton({ item, onError }: { item: FeedItem; onError: (msg: string |
   )
 }
 
-export function FeedCard({
+/** Siyahıda `memo`: başqa kartın təbriki və ya siyahının yenilənməsi dəyişməyən kartı yenidən çəkmir. */
+export const FeedCard = memo(function FeedCard({
   item,
   compact,
+  now,
   onBlocked,
 }: {
   item: FeedItem
   compact?: boolean
+  /** "5 dəq əvvəl" üçün indiki an; siyahı verir ki, yenilənəndə vaxtlar da dəyişsin. Yoxdursa çəkiliş anı. */
+  now?: number
   onBlocked?: () => void
 }) {
   const colors = usePalette()
@@ -157,7 +161,7 @@ export function FeedCard({
   const { actor } = item
   const sentence = msSentence(item.kind, item.level, item.payload, actor.me)
   const sub = msSub(item.kind, item.payload)
-  const time = relTime(item.created_at)
+  const time = relTime(item.created_at, now)
 
   const openActor = () => {
     if (actor.me) {
@@ -292,7 +296,7 @@ export function FeedCard({
       ) : null}
     </Card>
   )
-}
+})
 
 /** Şərh siyahısında bir şərh sətri: müəllif, vaxt, mətn, silmə və ya bloklama vərəqləri. */
 export function CommentRow({ comment, event }: { comment: FeedComment; event: number }) {

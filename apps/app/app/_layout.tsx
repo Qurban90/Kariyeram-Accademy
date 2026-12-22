@@ -9,7 +9,7 @@ import { useFonts } from 'expo-font'
 import { Stack, router, useSegments, type ErrorBoundaryProps } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import { useEffect, useState } from 'react'
-import { View } from 'react-native'
+import { Platform, View } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { Button, ErrorBox, H, Loading, P, Screen } from '../src/components/ui'
 import { configError } from '../src/config'
@@ -35,8 +35,8 @@ const PUBLIC = new Set(['sign-in', 'welcome'])
 const OPEN = new Set(['account-delete', 'legal'])
 // Məcburi parol addımında da açıq qalan bölmələr: addımın özü, yenilənmiş şərtlər və hesab silmə (Ayarlar).
 const PW_ALLOWED = new Set(['set-password', 'onboarding', 'settings'])
-// Kök naviqasiya yığınının ortaq parametrləri (başlıqsız, tünd fon, sağdan keçid).
-const STACK_OPTIONS = { headerShown: false, contentStyle: { backgroundColor: colors.board }, animation: 'slide_from_right' } as const
+// Kök naviqasiya yığınının ortaq parametrləri (başlıqsız; Android-də qısa solma, iOS-da sistemin öz sürüşməsi).
+const STACK_OPTIONS = { headerShown: false, contentStyle: { backgroundColor: colors.board }, animation: Platform.OS === 'android' ? 'fade' : 'slide_from_right' } as const
 
 /**
  * Gate-in gözləmə ekranı `Screen` içindədir (təhlükəsiz sahə, kənar boşluğu): çılpaq `Loading` status panelinin və

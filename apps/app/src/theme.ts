@@ -37,6 +37,7 @@ export const colors = {
   btn: '#0D2140',            // əsas düymə
   onBtn: '#FFFFFF',
   soft: '#FBF1DA',           // açıq qızılı səth (vurğulanmış fakt, seçilmiş variant)
+  silver: '#C9CDD2', bronze: '#C08A5A', // şərəf lövhəsində 2-ci və 3-cü yerin çərçivəsi (yalnız bəzək)
   accent: '#ECC06B',         // tünd göy üzərində qızılı (9.4:1)
 
   // Tünd göy səhnə (yalnız Əsas ekranın baş hissəsi): fənər işığı bu fonda görünür.
@@ -109,7 +110,7 @@ export const font = {
 /** Toxunma hədəfi ən azı 44×44 (iOS HIG, WCAG 2.5.5). */
 export const touch = 44
 
-export const motion = { fast: 120, base: 200, slow: 360 } as const
+export const motion = { fast: 90, base: 140, slow: 200 } as const
 
 /** Təkrar işlənən işıq və kölgə effektləri (RN 0.88 və veb: backgroundImage, boxShadow). */
 export const fx = {

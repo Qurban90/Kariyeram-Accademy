@@ -25,7 +25,11 @@ vi.mock('./supabase', () => ({
   },
 }))
 
-import { LIVE_POLL, fetchVoicedLessons, getSupportEmail, livePollOptions, liveRefreshOnReturn, normalizeSupportEmail, readSubjectIds } from './queries'
+import { QueryClient, QueryObserver } from '@tanstack/react-query'
+import {
+  LIVE_POLL, fetchVoicedLessons, focusRefreshNeeded, getSupportEmail, livePollOptions, liveRefreshOnReturn, markTestDataStale, normalizeSupportEmail,
+  readSubjectIds, refreshAfterTest, refreshStale,
+} from './queries'
 
 describe('dəstək e-poçtu: dəyərin yoxlanması (saf)', () => {
   it('düzgün ünvan kənar boşluqsuz qaytarılır', () => {
@@ -126,5 +130,43 @@ describe('səsli dərslərin siyahısı (voiced_lessons)', () => {
   it('başqa xəta gizlədilmir', async () => {
     m.result = { data: null, error: { code: '42501', message: 'permission denied' } }
     await expect(fetchVoicedLessons('qanun')).rejects.toBeTruthy()
+  })
+})
+
+describe('fokusda yeniləmə (30 s qaydası)', () => {
+  const NOW = 1_000_000
+  const ok = (dataUpdatedAt: number, isInvalidated = false) => ({ status: 'success' as const, dataUpdatedAt, isInvalidated })
+
+  it('təzə məlumat yenilənmir; köhnə, xətalı, yüklənməmiş və testdən sonra köhnəlmiş sayılan yenilənir', () => {
+    expect(focusRefreshNeeded(ok(NOW - 29_999), NOW)).toBe(false)
+    expect(focusRefreshNeeded(ok(NOW - 30_000), NOW)).toBe(true)
+    expect(focusRefreshNeeded(ok(NOW - 1, true), NOW)).toBe(true)
+    expect(focusRefreshNeeded({ status: 'error', dataUpdatedAt: NOW - 1, isInvalidated: false }, NOW)).toBe(true)
+    expect(focusRefreshNeeded({ status: 'pending', dataUpdatedAt: 0, isInvalidated: false }, NOW)).toBe(true)
+  })
+
+  it('tab keçidi sorğu göndərmir; testdən qayıdanda bir dəfə göndərir; nəticədən sonra dərhal yenilənir', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000 } } })
+    const calls: string[] = []
+    const watch = (key: string, enabled = true) => new QueryObserver(qc, {
+      queryKey: [key], enabled, queryFn: () => { calls.push(key); return Promise.resolve(key) },
+    }).subscribe(() => undefined)
+    const off = [watch('progress'), watch('diary'), watch('active-session'), watch('other', false)]
+    await vi.waitFor(() => expect(qc.getQueryData(['active-session'])).toBe('active-session'))
+    calls.length = 0
+
+    const keys = [['progress'], ['diary'], ['other']]
+    await refreshStale(qc, keys)
+    expect(calls).toEqual([])
+
+    await markTestDataStale(qc)
+    expect(calls).toEqual([])
+    await Promise.all([refreshStale(qc, keys), refreshStale(qc, keys)])
+    expect(calls.sort()).toEqual(['diary', 'progress'])
+
+    calls.length = 0
+    await refreshAfterTest(qc)
+    expect(calls.sort()).toEqual(['active-session', 'diary', 'progress'])
+    off.forEach((f) => f()); qc.clear()
   })
 })

@@ -43,6 +43,7 @@ export const errors: Record<string, string> = {
   // Test
   daily_limit: 'Bugünkü sual limitin doldu. Sabah davam edə bilərsən.',
   freeze_today: 'Bu gün qoruyucu qazanmısan. Sabah yenə baxa bilərsən.',
+  ads_disabled: 'Qoruyucu qazanmaq hələlik bağlıdır. Sonra yenidən yoxla.',
   freeze_full: 'Əlində 2 qoruyucu var: maksimum.',
   no_questions: 'Bu seçim üçün sual yoxdur və ya fənnə girişin yoxdur.',
   no_mistakes: 'Təkrar ediləcək səhvin yoxdur. Əla!',

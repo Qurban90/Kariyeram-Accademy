@@ -2,15 +2,14 @@
  * Sınaq tabı (ADR 0013): DİM formatında vaxtlı sınaq (imtahan rejimi: düzgün cavablar sonda), hazırlıq və keçmiş sınaqlar.
  * Hazırlıq faizi bazadan gəlir (son cavabı düz olan sualların payı); təxmini bal və ya keçid həddi uydurulmur.
  */
-import { useFocusEffect } from 'expo-router'
-import { useCallback, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { BandMeter } from '../../src/components/Learn'
 import { Empty, ErrorBox, Group, ListRow, Loading, Screen, Section, StepDock, Text, useSheet } from '../../src/components/ui'
 import { t } from '../../src/i18n/az'
 import { fmtDate } from '../../src/lib/dates'
 import { bySubject, readiness } from '../../src/lib/learning'
-import { useDiary, useProgress, useSubjects } from '../../src/lib/queries'
+import { useDiary, useFocusRefresh, useProgress, useSubjects } from '../../src/lib/queries'
 import { startTest } from '../../src/lib/startTest'
 import { font, space, type Palette } from '../../src/theme'
 import { errorMessage } from '../../src/lib/errorMsg'
@@ -22,7 +21,7 @@ export default function Exam() {
   const diary = useDiary()
   const [busy, setBusy] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
-  useFocusEffect(useCallback(() => { void progress.refetch(); void diary.refetch() }, [progress.refetch, diary.refetch]))
+  useFocusRefresh([['progress'], ['diary']])
 
   const rows = progress.data ?? []
   const per = useMemo(() => bySubject(rows), [rows])

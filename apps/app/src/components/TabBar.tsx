@@ -19,7 +19,7 @@ import { startTest } from '../lib/startTest'
 import { useTabCompact } from '../lib/tabBarMode'
 import { useSocialSummary } from '../lib/social'
 import { useTourTarget } from '../lib/tour'
-import { font, radius, space, type Palette } from '../theme'
+import { font, motion, radius, space, type Palette } from '../theme'
 import { Icon, type IconName } from './Icon'
 import { POP, springCurve } from './Motion'
 import { Text } from './Text'
@@ -107,12 +107,12 @@ export function TabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
 
   return (
     <View {...NAV} style={[s.bar, { paddingBottom: insets.bottom }]}>
-      <RA.View style={[s.inner, { height: barH, transitionProperty: 'height', transitionDuration: 200, transitionTimingFunction: 'ease-out' }]}
+      <RA.View style={[s.inner, { height: barH, transitionProperty: 'height', transitionDuration: motion.base, transitionTimingFunction: 'ease-out' }]}
         accessibilityRole="tablist" onLayout={onInnerLayout}>
         {innerWidth > 0 && activeIdx >= 0 ? (
           <RA.View pointerEvents="none" style={[s.pillSlide, {
             top: compact ? (52 - PILL_H) / 2 : PILL_TOP, transform: [{ translateX: pillX }],
-            transitionProperty: ['transform', 'top'], transitionDuration: [320, 200], transitionTimingFunction: [springCurve, 'ease-out'],
+            transitionProperty: ['transform', 'top'], transitionDuration: motion.base, transitionTimingFunction: [springCurve, 'ease-out'],
           }]} />
         ) : null}
         {visible.map(({ route, routeIndex, tab }) => {
@@ -135,7 +135,7 @@ export function TabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
               onLongPress={hasMenu ? () => openMenu(route.name) : undefined} delayLongPress={400}
               onPress={onPress} style={s.item}>
               <View style={s.pill}>
-                <RA.View key={on ? 'on' : 'off'} style={on ? { animationName: POP, animationDuration: '260ms', animationTimingFunction: 'ease-out' } : undefined}>
+                <RA.View key={on ? 'on' : 'off'} style={on ? { animationName: POP, animationDuration: motion.base, animationTimingFunction: 'ease-out' } : undefined}>
                   <Icon name={tab.icon} size={22} color={on ? colors.onBand : colors.ivoryFaint} strokeWidth={on ? 2.1 : 1.75} />
                 </RA.View>
                 {count ? <View style={s.count}><Text style={s.countTxt}>{count > 99 ? '99+' : count}</Text></View> : null}
