@@ -3,7 +3,7 @@
 Status: Qəbul edildi · 2026-12-22 (sahibin qərarı: loqo videosu tətbiq açılanda həmişə göstərilsin, 2–3-cü girişdən toxunanda sona keçsin)
 
 ## Qərar
-- `apps/app/assets/intro.mp4`: 4 s, 1080×2400, 60 kadr/s, H.264, səssiz, ~2,2 MB. Sahibin son loqosundan (göy-qızılı, ağ fon) three.js-də 3D səhnə kimi
+- `apps/app/assets/intro.mp4`: 4 s, 864×1920, 60 kadr/s, H.264 (səviyyə 4.2), səssiz, ~1,7 MB; 1080×2400@60 zəif telefonların dekoder həddini aşırdı. Sahibin son loqosundan (göy-qızılı, ağ fon) three.js-də 3D səhnə kimi
   çəkilib: fənər, kölgələr, səhər işığı. Tətbiqin özündə three.js yoxdur, yalnız hazır video var. Son kadr loqonun özüdür.
 - Tətbiq ikonu eyni loqodur (yazısı ilə, ağ fonda; sahibin nümunəsi). Loqo heç yerdə adsız işlənmir (sahibin qaydası): tətbiqdə `Logo` (`Brand.tsx`), story kartı və favicon da daxil.
 - `expo-video` və `expo-splash-screen` əlavə olundu. Sistem splash-ı videonun ilk kadrının rəngindədir (`#080E16`, şəkilsiz).
