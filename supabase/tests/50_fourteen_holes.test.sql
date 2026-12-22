@@ -276,6 +276,16 @@ begin
   perform tests.ok((public.streak_freeze_earn(b)->>'freeze_left')::int = 1, '50 seriya: birinci qoruyucu');
   for i in 1..20 loop r := public.streak_freeze_earn(b); end loop;
   perform tests.ok(r->>'error' = 'freeze_today' and (select freeze_left from public.user_stats where user_id = b) = 1, '50 seriya: eyni gün 20 təkrar çağırış artırmır');
+  -- Reklam serverdən söndürülüb: video göstərilmir, qoruyucu da verilmir (birbaşa çağırışla da).
+  update public.app_config set ads_enabled = false;
+  perform tests.ok(public.streak_freeze_earn(a)->>'error' = 'ads_disabled' and coalesce((select freeze_left from public.user_stats where user_id = a), 0) = 0,
+                   '50 seriya: reklam söndürülübsə qoruyucu qazanılmır');
+  update public.app_config set ads_enabled = true;
+  update public.profiles set suspended_until = now() + interval '1 hour' where id = a;
+  perform tests.ok(public.streak_freeze_earn(a)->>'error' = 'forbidden', '50 seriya: dayandırılmış hesab qoruyucu qazanmır');
+  update public.profiles set suspended_until = null where id = a;
+  perform tests.ok(public.streak_freeze_earn('00000000-0000-0000-0000-00000000dead')->>'error' = 'forbidden', '50 seriya: mövcud olmayan istifadəçi üçün sətir yaranmır');
+  perform tests.ok((public.streak_freeze_earn(a)->>'freeze_left')::int = 1, '50 seriya: reklam açıq olanda qazanılır');
 end $$;
 
 -- ============ 7. İşlənmiş kod: sahibi hesabını silib yenidən qeydiyyatdan keçir ============
@@ -348,6 +358,25 @@ begin
   perform tests.ok(public._identity_hash('') is null and public._identity_hash(null) is null
                    and public._identity_hash(' A@B.az ') = public._identity_hash('a@b.az') and public._identity_hash('+994 50 111') = public._identity_hash('99450111'),
                    '50 dayandırma: heş normallaşdırılır, boş dəyər heşlənmir');
+end $$;
+
+-- ============ Limit açarları: pw_check də hesab silinəndə təmizlənir ============
+do $$
+declare z uuid := pg_temp.u('91'); k text; v_keys text[];
+begin
+  insert into auth.users (id, email, raw_user_meta_data) values (z, 'rate50@test.az', '{"display_name":"Limit Sahibi"}');
+  v_keys := public._user_rate_keys(z);
+  k := encode(extensions.digest(z::text || ':pw_check', 'sha256'), 'hex');
+  perform tests.ok(cardinality(v_keys) = 13 and k = any (v_keys) and encode(extensions.digest(z::text || ':lesson_ticket', 'sha256'), 'hex') = any (v_keys),
+                   '50 limit: _user_rate_keys 13 bucket qaytarır, pw_check daxildir');
+  perform tests.ok(not has_function_privilege('anon', 'public._user_rate_keys(uuid)', 'execute') and not has_function_privilege('authenticated', 'public._user_rate_keys(uuid)', 'execute')
+                   and has_function_privilege('service_role', 'public._user_rate_keys(uuid)', 'execute'), '50 limit: _user_rate_keys yalnız service_role');
+  perform tests.ok(public._user_rate(z, 'pw_check', 5, 20), '50 limit: pw_check limiti işləyir');
+  perform tests.ok(exists (select 1 from public.public_rate_hits where key = k), '50 limit: pw_check sayğacı yazılır');
+  for i in 1..5 loop perform public._user_rate(z, 'pw_check', 5, 20); end loop;
+  perform tests.ok(not public._user_rate(z, 'pw_check', 5, 20), '50 limit: hədd aşılanda rədd');
+  delete from auth.users where id = z;
+  perform tests.ok(not exists (select 1 from public.public_rate_hits where key = k), '50 limit: hesab silinəndə pw_check sayğacı da silinir');
 end $$;
 
 rollback;

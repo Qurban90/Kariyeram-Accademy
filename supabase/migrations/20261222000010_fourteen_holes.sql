@@ -23,6 +23,8 @@
 --    İndi silinmə anında dayandırma hələ qüvvədədirsə, e-poçtun/telefonun SHA-256 heşi və bitmə vaxtı `suspension_holds`-da
 --    saxlanır; eyni ünvanla yaranan yeni hesab həmin vaxta qədər dayandırılmış başlayır. Ünvanın özü saxlanmır; sətir
 --    müddət bitəndə silinir. Dayandırılmamış hesabın silinməsində heç nə saxlanmır.
+-- 5. `streak_freeze_earn`: reklam serverdən söndürülübsə (`ads_enabled = false`) və ya hesab dayandırılıbsa qoruyucu vermir.
+-- 6. `_user_rate_keys`: `pw_check` bucket-i (parol yoxlaması limiti) hesab silinəndə təmizlənən açarlara əlavə olunur.
 --
 -- Kilid: `set schema` kataloq yeniləməsidir; `add column … identity` cədvəli yenidən yazır (qısa AccessExclusive).
 
@@ -195,6 +197,46 @@ begin
   return new;
 end $$;
 revoke execute on function public._on_auth_user_created() from public, anon, authenticated;
+
+-- =====================================================================================================================
+-- 5. Seriya qoruyucusu: reklam serverdən söndürülübsə qazanılmır
+-- =====================================================================================================================
+-- Qoruyucu mükafatlı videoya baxmağın əvəzidir (ADR 0015). Server baxışı yoxlaya bilmir (reklam şəbəkəsinin imzalı
+-- təsdiqi, SSV, hələ qurulmayıb: SECURITY.md R-33), ona görə hədd qalır: gündə 1, əldə ən çox 2. Amma reklam
+-- `app_config.ads_enabled = false` ilə söndürülübsə video ümumiyyətlə göstərilmir: marşrut da qoruyucu vermir.
+-- Gövdənin qalanı 20261219000002-dəki ilə eynidir.
+create or replace function public.streak_freeze_earn(p_user uuid) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_today date := public._baku_today(); v_left int; v_on date;
+begin
+  if not coalesce((select ads_enabled from public.app_config where id), true) then return jsonb_build_object('error', 'ads_disabled'); end if;
+  if not exists (select 1 from public.profiles where id = p_user and (suspended_until is null or suspended_until <= now())) then
+    return jsonb_build_object('error', 'forbidden');
+  end if;
+  insert into public.user_stats (user_id) values (p_user) on conflict (user_id) do nothing;
+  select freeze_left, freeze_earned_on into v_left, v_on from public.user_stats where user_id = p_user for update;
+  if v_on is not distinct from v_today then return jsonb_build_object('error', 'freeze_today'); end if;
+  if v_left >= 2 then return jsonb_build_object('error', 'freeze_full'); end if;
+  update public.user_stats set freeze_left = freeze_left + 1, freeze_earned_on = v_today, updated_at = now()
+  where user_id = p_user returning freeze_left into v_left;
+  return jsonb_build_object('freeze_left', v_left);
+end $$;
+revoke execute on function public.streak_freeze_earn(uuid) from public, anon, authenticated;
+grant execute on function public.streak_freeze_earn(uuid) to service_role;
+
+-- =====================================================================================================================
+-- 6. İstifadəçi limit açarları: `pw_check` (account/password-check, parol yoxlaması) siyahıya düşür
+-- =====================================================================================================================
+-- Hesab silinəndə `_profile_before_delete` və `_delete_social` bu siyahıdakı açarların sayğaclarını silir. Siyahıda olmayan
+-- bucket-in sətri silinmiş istifadəçidən sonra (gün bitənə qədər) qalardı. Gövdə 20261222000002-dəki ilə eynidir + `pw_check`.
+create or replace function public._user_rate_keys(p_user uuid) returns text[]
+language sql stable security definer set search_path = public, extensions as $$
+  select array(select encode(extensions.digest(p_user::text || ':' || b, 'sha256'), 'hex')
+                 from unnest(array['avatar', 'block', 'comment', 'friend_request', 'like', 'name', 'name_try', 'profile', 'uname',
+                                   'search', 'report', 'lesson_ticket', 'pw_check']) b)
+$$;
+revoke execute on function public._user_rate_keys(uuid) from public, anon, authenticated;
+grant execute on function public._user_rate_keys(uuid) to service_role;
 
 -- Son yoxlama (xəbərdarlıq, dayandırmır): public sxemində klientin çağıra bildiyi funksiya qalıbsa jurnalda görünsün.
 do $$
