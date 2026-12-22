@@ -278,5 +278,77 @@ begin
   perform tests.ok(r->>'error' = 'freeze_today' and (select freeze_left from public.user_stats where user_id = b) = 1, '50 seriya: eyni gün 20 təkrar çağırış artırmır');
 end $$;
 
+-- ============ 7. İşlənmiş kod: sahibi hesabını silib yenidən qeydiyyatdan keçir ============
+do $$
+declare c uuid := pg_temp.u('c1'); o uuid := pg_temp.u('d1'); n uuid := pg_temp.u('d2'); v_code text; v_id uuid; r jsonb;
+begin
+  insert into auth.users (id, email, raw_user_meta_data) values (o, 'kod50@test.az', '{"display_name":"Kod Sahibi"}');
+  perform public.accept_consents(o, array['terms', 'privacy', 'age18']);
+  v_code := public.staff_create_codes(c, 's50', 1, 30)->'codes'->>0;
+  perform tests.ok(public.redeem_code(o, v_code) ? 'access_until', '50 kod/silmə: sahib kodu işlədir');
+  select id into v_id from public.access_codes where code_hash = public._hash_code(v_code);
+  -- Hesab silinir (Edge: prepare_account_deletion, sonra GoTrue istifadəçini silir → kaskad).
+  perform public.prepare_account_deletion(o);
+  delete from auth.users where id = o;
+  perform tests.ok((select redeemed_by is null and redeemed_at is not null from public.access_codes where id = v_id),
+                   '50 kod/silmə: sahib silinəndə redeemed_by null olur, redeemed_at qalır');
+  -- Eyni e-poçtla yeni hesab və tamam başqa hesab: kod artıq işləmir.
+  insert into auth.users (id, email, raw_user_meta_data) values (n, 'kod50@test.az', '{"display_name":"Kod Sahibi"}');
+  perform public.accept_consents(n, array['terms', 'privacy', 'age18']);
+  r := public.redeem_code(n, v_code);
+  perform tests.ok(r->>'error' = 'code_used', '50 kod/silmə: yenidən qeydiyyatdan keçən eyni kodu işlədə bilmir (' || r::text || ')');
+  perform tests.ok(public.redeem_code(pg_temp.u('b1'), v_code)->>'error' = 'code_used', '50 kod/silmə: başqası da işlədə bilmir');
+  perform tests.ok(not exists (select 1 from public.enrollments where student_id in (n, pg_temp.u('b1')) and subject_id = 's50'),
+                   '50 kod/silmə: giriş verilməyib');
+  perform tests.ok((select state from jsonb_to_recordset(public.staff_list_codes(c, 's50')->'codes') as x (id uuid, state text) where x.id = v_id) = 'redeemed',
+                   '50 kod/silmə: müəllim siyahısında kod işlənmiş görünür');
+  perform tests.ok(not exists (select 1 from public.suspension_holds), '50 silmə: dayandırılmamış hesab üçün heş saxlanmır');
+end $$;
+
+-- ============ Dayandırma: hesabı silib yenidən yaratmaqla itmir ============
+do $$
+declare o uuid := pg_temp.u('f1'); n uuid := pg_temp.u('f2'); x uuid := pg_temp.u('f3'); p1 uuid := pg_temp.u('f4'); p2 uuid := pg_temp.u('f5');
+        v_until timestamptz := now() + interval '48 hours'; pr public.profiles;
+begin
+  insert into auth.users (id, email, phone, raw_user_meta_data) values (o, 'Ban50@Test.az', null, '{"display_name":"Dayandırılan Bir"}'),
+                                                                         (p1, null, '994501115050', '{"display_name":"Telefonlu Bir"}');
+  perform public.accept_consents(id, array['terms', 'privacy', 'age18']) from public.profiles where id in (o, p1);
+  update public.profiles set suspended_until = v_until, suspension_reason = 'admin: təhqir' where id = o;
+  update public.profiles set suspended_until = now() + interval '1 hour', suspension_reason = 'pace' where id = p1;
+  perform public.prepare_account_deletion(o);
+  perform public.prepare_account_deletion(o); -- klient təkrarı: idempotent
+  perform public.prepare_account_deletion(p1);
+  delete from auth.users where id in (o, p1);
+  perform tests.ok((select count(*) from public.suspension_holds) = 2
+                   and not exists (select 1 from public.suspension_holds where identity_hash ~* 'ban50|test\.az|99450' or reason ~ 'təhqir'),
+                   '50 dayandırma: iki heş sətri; ünvan və səbəb mətni saxlanmır');
+  -- Eyni e-poçt (hərf registri fərqli) → dayandırılmış başlayır.
+  insert into auth.users (id, email, raw_user_meta_data) values (n, 'ban50@test.az', '{"display_name":"Dayandırılan Bir"}');
+  select * into pr from public.profiles where id = n;
+  perform tests.ok(pr.suspended_until = v_until and pr.suspension_reason like 'admin:%', '50 dayandırma: eyni e-poçtla yeni hesab dayandırılmış başlayır');
+  perform public.accept_consents(n, array['terms', 'privacy', 'age18']);
+  perform public.claim_device(n, 'device-50-NNNN');
+  perform tests.ok(public.create_session(n, 'device-50-NNNN', 'topic', 's50', array[md5('q501')::uuid], 1)->>'error' = 'suspended'
+                   and public._actor_ok(n) = 'suspended', '50 dayandırma: yeni hesab test başlada və sosial əməl edə bilmir');
+  perform tests.ok(exists (select 1 from public.audit_events where student_id = n and kind = 'suspension_carried'), '50 dayandırma: audit yazılır');
+  -- Eyni telefon (+ ilə) → sürət dayandırması keçir.
+  insert into auth.users (id, phone, raw_user_meta_data) values (p2, '+994501115050', '{"display_name":"Telefonlu Bir"}');
+  perform tests.ok((select suspended_until > now() and suspension_reason = 'pace' from public.profiles where id = p2), '50 dayandırma: eyni telefonla da keçir');
+  -- Başqa ünvan toxunulmur.
+  insert into auth.users (id, email, raw_user_meta_data) values (x, 'temiz50@test.az', '{"display_name":"Təmiz Hesab"}');
+  perform tests.ok((select suspended_until is null from public.profiles where id = x), '50 dayandırma: başqa e-poçt dayandırılmır');
+  -- Müddət bitəndən sonra: yeni hesab sərbəstdir və köhnə sətir növbəti silinmədə təmizlənir.
+  update public.suspension_holds set until = now() - interval '1 minute';
+  delete from auth.users where id = n;
+  insert into auth.users (id, email, raw_user_meta_data) values (n, 'ban50@test.az', '{"display_name":"Dayandırılan Bir"}');
+  perform tests.ok((select suspended_until is null from public.profiles where id = n), '50 dayandırma: müddət bitibsə yeni hesab sərbəstdir');
+  perform public.prepare_account_deletion(x);
+  perform tests.ok(not exists (select 1 from public.suspension_holds), '50 dayandırma: vaxtı keçmiş heşlər silinir');
+  perform tests.ok(pg_temp.seen(pg_temp.u('b1'), 'public.suspension_holds') = -1, '50 dayandırma: cədvəl klientə tam bağlıdır');
+  perform tests.ok(public._identity_hash('') is null and public._identity_hash(null) is null
+                   and public._identity_hash(' A@B.az ') = public._identity_hash('a@b.az') and public._identity_hash('+994 50 111') = public._identity_hash('99450111'),
+                   '50 dayandırma: heş normallaşdırılır, boş dəyər heşlənmir');
+end $$;
+
 rollback;
 \echo 'BÜTÜN DB TESTLƏRİ KEÇDİ'
