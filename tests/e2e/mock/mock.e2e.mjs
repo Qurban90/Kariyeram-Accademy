@@ -9,12 +9,14 @@
  *   E2E_SCENARIOS     main,failure,gates,email,mix (defolt hamısı)
  *   E2E_CHROMIUM      hazır Chromium-un yolu (Playwright-in öz brauzeri yoxdursa)
  *   E2E_HEADED=1      brauzeri görünən rejimdə aç
+ *   E2E_CPU_THROTTLE  Chromium-un CPU-sunu N dəfə yavaşladır (defolt 1): yavaş CI maşınını təqlid edir, məs. 4 və ya 6
  *   E2E_PORT          statik serverin portu (defolt 0: əməliyyat sistemi boş port verir)
  * Xəta olanda ekran şəkli, Playwright izi (trace.zip) və brauzer jurnalı tests/e2e/mock/artifacts/-ə yazılır (gitignore).
  *
  * Seçicilər: testID (vebdə data-testid) — UI mətnləri dəyişə bilər, testID-lər kontraktdır. testID-i olmayan iki yer
  * rol ilə, məlum konteynerin içində seçilir: `ErrorBox`-un "yenidən cəhd" düyməsi (role=alert içində role=button; statik
  * testID eyni anda açıq ekranlarda təkrarlanardı) və sınaq paletinin xanaları (`palette-sheet` içində aria-label).
+ * Gizli tab ekranı DOM-da qalır (z-index -1, aria-hidden) və Playwright onu "görünən" sayır: `ctx.tid` onu özü atır.
  * Mətn yoxlamaları əl ilə yazılmır: gözlənilən mətn `apps/app/src/i18n/az.ts`-dən (tətbiqin öz mənbəyi) idxal olunur.
  */
 import { spawnSync } from 'node:child_process'
@@ -34,22 +36,42 @@ const ROOT = resolve(HERE, '../../..')
 const DIST = join(HERE, '.dist')
 const ART = join(HERE, 'artifacts')
 const PORT = Number(process.env.E2E_PORT ?? 0)
+const THROTTLE = Number(process.env.E2E_CPU_THROTTLE ?? 1)
 const VIEWPORTS = {
   phone: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: false },
   desktop: { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1, hasTouch: false },
 }
+if (!(THROTTLE >= 1)) { console.error(`E2E_CPU_THROTTLE 1 və ya daha böyük rəqəm olmalıdır: ${process.env.E2E_CPU_THROTTLE}`); process.exit(2) }
 const PHONE = '050 000 00 03'
 /** GoTrue-da saxlanan forma (E.164, "+" olmadan). */
 const PHONE_KEY = '994500000003'
 const NEW_EMAIL = 'demo.yeni@karyeram-e2e.invalid'
+
+/**
+ * GitHub-da xəta annotasiyası (`::error`): jurnal giriş tələb edir, annotasiya isə açıq repoda girişsiz görünür.
+ * GitHub addım başına ən çox 10 xəta annotasiyası saxlayır; ssenaridə yalnız bir addım düşür (qalanı atlanır), yəni 8-dən çox olmur.
+ */
+function annotate(title, msg) {
+  if (process.env.GITHUB_ACTIONS !== 'true') return
+  const esc = (x) => String(x).replace(/\x1b\[[0-9;]*m/g, '').slice(0, 1_500).replace(/%/g, '%25').replace(/\r/g, '').replace(/\n/g, '%0A')
+  console.log(`::error title=${esc(title).replace(/:/g, '%3A').replace(/,/g, '%2C')}::${esc(msg)}`)
+}
+/** Xülasəyə çatmamış çökmə (build, brauzerin açılması, tutulmayan xəta) da annotasiya kimi görünür. */
+function crash(what, e, code) {
+  const msg = e?.stack ?? e?.message ?? String(e)
+  console.error(`${what}: ${msg}`)
+  annotate(`Mock E2E: ${what}`, msg.split('\n').slice(0, 6).join('\n'))
+  process.exit(code)
+}
+process.on('uncaughtException', (e) => crash('tutulmayan xəta', e, 1))
+process.on('unhandledRejection', (e) => crash('tutulmayan promise xətası', e, 1))
 
 // Gözlənilən UI mətnləri tətbiqin öz mənbəyindən (Node 22.18+ TypeScript tiplərini özü atır).
 let az
 try {
   az = await import(pathToFileURL(join(ROOT, 'apps/app/src/i18n/az.ts')).href)
 } catch (e) {
-  console.error(`apps/app/src/i18n/az.ts yüklənmədi (Node 22.18+ lazımdır): ${e.message}`)
-  process.exit(2)
+  crash('apps/app/src/i18n/az.ts yüklənmədi (Node 22.18+ lazımdır)', e, 2)
 }
 const { t, errorText } = az
 
@@ -76,10 +98,10 @@ if (process.env.SKIP_BUILD !== '1') {
       EXPO_BASE_URL: '',
     },
   })
-  if (r.status !== 0) { console.error('Build alınmadı.'); process.exit(2) }
+  if (r.status !== 0) crash('veb build', new Error(`Build alınmadı (kod ${r.status ?? r.signal ?? r.error?.message}).`), 2)
   console.log(`Build hazırdır (${Math.round((Date.now() - t0) / 1000)} s).`)
 }
-if (!existsSync(join(DIST, 'index.html'))) { console.error(`Build yoxdur: ${DIST}`); process.exit(2) }
+if (!existsSync(join(DIST, 'index.html'))) crash('veb build', new Error(`Build yoxdur: ${DIST}`), 2)
 
 rmSync(ART, { recursive: true, force: true })
 mkdirSync(ART, { recursive: true })
@@ -87,6 +109,9 @@ mkdirSync(ART, { recursive: true })
 // ---- 2. Kiçik test çərçivəsi ----
 class StepError extends Error {}
 const expect = (cond, msg) => { if (!cond) throw new StepError(msg) }
+
+/** Gizli (`aria-hidden`) ekranın içində olmayan elementlər. */
+const ON_SCREEN = 'xpath=//*[not(ancestor::*[@aria-hidden="true"])]'
 
 /** Node tərəfində (saxta backend-in vəziyyəti) şərt doğru olana qədər gözləyir. */
 async function until(cond, msg, ms = 15_000) {
@@ -117,6 +142,7 @@ async function scenario(browser, origin, vpName, name, body) {
     await installRoutes(context, fake, origin)
     await context.tracing.start({ screenshots: true, snapshots: true })
     page = await context.newPage()
+    if (THROTTLE > 1) await (await context.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: THROTTLE })
     const pageErrors = []
     const consoleErrors = []
     /**
@@ -141,7 +167,12 @@ async function scenario(browser, origin, vpName, name, body) {
 
     const ctx = {
       page, context, fake, origin, vp: vpName,
-      tid: (id) => page.getByTestId(id, { exact: true }).filter({ visible: true }),
+      /**
+       * Tələbənin gördüyü element. Aktiv olmayan tab ekranı DOM-da və ölçülü qalır (z-index -1, `aria-hidden="true"`),
+       * Playwright onu "görünən" sayır: süzgəcsiz "tab bas → ekranı gözlə" heç nə gözləmirdi və növbəti addım keçiddən
+       * əvvəl işləyirdi (CI-də arabir düşən 401 addımı).
+       */
+      tid: (id) => page.getByTestId(id, { exact: true }).filter({ visible: true }).and(page.locator(ON_SCREEN)),
       /** Gözlənilən uğursuz sorğular (URL parçaları); qaytarılan funksiya onları bağlayır. */
       expectFail(...parts) {
         for (const p of parts) expected.set(p, (expected.get(p) ?? 0) + 1)
@@ -172,7 +203,7 @@ async function scenario(browser, origin, vpName, name, body) {
           const msg = (e?.message ?? String(e)).split('\n').slice(0, 6).join(' / ')
           // Uğursuz addımda saxta backend-in və brauzerin diaqnostikası da xülasəyə düşür (yalnız artefaktda qalmır).
           const extra = e instanceof StepError ? [] : diagnostics()
-          results.push({ title, status: 'FAIL', ms: Date.now() - s0, msg: [msg, ...extra].join(' / ') })
+          results.push({ title, status: 'FAIL', ms: Date.now() - s0, msg: [msg, ...extra, `ünvan: ${page.url()}`].join(' / ') })
           expected.clear()
         }
       },
@@ -204,15 +235,30 @@ async function waitPath(ctx, re) {
 }
 const pathIs = (ctx, re) => re.test(new URL(ctx.page.url()).pathname)
 
-/** HoldButton: basıb saxlamaq (vebdə Pressable onPressIn/onPressOut, göstərici hadisələri). Defolt müddət 1200 ms. */
-async function hold(ctx, loc, ms) {
-  await loc.scrollIntoViewIfNeeded()
-  const b = await loc.boundingBox()
-  expect(b, 'düymənin yeri tapılmadı')
-  await ctx.page.mouse.move(b.x + b.width / 2, b.y + b.height / 2)
+/**
+ * Səhifəni `re` ünvanında yeniləyir. Ünvan gözlənilir, çünki `reload` brauzerin O ANDAKI ünvanını açır: keçid bitməyibsə
+ * əvvəlki ekran yüklənərdi.
+ */
+async function reloadAt(ctx, re) {
+  await waitPath(ctx, re)
+  await ctx.page.reload()
+}
+
+/**
+ * HoldButton: basıb saxlamaq (vebdə Pressable onPressIn/onPressOut, göstərici hadisələri). Defolt müddət 1200 ms.
+ * `until`: rəqəm (ms) → sabit basış (qısa basış və ya söndürülmüş düymə: heç nə olmamalıdır); funksiya → təsdiqin
+ * nəticəsi görünənə qədər saxlayır (yavaş maşında sabit müddət düymənin taymerindən tez bitə bilər).
+ * `hover` düymənin yerinin sabitləşməsini gözləyir (pəncərə açılış animasiyası zamanı basış düymədən yan keçməsin).
+ */
+async function hold(ctx, loc, until) {
+  await loc.hover()
   await ctx.page.mouse.down()
-  await ctx.page.waitForTimeout(ms)
-  await ctx.page.mouse.up()
+  try {
+    if (typeof until === 'number') await ctx.page.waitForTimeout(until)
+    else await until()
+  } finally {
+    await ctx.page.mouse.up()
+  }
 }
 
 const profileOf = (fake, key) => {
@@ -306,8 +352,7 @@ async function mainFlow(ctx) {
     await hold(ctx, tid('welcome-promise'), 250)
     await page.waitForTimeout(800)
     expect(pathIs(ctx, /\/welcome$/), 'qısa basış "söz ver" addımını keçdi (HoldButton saxlamağı tələb etməlidir)')
-    await hold(ctx, tid('welcome-promise'), 1_700)
-    await waitPath(ctx, /\/welcome\/test$/)
+    await hold(ctx, tid('welcome-promise'), () => waitPath(ctx, /\/welcome\/test$/))
     await tid('diag-stem').waitFor()
     expect((await tid('diag-stem').innerText()).trim() === DIAG_Q.stem, 'səviyyə testinin ilk sualı serverin sualı deyil')
     // Düzgün variant (public/diagnostic variantları qarışdırmır): rəy "düz" olmalı və izah serverdən gəlməlidir.
@@ -499,8 +544,7 @@ async function mainFlow(ctx) {
     await page.waitForTimeout(1_500)
     expect(s.state === 'active', 'qısa basış sınağı bitirdi (HoldButton saxlamağı tələb etməlidir)')
     await tid('finish-sheet').waitFor()
-    await hold(ctx, tid('finish-now'), 1_700)
-    await waitPath(ctx, /^\/result\//)
+    await hold(ctx, tid('finish-now'), () => waitPath(ctx, /^\/result\//))
     await tid('score').waitFor()
     expect(s.state === 'finished' && s.items.every((i) => i.answered), 'son sualın cavabı göndərilmədən sınaq bitdi')
     expect(s.items.at(-1).chosen === 2, `son sualda seçilən variant serverə düzgün getmədi: ${s.items.at(-1).chosen}`)
@@ -549,7 +593,7 @@ async function mainFlow(ctx) {
     await tid('readiness').waitFor({ timeout: 20_000 })
     expect(!pathIs(ctx, /\/onboarding$/), 'köhnə hesab yenidən razılıq ekranına düşdü')
     // Çıxış turun lokal açarını silir; səhifə yenidən yüklənəndə tur yalnız serverdəki `tour_done_at` ilə gizli qalır.
-    await page.reload()
+    await reloadAt(ctx, /^\/$/)
     await tid('readiness').waitFor({ timeout: 20_000 })
     await page.waitForTimeout(2_500)
     expect(await tid('tour-step').count() === 0, 'bitmiş tur yenidən açıldı (serverdəki tour_done_at nəzərə alınmadı)')
@@ -573,8 +617,7 @@ async function mainFlow(ctx) {
     expect(fake.deleted.length === 0, 'qısa basış hesabı sildi (HoldButton saxlamağı tələb etməlidir)')
     // Silinmiş istifadəçinin sessiyası GoTrue-da yoxdur: lokal çıxışın `logout` sorğusu 403 alır (supabase-js bunu çıxış sayır).
     const release = ctx.expectFail('/auth/v1/logout')
-    await hold(ctx, tid('delete-go'), 1_700)
-    await waitPath(ctx, /\/sign-in$/)
+    await hold(ctx, tid('delete-go'), () => waitPath(ctx, /\/sign-in$/))
     release()
     expect(fake.deleted.includes(uid), 'account/delete serverə çatmadı')
     expect(!fake.userByKey(PHONE_KEY) && !fake.profiles.has(uid), 'istifadəçi və ya profil serverdə qaldı')
@@ -653,7 +696,7 @@ async function failureFlow(ctx) {
 
   await ctx.step('şəbəkə qırılması (progress): Əsasda "internet yoxdur" xətası; bərpadan sonra Əsas yüklənir', async () => {
     const broken = ctx.breakRoute('progress', '/functions/v1/api/progress', { abort: true })
-    await page.reload()
+    await reloadAt(ctx, /^\/$/)
     const alert = await expectAzError(ctx, { exact: errorText('network') })
     expect(await tid('next-step').count() === 0 && await tid('resume-test').count() === 0, 'irəliləyiş alınmadan "növbəti addım" göstərildi')
     broken.heal()
@@ -665,7 +708,7 @@ async function failureFlow(ctx) {
 
   await ctx.step('REST 500 (subjects): xəta göstərilir, fənnə bağlı yol yoxdur; bərpa + "yenidən cəhd" → yol qayıdır', async () => {
     const broken = ctx.breakRoute('rest:subjects', '/rest/v1/subjects', { status: 500 })
-    await page.reload()
+    await reloadAt(ctx, /^\/$/)
     const alert = await expectAzError(ctx)
     // Fənlər gəlməyibsə mövzu yolu (fəndən asılıdır) qurulmamalıdır; yalnız aktiv sessiyanın "davam et"i qala bilər.
     expect(await tid(`path-${topicA.id}`).count() === 0, 'fənlər alınmadan mövzu yolu göstərildi')
@@ -682,7 +725,7 @@ async function failureFlow(ctx) {
     // Əvvəl irəliləyiş şəbəkədə düşür (məlumatsız xəta vəziyyəti), sonra brauzer oflayn olur.
     // Qeyd: oflaynda hələ açılmamış ekrana keçid vebdə JS parçasını yükləyə bilmir (hesabatda) — ona görə yalnız açıq ekran.
     const broken = ctx.breakRoute('progress', '/functions/v1/api/progress', { abort: true })
-    await page.reload()
+    await reloadAt(ctx, /^\/$/)
     const alert = await expectAzError(ctx, { exact: errorText('network') })
     const release = ctx.expectFail(FAKE_SUPABASE_URL)
     await ctx.context.setOffline(true)
@@ -720,7 +763,7 @@ async function gatesFlow(ctx) {
     fake.config.message = '[DEMO] Texniki iş gedir'
     // app_config oxunana qədər açılan ekranların API sorğuları 503 ala bilər (gözləniləndir).
     const boot = ctx.expectFail('/functions/v1/api/')
-    await page.reload()
+    await reloadAt(ctx, /^\/$/)
     await tid('app-status-retry').waitFor({ timeout: 20_000 })
     expect(await tid('tab-index').count() === 0, 'texniki işdə tablar göstərilir')
     expect((await page.locator('body').innerText()).includes('[DEMO] Texniki iş gedir'), 'serverin texniki iş mesajı göstərilmədi')
@@ -745,7 +788,7 @@ async function gatesFlow(ctx) {
   await ctx.step('köhnə versiya (min_version): yeniləmə ekranı; minimum endiriləndə "yenidən yoxla" qaytarır', async () => {
     fake.config.min_version = '999.0.0'
     const boot = ctx.expectFail('/functions/v1/api/')
-    await page.reload()
+    await reloadAt(ctx, /^\/$/)
     await tid('app-status-retry').waitFor({ timeout: 20_000 })
     expect(await tid('tab-index').count() === 0, 'köhnə versiyada tablar göstərilir')
     fake.config.min_version = '0.0.0'
@@ -759,7 +802,7 @@ async function gatesFlow(ctx) {
     await tid('readiness').waitFor()
     fake.legalVersion = '2027-01-01'
     const release = ctx.expectFail('/functions/v1/api/')
-    await page.reload()
+    await reloadAt(ctx, /^\/$/)
     await waitPath(ctx, /\/onboarding$/)
     release()
     await tid('name').fill('Demo Tələbə')
@@ -777,7 +820,7 @@ async function gatesFlow(ctx) {
     const grants = fake.refreshGrants
     fake.expireAccessTokens(uid())
     const release = ctx.expectFail('/functions/v1/api/')
-    await page.reload()
+    await reloadAt(ctx, /^\/$/)
     await tid('readiness').waitFor({ timeout: 20_000 })
     await until(() => fake.refreshGrants > grants, 'klient 401-dən sonra tokeni yeniləmədi')
     await tid(`path-${topicA.id}`).waitFor({ timeout: 20_000 })
@@ -816,7 +859,7 @@ async function gatesFlow(ctx) {
   await ctx.step('bütün sessiyalar ləğv (refresh də): klient yeniləyə bilmir → lokal çıxış və giriş ekranı', async () => {
     fake.revokeAllSessions(uid())
     const release = ctx.expectFail('/functions/v1/api/', '/auth/v1/token', '/auth/v1/logout')
-    await page.reload()
+    await reloadAt(ctx, /^\/$/)
     await waitPath(ctx, /\/sign-in$/)
     expect(await storedSessions(ctx) === 0, 'etibarsız sessiya brauzerdə qaldı')
     await tid('phone').waitFor()
@@ -971,6 +1014,9 @@ try {
   for (const vp of wanted) {
     for (const sc of scenarios) runs.push(await scenario(browser, server.origin, vp, sc, SCENARIOS[sc]))
   }
+} catch (e) {
+  // Brauzer və ya server açılmadı / çökdü: indiyədək yığılan nəticələr itmir, xəta xülasəyə və annotasiyaya düşür.
+  runs.push({ vp: '-', name: '(çərçivə)', ok: false, ms: 0, results: [{ title: '(brauzer və ya server)', status: 'FAIL', msg: (e?.message ?? String(e)).split('\n').slice(0, 6).join(' / ') }] })
 } finally {
   closing = true
   if (browser) await browser.close().catch(() => {})
@@ -978,12 +1024,13 @@ try {
 }
 
 let pass = 0, fail = 0, skip = 0
-console.log(`\nMock E2E (${started.toISOString()}), viewport: ${wanted.join(', ')}; ssenari: ${scenarios.join(', ')}`)
+console.log(`\nMock E2E (${started.toISOString()}), viewport: ${wanted.join(', ')}; ssenari: ${scenarios.join(', ')}${THROTTLE > 1 ? `; CPU ${THROTTLE}× yavaş` : ''}`)
 for (const r of runs) {
   console.log(`\n[${r.vp}] ${r.name}: ${r.ok ? 'KEÇDİ' : 'DÜŞDÜ'} (${(r.ms / 1000).toFixed(1)} s)`)
   for (const s of r.results) {
     if (s.status === 'ok') pass++; else if (s.status === 'skip') skip++; else fail++
     console.log(`  ${s.status === 'ok' ? 'ok  ' : s.status === 'skip' ? 'skip' : 'FAIL'} ${s.title}${s.ms !== undefined ? ` (${s.ms} ms)` : ''}${s.msg ? `\n       ${s.msg}` : ''}`)
+    if (s.status === 'FAIL') annotate(`[${r.vp}] ${r.name} › ${s.title}`, s.msg)
   }
 }
 console.log(`\nCəmi: ${pass} keçdi, ${fail} düşdü, ${skip} atlandı; ${((Date.now() - started.getTime()) / 1000).toFixed(1)} s.`)

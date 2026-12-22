@@ -205,11 +205,16 @@ function parseSelect(table, sel) {
   return out
 }
 
+/** supabase/config.toml: auth.refresh_token_reuse_interval. */
+const REFRESH_REUSE_MS = 10_000
+
 export class FakeBackend {
   constructor() {
     this.users = new Map() // phone/email -> user (user.password: yalnız saxta parol hesabı)
     this.tokens = new Map() // access_token -> { userId, sid }
-    this.refresh = new Map() // refresh_token -> { userId, sid }
+    this.refresh = new Map() // refresh_token -> { userId, sid } (yalnız aktiv tokenlər)
+    /** Rotasiya ilə əvəz olunmuş tokenlər: köhnə token -> { userId, sid, next: yerinə verilən token, at }. */
+    this.rotated = new Map()
     /** Silinmiş istifadəçilərin hələ vaxtı bitməmiş access tokenləri (GoTrue: imza düzgün, istifadəçi yoxdur). */
     this.goneTokens = new Map() // access_token -> userId
     this.profiles = new Map() // userId -> profile
@@ -281,9 +286,8 @@ export class FakeBackend {
   }
   userFromAuth(headers) { return this.authUser(headers)?.user ?? null }
 
-  issueSession(user, sid = randomUUID()) {
+  issueSession(user, sid = randomUUID(), refresh = randomUUID()) {
     const access = fakeJwt(user, sid)
-    const refresh = randomUUID()
     this.tokens.set(access, { userId: user.id, sid })
     this.refresh.set(refresh, { userId: user.id, sid })
     const { password, ...pub } = user
@@ -343,12 +347,28 @@ export class FakeBackend {
       return [200, this.issueSession(u)]
     }
     if (path === '/token' && method === 'POST' && query.get('grant_type') === 'refresh_token') {
-      const s = this.refresh.get(body.refresh_token)
+      const old = this.rotated.get(body.refresh_token)
+      const s = this.refresh.get(body.refresh_token) ?? old
       const user = s ? [...this.users.values()].find((u) => u.id === s.userId) : null
-      if (!s || !user) return [400, { code: 400, error_code: 'refresh_token_not_found', msg: 'Invalid Refresh Token: Refresh Token Not Found' }]
+      // Sessiyanın indi aktiv olan refresh tokeni (çıxış və ləğv onu silir: köhnə token də işləmir).
+      const active = s ? [...this.refresh].find(([, x]) => x.sid === s.sid)?.[0] : null
+      if (!s || !user || !active) return [400, { code: 400, error_code: 'refresh_token_not_found', msg: 'Invalid Refresh Token: Refresh Token Not Found' }]
+      if (old) {
+        // GoTrue: klient cavabı saxlaya bilməyibsə (səhifə yeniləndi, şəbəkə qırıldı) köhnə token yenə keçir: aktiv tokenin
+        // valideynidirsə və ya `refresh_token_reuse_interval` (supabase/config.toml, 10 s) bitməyibsə. Yeni refresh token
+        // yaranmır, aktiv olan qaytarılır. Əks halda token oğurlanmış sayılır və sessiya ləğv olunur.
+        if (old.next !== active && Date.now() - old.at > REFRESH_REUSE_MS) {
+          for (const [tok, x] of this.refresh) if (x.sid === s.sid) this.refresh.delete(tok)
+          return [400, { code: 400, error_code: 'refresh_token_already_used', msg: 'Invalid Refresh Token: Already Used' }]
+        }
+        this.refreshGrants++
+        return [200, this.issueSession(user, s.sid, active)]
+      }
       this.refresh.delete(body.refresh_token)
       this.refreshGrants++
-      return [200, this.issueSession(user, s.sid)]
+      const issued = this.issueSession(user, s.sid)
+      this.rotated.set(body.refresh_token, { userId: user.id, sid: s.sid, next: issued.refresh_token, at: Date.now() })
+      return [200, issued]
     }
     if (path === '/user' && method === 'GET') {
       const u = this.userFromAuth(headers)

@@ -87,7 +87,18 @@ jobs:
       - name: Real-backend E2E skriptinin sintaksis yoxlaması
         run: node --check tests/e2e/web.e2e.mjs
       - name: Mock E2E (veb build + telefon və masaüstü)
-        run: npm run test:e2e:mock
+        # Düşən hər addımı skript özü `::error` annotasiyası kimi yazır (GITHUB_ACTIONS). Skript annotasiyasız ölübsə (yaddaş
+        # çatmadı, proses kənardan dayandırıldı) jurnalın son sətirləri annotasiya olur: səbəb girişsiz də görünür.
+        run: |
+          set -o pipefail
+          npm run test:e2e:mock 2>&1 | tee e2emock.log || {
+            rc=$?
+            if ! grep -q '^::error ' e2emock.log; then
+              msg="$(grep -v '^[[:space:]]*$' e2emock.log | tail -n 8 | tr '\n' '|' | tr -d '%\r' | cut -c1-900)"
+              echo "::error title=Mock E2E (xülasəsiz dayandı, kod $rc)::${msg:-çıxış yoxdur}"
+            fi
+            exit "$rc"
+          }
       - name: Xəta materialları (ekran şəkli, trace.zip, brauzer jurnalı)
         if: failure()
         uses: actions/upload-artifact@v4

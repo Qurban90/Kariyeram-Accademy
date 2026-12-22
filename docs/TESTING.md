@@ -113,7 +113,14 @@ Nəyi YOXLAMIR: real serveri (Edge funksiyalarının kodu, SQL/RPC, qiymətlənd
 npm run test:e2e:mock
 ```
 
-Seçimlər: `SKIP_BUILD=1` (hazır build), `E2E_VIEWPORTS=phone` (yalnız bir ölçü), `E2E_CHROMIUM=<yol>` (Playwright-in öz brauzeri yoxdursa, məs. Windows-da `C:/Program Files/Google/Chrome/Application/chrome.exe`), `E2E_HEADED=1`, `E2E_PORT`, `E2E_SCENARIOS=main,failure,gates,email`. Playwright brauzeri: `npx playwright install chromium`. Xəta olanda ekran şəkli, `trace.zip` (`npx playwright show-trace <fayl>`) və brauzer jurnalı `tests/e2e/mock/artifacts/`-ə yazılır (gitignore-dadır).
+Seçimlər: `SKIP_BUILD=1` (hazır build), `E2E_VIEWPORTS=phone` (yalnız bir ölçü), `E2E_CHROMIUM=<yol>` (Playwright-in öz brauzeri yoxdursa, məs. Windows-da `C:/Program Files/Google/Chrome/Application/chrome.exe`), `E2E_HEADED=1`, `E2E_PORT`, `E2E_SCENARIOS=main,failure,gates,email,mix`, `E2E_CPU_THROTTLE=6` (Chromium-un CPU-sunu N dəfə yavaşladır: yavaş CI maşınını təqlid edir). Playwright brauzeri: `npx playwright install chromium`. Xəta olanda ekran şəkli, `trace.zip` (`npx playwright show-trace <fayl>`) və brauzer jurnalı `tests/e2e/mock/artifacts/`-ə yazılır (gitignore-dadır). GitHub-da (`GITHUB_ACTIONS=true`) düşən hər addım, build xətası və çökmə `::error` annotasiyası kimi də yazılır: başlıq, xətanın ilk sətirləri və səhifənin ünvanı jurnala girişsiz `check-runs/<id>/annotations`-da görünür; skript annotasiyasız ölsə, `ci.yml` jurnalın son sətirlərini annotasiya edir.
+
+Yeni addım yazanda (2026-12-21-də CI-nin arabir düşməsinin səbəbi):
+
+- Elementi yalnız `ctx.tid` ilə seç. Aktiv olmayan tab ekranı DOM-da qalır (`z-index: -1`, `aria-hidden="true"`) və Playwright onu "görünən" sayır; `ctx.tid` gizli ekranı atır. Süzgəcsiz "tab bas → ekranı gözlə" heç nə gözləmirdi: `gates` ssenarisinin 401 addımı keçid bitməmiş `reload` edib Əsas əvəzinə Profili açırdı.
+- Səhifəni `reloadAt(ctx, /ünvan/)` ilə yenilə (`page.reload()` brauzerin o andakı ünvanını açır).
+- `hold(ctx, düymə, () => nəticə)` düyməni nəticə görünənə qədər saxlayır; rəqəm (ms) yalnız "heç nə olmamalıdır" yoxlaması üçündür.
+- Saxta GoTrue refresh token təkrarını real server kimi qəbul edir (10 s, `supabase/config.toml` → `refresh_token_reuse_interval`, və ya aktiv tokenin valideyni): səhifə yenilənmənin ortasında bağlananda klient yeni tokeni saxlaya bilmir və köhnəsi ilə gəlir.
 
 ## Veb E2E, real stek
 
