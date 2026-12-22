@@ -1,28 +1,28 @@
 /**
- * Vizual dil (ADR 0013, krem-qızılı): krem fon, ağımtıl kartlar, tünd qəhvəyi mürəkkəb mətn və qızılı başlıq zolağı.
- * Əsas düymə həmişə tünddür; qızılı yalnız zolaq, irəliləyiş, seçim və vurğu rəngidir. Qaranlıq tema yoxdur.
+ * Vizual dil (ADR 0017, loqo palitrası): ağa yaxın çox açıq krem fon, ağ kartlar, loqonun tünd göyü ilə mətn və düymələr.
+ * Sarı loqodakı fənər işığıdır: yalnız başlıq zolağı, irəliləyiş, seçim və vurğu. Qəhvəyi-qara yoxdur. Qaranlıq tema yoxdur.
  * Açar adları köhnə palitradan qalıb (ivory = əsas mətn, night = fon) ki, bütün ekranlar dəyişmədən keçsin.
  * Kontrast WCAG AA: mətn ≥ 4.5:1, mənalı ikon, sahə çərçivəsi və vəziyyət göstəricisi ≥ 3:1 (1.4.11).
  * Şərhlərdəki nisbətlər WCAG düsturu ilə hesablanıb; `theme.contrast.test.ts` cütləri yoxlayır (palitra geri düşməsin).
  */
 export const colors = {
-  night: '#F8F1E3',          // əsas fon (krem)
-  nightDeep: '#FFFDF8',      // giriş sahələri
-  surface: '#FFFDF8',        // kart
-  surfaceHi: '#F3EADA',      // basılmış / seçilmiş sətir
+  night: '#FDFBF6',          // əsas fon (ağa yaxın krem)
+  nightDeep: '#FFFFFF',      // giriş sahələri
+  surface: '#FFFFFF',        // kart
+  surfaceHi: '#F4F1E8',      // basılmış / seçilmiş sətir
   surfaceTop: '#FFFFFF',     // ən üst qat (modal)
-  line: '#E8DCC4',           // incə xətt (bəzək: kart, ayırıcı)
-  lineStrong: '#D6C6A5',     // bəzək xətti (pəncərə kənarı, çip); məna daşıyan çərçivə üçün `lineControl`
-  lineControl: '#98845B',    // giriş sahəsi, kod xanası, söndürülmüş keçid: fonda 3.2, kartda 3.6, basılmış sətirdə 3.0
-  ivory: '#2B1F0A',          // əsas mətn (fonda 14.3:1)
-  ivoryDim: '#5E513A',       // ikinci dərəcəli mətn (fonda 6.9:1; qızılı zolaqda 3.9: orada `onBand`)
-  ivoryFaint: '#6E5F45',     // üçüncü dərəcəli mətn (fonda 5.5:1, basılmış sətirdə 5.2)
-  gold: '#D9A23A',           // qrafik qızılı (bəzək): irəliləyiş zolağı, nişan fonu; ikon və çərçivə üçün yox (fonda 2.0)
-  goldBright: '#845C0E',     // qızılı mətn, ikon və fokus çərçivəsi (fonda 5.3, basılmış sətirdə 5.0, açıq qızılıda 4.8)
-  goldDeep: '#845C0E',
-  goldWash: 'rgba(227,176,75,0.20)',
-  goldLine: 'rgba(176,122,18,0.45)',
-  onGold: '#2B1F0A',         // qızılı üzərində mətn
+  line: '#E9E5DA',           // incə xətt (bəzək: kart, ayırıcı)
+  lineStrong: '#D3CEC0',     // bəzək xətti (pəncərə kənarı, çip); məna daşıyan çərçivə üçün `lineControl`
+  lineControl: '#7E8798',    // giriş sahəsi, kod xanası, söndürülmüş keçid: fonda 3.5, basılmış sətirdə 3.2
+  ivory: '#0D2140',          // əsas mətn (fonda 15.5:1), loqonun göyü
+  ivoryDim: '#44536C',       // ikinci dərəcəli mətn (fonda 7.5:1, basılmış sətirdə 6.9)
+  ivoryFaint: '#5B6880',     // üçüncü dərəcəli mətn (fonda 5.4:1, basılmış sətirdə 5.0)
+  gold: '#E0AF4F',           // qrafik qızılı (bəzək): irəliləyiş zolağı, nişan fonu; ikon və çərçivə üçün yox (fonda 1.9)
+  goldBright: '#80590F',     // qızılı mətn, ikon və fokus çərçivəsi (fonda 6.1, basılmış sətirdə 5.5, açıq qızılıda 5.6)
+  goldDeep: '#80590F',
+  goldWash: 'rgba(236,192,107,0.22)',
+  goldLine: 'rgba(195,138,34,0.45)',
+  onGold: '#0D2140',         // qızılı üzərində mətn
   ok: '#24663F',
   okWash: '#E5F2E8',
   bad: '#A63426',
@@ -31,26 +31,33 @@ export const colors = {
   warn: '#9A5516',
   trap: '#6E44A6',
   live: '#C8402F',
-  overlay: 'rgba(43,31,10,0.45)',
-  band: '#E3B04B',           // başlıq zolağı
-  onBand: '#2B1F0A',         // zolaq üzərində mətn (8.1:1)
-  btn: '#2B1F0A',            // əsas düymə
-  onBtn: '#FFF8EA',
-  soft: '#FBEFD3',           // açıq qızılı səth (vurğulanmış fakt, seçilmiş variant)
-  accent: '#F3D48A',         // tünd səth üzərində qızılı (seriya nişanı)
+  overlay: 'rgba(13,33,64,0.45)',
+  band: '#F2D594',           // başlıq zolağı
+  onBand: '#0D2140',         // zolaq üzərində mətn (11.2:1)
+  btn: '#0D2140',            // əsas düymə
+  onBtn: '#FFFFFF',
+  soft: '#FBF1DA',           // açıq qızılı səth (vurğulanmış fakt, seçilmiş variant)
+  accent: '#ECC06B',         // tünd göy üzərində qızılı (9.4:1)
+
+  // Tünd göy səhnə (yalnız Əsas ekranın baş hissəsi): fənər işığı bu fonda görünür.
+  hero: '#0D2140',
+  heroHi: '#1A3358',         // səhnə üzərində lövhə
+  heroLine: '#2C4770',       // səhnə üzərində bəzək xətti
+  onHero: '#FDFBF6',         // səhnədə mətn (15.5:1)
+  onHeroDim: '#BAC6D9',      // səhnədə ikinci dərəcəli mətn (9:1; lövhədə 7:1)
 
   // Köhnə adlar (ekranlar tədricən yeni adlara keçir).
-  board: '#F8F1E3',
-  boardDeep: '#FFFDF8',
-  boardLine: '#E8DCC4',
-  panel: '#FFFDF8',
-  chalk: '#2B1F0A',
-  chalkDim: '#5E513A',
-  brass: '#D9A23A',
-  brassDeep: '#845C0E',
-  wood: '#F3EADA',
-  woodLight: '#D6C6A5',
-  ink: '#2B1F0A',
+  board: '#FDFBF6',
+  boardDeep: '#FFFFFF',
+  boardLine: '#E9E5DA',
+  panel: '#FFFFFF',
+  chalk: '#0D2140',
+  chalkDim: '#44536C',
+  brass: '#E0AF4F',
+  brassDeep: '#80590F',
+  wood: '#F4F1E8',
+  woodLight: '#D3CEC0',
+  ink: '#0D2140',
 } as const
 
 /** Rəsmi loqonun öz rəngləri (yalnız `Brand.tsx` və story kartı): palitra dəyişsə də loqo dəyişmir. */
@@ -112,7 +119,7 @@ export const fx = {
   beam: 'none',
   lamp: 'none',
   sheen: 'none',
-  lift: '0px 18px 48px rgba(43,31,10,0.28)',
+  lift: '0px 18px 48px rgba(13,33,64,0.28)',
 } as const
 
 /** Səth effektləri: kağızın yumşaq kölgəsi (bir palitra; imza köhnə çağırışlar üçün qalır). */
@@ -121,10 +128,10 @@ export function fxOf(_c: Palette) {
     light: true,
     sheen: 'none',
     beam: 'none',
-    cardShadow: '0px 1px 2px rgba(43,31,10,0.06), 0px 6px 16px rgba(43,31,10,0.07)',
+    cardShadow: '0px 1px 2px rgba(13,33,64,0.06), 0px 6px 16px rgba(13,33,64,0.07)',
     goldGlow: 'none',
-    lift: '0px 18px 48px rgba(43,31,10,0.28)',
-    focusRing: '0px 0px 0px 3px rgba(176,122,18,0.22)',
+    lift: '0px 18px 48px rgba(13,33,64,0.28)',
+    focusRing: '0px 0px 0px 3px rgba(195,138,34,0.28)',
   }
 }
 

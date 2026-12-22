@@ -430,7 +430,7 @@ function Legend({ color, outline, label }: { color?: string; outline?: boolean; 
 
 const makeSt = (colors: Palette) => StyleSheet.create({
   topRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  track: { flex: 1, height: 10, borderRadius: radius.pill, backgroundColor: 'rgba(43,31,10,0.15)', overflow: 'hidden' },
+  track: { flex: 1, height: 10, borderRadius: radius.pill, backgroundColor: 'rgba(13,33,64,0.15)', overflow: 'hidden' },
   fill: { height: '100%', borderRadius: radius.pill, backgroundColor: colors.btn },
   topLine: { color: colors.onBand, fontSize: font.small - 1, fontWeight: '600' },
   timer: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 34, paddingHorizontal: 12, borderRadius: radius.pill, backgroundColor: colors.btn },

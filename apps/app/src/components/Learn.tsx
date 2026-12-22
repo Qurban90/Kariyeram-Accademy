@@ -121,12 +121,12 @@ export function MapLegend() {
 }
 
 const makeS = (colors: Palette) => StyleSheet.create({
-  pill: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 32, paddingHorizontal: 12, borderRadius: radius.pill, backgroundColor: 'rgba(43,31,10,0.10)', alignSelf: 'flex-start' },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 32, paddingHorizontal: 12, borderRadius: radius.pill, backgroundColor: 'rgba(13,33,64,0.10)', alignSelf: 'flex-start' },
   pillTxt: { fontSize: font.small - 1, fontWeight: '600' },
   meterHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
   meterLabel: { fontSize: font.small, fontWeight: '700' },
   meterValue: { fontSize: font.h3, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  meterTrack: { height: 8, borderRadius: radius.pill, backgroundColor: 'rgba(43,31,10,0.15)', overflow: 'hidden' },
+  meterTrack: { height: 8, borderRadius: radius.pill, backgroundColor: 'rgba(13,33,64,0.15)', overflow: 'hidden' },
   meterCaption: { fontSize: font.tiny, lineHeight: 17 },
   node: { flexDirection: 'row', gap: space.md, minHeight: touch + 16 },
   nodeRail: { width: 44, alignItems: 'center' },
