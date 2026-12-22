@@ -20,8 +20,8 @@ export interface QuickLinksProps {
   mix: { subjects: number; topics: number } | null
   /** Səsli dərslər: fənnin adı və (keşdə varsa) dərs sayı; fənn yoxdursa `null`. */
   lessons: { subject: string; count: number | null } | null
-  /** Son testin səhvləri; səhv yoxdursa `null`. */
-  mistakes: { count: number } | null
+  /** Son testin səhv və boş cavabları; səhv yoxdursa `null`. */
+  mistakes: { wrong: number; blank: number } | null
   /** Oxu zalı: canlı və ya planlaşdırılmış dərs var; `now` = hazırda gedir. */
   live: { now: boolean } | null
   onMix: () => void
@@ -40,7 +40,7 @@ export const QuickLinks = memo(function QuickLinks(p: QuickLinksProps) {
       sub={p.lessons.count ? t.home.quickLessonsCount(p.lessons.subject, p.lessons.count) : t.home.quickLessonsSub(p.lessons.subject)} onPress={p.onLessons} />)
   }
   if (p.mistakes) {
-    small.push(<Cell key="mistakes" testID="quick-mistakes" wide={!both} icon="target" title={t.home.quickMistakes} sub={t.home.quickMistakesSub(p.mistakes.count)} onPress={p.onMistakes} />)
+    small.push(<Cell key="mistakes" testID="quick-mistakes" wide={!both} icon="target" title={t.home.quickMistakes} sub={t.home.quickMistakesSub(p.mistakes.wrong, p.mistakes.blank)} onPress={p.onMistakes} />)
   }
   if (!p.mix && !small.length && !p.live) return null
   return (

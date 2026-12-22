@@ -345,11 +345,11 @@ export const t = {
     weekdays: ['B.e.', 'Ç.a.', 'Ç.', 'C.a.', 'C.', 'Ş.', 'B.'] as readonly string[],
     weekSum: (days: number, questions: number) => `Son 7 gündə ${days} gün işləmisən: ${questions} sual`,
     weekNone: 'Son 7 gündə test bitirməmisən',
-    weekA11y: (sum: string, today: number) => (today > 0 ? `${sum}. Bu gün ${today} sual.` : `${sum}. Bu gün hələ test bitirməmisən.`),
+    weekA11y: (sum: string, today: number, tests: number) => (tests > 0 ? `${sum}. Bu gün ${today} sual.` : `${sum}. Bu gün hələ test bitirməmisən.`),
     quick: 'Tez keçidlər',
     quickMixSub: (subjects: number, topics: number) => `${subjects} fənn, ${topics} açıq mövzu: özün seç`,
     quickLessons: 'Səsli dərslər', quickLessonsCount: (subject: string, n: number) => `${subject}: ${n} dərs`, quickLessonsSub: (subject: string) => `${subject}: dinlə, sonra yoxla`,
-    quickMistakes: 'Səhvlərim', quickMistakesSub: (n: number) => `Son testdə ${n} səhv: izahına bax`,
+    quickMistakes: 'Səhvlərim', quickMistakesSub: (wrong: number, blank: number) => `Son testdə ${[wrong ? `${wrong} səhv` : '', blank ? `${blank} boş` : ''].filter(Boolean).join(', ')}: izahına bax`,
   },
   path: {
     title: (subject: string) => `Yol: ${subject}`,
@@ -489,6 +489,7 @@ export const t = {
     today: 'Bu gün qoruyucu qazanmısan. Sabah yenə baxa bilərsən.',
     full: 'Əlində 2 qoruyucu var: maksimum.',
     phoneOnly: 'Video yalnız telefondakı tətbiqdə var.',
+    off: 'Video ilə qoruyucu qazanmaq hələlik bağlıdır.',
     open: 'Seriya və qoruyucu',
   },
   run: {

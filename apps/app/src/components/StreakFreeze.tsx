@@ -4,6 +4,7 @@
  */
 import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
+import { Platform } from 'react-native'
 import { t } from '../i18n/az'
 import { api } from '../lib/api'
 import { rewardedAvailable, showRewarded } from '../lib/adsRuntime'
@@ -20,7 +21,7 @@ export function StreakFreezeSheet({ visible, onClose, stats }: { visible: boolea
   const left = stats?.freeze_left ?? 0
   const today = !!stats?.freeze_today
   const can = rewardedAvailable()
-  const blocked = !can ? t.freeze.phoneOnly : left >= 2 ? t.freeze.full : today ? t.freeze.today : null
+  const blocked = !can ? (Platform.OS === 'web' ? t.freeze.phoneOnly : t.freeze.off) : left >= 2 ? t.freeze.full : today ? t.freeze.today : null
 
   const watch = async () => {
     if (busy || blocked) return

@@ -40,9 +40,20 @@ describe('weekOf', () => {
   })
 })
 
+describe('boş buraxılan suallar', () => {
+  const exam = { kind: 'test', created_at: '2026-12-22T05:00:00Z', payload: { total: 50, correct: 1, wrong: 2, blank: 47, session_id: 's1' } }
+  it('həftədə yalnız cavablanan suallar sayılır', () => {
+    expect(weekOf([exam], NOW)[6]).toMatchObject({ tests: 1, answered: 3 })
+  })
+  it('səhv və boş ayrıca sayılır', () => {
+    expect(lastMistakes([exam])).toEqual({ session: 's1', wrong: 2, blank: 47 })
+    expect(lastMistakes([{ ...exam, payload: { ...exam.payload, correct: 0, wrong: 0, blank: 50 } }])).toEqual({ session: 's1', wrong: 0, blank: 50 })
+  })
+})
+
 describe('lastMistakes', () => {
   it('son testin səhv və boş cavablarını sayır', () => {
-    expect(lastMistakes([test('2026-12-22T05:00:00Z', 10, 7, 's1'), test('2026-12-20T05:00:00Z', 10, 1, 's0')])).toEqual({ session: 's1', count: 3 })
+    expect(lastMistakes([test('2026-12-22T05:00:00Z', 10, 7, 's1'), test('2026-12-20T05:00:00Z', 10, 1, 's0')])).toEqual({ session: 's1', wrong: 3, blank: 0 })
   })
   it('son testdə səhv yoxdursa köhnə testə keçmir', () => {
     expect(lastMistakes([test('2026-12-22T05:00:00Z', 10, 10, 's1'), test('2026-12-20T05:00:00Z', 10, 1, 's0')])).toBeNull()

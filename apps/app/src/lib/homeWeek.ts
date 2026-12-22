@@ -11,13 +11,15 @@ export interface WeekDay {
   date: string
   /** Həftənin günü: 0 = bazar ertəsi … 6 = bazar. */
   weekday: number
-  /** Həmin gün bitirilmiş testlərdəki sualların sayı. */
+  /** Həmin gün bitirilmiş testlərdə cavablanan sualların sayı (boş buraxılan sayılmır). */
   answered: number
   tests: number
   today: boolean
 }
 
 const DAY_MS = 86_400_000
+/** Cavablanan sual: düz + səhv. Boş buraxılan sual işlənmiş sayılmır (50 suallıq sınaqda 3 cavab = 3). */
+const answeredOf = (p: Record<string, unknown>): number => (typeof p.wrong === 'number' ? count(p.correct) + count(p.wrong) : count(p.total))
 const count = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0)
 
 /** Son 7 gün (bu gün sonuncudur): hər gün üçün bitirilmiş test və sual sayı. */
@@ -35,7 +37,7 @@ export function weekOf(entries: readonly Entry[], now: Date | number = new Date(
     const day = by.get(bakuDate(e.created_at))
     if (!day) continue
     day.tests += 1
-    day.answered += count(e.payload.total)
+    day.answered += answeredOf(e.payload)
   }
   return days
 }
@@ -48,13 +50,14 @@ export function weekSummary(days: readonly WeekDay[]): { activeDays: number; ans
 }
 
 /**
- * Ən son bitirilmiş test və oradakı səhv/boş cavabların sayı ("Səhvlərim" keçidi). Gündəlik yenidən köhnəyə sıralıdır.
+ * Ən son bitirilmiş test, oradakı səhv və boş cavabların ayrıca sayı ("Səhvlərim" keçidi). Gündəlik yenidən köhnəyə sıralıdır.
  * Son testdə səhv yoxdursa və ya sessiya nömrəsi yoxdursa `null`: keçid göstərilmir.
  */
-export function lastMistakes(entries: readonly Entry[]): { session: string; count: number } | null {
+export function lastMistakes(entries: readonly Entry[]): { session: string; wrong: number; blank: number } | null {
   const last = entries.find((e) => e.kind === 'test')
   if (!last) return null
   const session = last.payload.session_id
   const missed = count(last.payload.total) - count(last.payload.correct)
-  return typeof session === 'string' && session && missed > 0 ? { session, count: missed } : null
+  const wrong = typeof last.payload.wrong === 'number' ? Math.min(count(last.payload.wrong), missed) : missed
+  return typeof session === 'string' && session && missed > 0 ? { session, wrong, blank: missed - wrong } : null
 }

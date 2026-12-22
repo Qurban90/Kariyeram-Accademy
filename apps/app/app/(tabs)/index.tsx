@@ -191,7 +191,7 @@ export default function Home() {
   const lessonCount = cachedLessons ? cachedLessons.length : null
   const pathName = pathSubject ? name(pathSubject) : ''
   const lessons = useMemo(() => (pathSubject && lessonCount !== 0 ? { subject: pathName, count: lessonCount } : null), [pathSubject, pathName, lessonCount])
-  const quickMistakes = useMemo(() => (mistakes ? { count: mistakes.count } : null), [mistakes])
+  const quickMistakes = useMemo(() => (mistakes ? { wrong: mistakes.wrong, blank: mistakes.blank } : null), [mistakes])
   const quickLive = useMemo(() => (hasLive ? { now: liveNow } : null), [hasLive, liveNow])
   const goMix = useCallback(() => router.push('/mix'), [])
   const goLive = useCallback(() => router.push('/live'), [])
@@ -210,7 +210,7 @@ export default function Home() {
       streak={streak} streakOpens={!!me.data?.stats} onStreak={openStreak}
       examDays={exam.date ? daysUntil(exam.date) : null} onExam={openExam}
       readiness={failed ? null : readiness(rows)} readinessCaption={seen ? t.home.readinessSub(correct, seen) : t.home.readinessNone}
-      week={week} weekA11y={week ? t.home.weekA11y(weekText, week[week.length - 1]?.answered ?? 0) : ''} />
+      week={week} weekA11y={week ? t.home.weekA11y(weekText, week[week.length - 1]?.answered ?? 0, week[week.length - 1]?.tests ?? 0) : ''} />
   )
 
   return (

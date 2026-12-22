@@ -156,7 +156,7 @@ export function Screen({ children, scroll = true, title, titleLabel, titleHeadin
           <View style={s.tabHeader}>
             {avatar ? <ProfileAvatar /> : null}
             <RA.View style={[{ flex: 1, transformOrigin: 'left center' }, titleAnim]}>
-              {title ? <Text accessibilityRole="header" {...headingLevel(1)} numberOfLines={1} style={[s.tabTitle, { color: colors.onBand }]}>{title}</Text> : null}
+              {title ? <Text accessibilityRole="header" {...headingLevel(1)} numberOfLines={1} style={s.collapseTitle}>{title}</Text> : null}
             </RA.View>
             {right}
           </View>
@@ -795,6 +795,8 @@ const makeS = (colors: Palette) => {
   backBtn: { width: touch, height: touch, borderRadius: touch / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line },
   headerTitle: { flex: 1, color: colors.ivory, fontFamily: type.display, fontSize: 18, textAlign: 'center' },
   tabHeader: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingTop: space.sm, minHeight: 60, maxWidth: 760, width: '100%', alignSelf: 'center' },
+  // `flex` yoxdur: sütun qabında telefonda (Yoga) hündürlük 0 olur və başlıq yuxarı sürüşürdü.
+  collapseTitle: { color: colors.onBand, fontFamily: type.display, fontSize: 22, lineHeight: 28, letterSpacing: -0.3 },
   tabTitle: { flex: 1, color: colors.ivory, fontFamily: type.display, fontSize: 22, lineHeight: 28, letterSpacing: -0.3 },
   sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md, flexWrap: 'wrap' },
 
