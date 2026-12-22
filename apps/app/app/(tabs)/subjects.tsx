@@ -2,8 +2,8 @@
  * Fənlər = bilik xəritəsi (ADR 0013): hər fənn bir kart, içində hər mövzu bir kvadrat.
  * Kvadratın vəziyyəti rəngdən əlavə forma ilə verilir (boş, nöqtə, yarı dolu, işarə). Toxunuş fənn otağını açır.
  */
-import { router, useFocusEffect } from 'expo-router'
-import { useCallback, useMemo } from 'react'
+import { router } from 'expo-router'
+import { useMemo } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
 import RA from 'react-native-reanimated'
 import { MapCell, MapLegend, SubjectTile } from '../../src/components/Learn'
@@ -11,7 +11,7 @@ import { enter } from '../../src/components/Motion'
 import { Badge, Dock, ErrorBox, Icon, Loading, Screen, Text, usePalette, useSheet } from '../../src/components/ui'
 import { t } from '../../src/i18n/az'
 import { FADING, bySubject, pathOf } from '../../src/lib/learning'
-import { useProgress, useSubjects, useTopics } from '../../src/lib/queries'
+import { useFocusRefresh, useProgress, useSubjects, useTopics } from '../../src/lib/queries'
 import { font, fxOf, radius, space, subjectColor, type Palette } from '../../src/theme'
 
 export default function Subjects() {
@@ -20,9 +20,8 @@ export default function Subjects() {
   const subjects = useSubjects()
   const progress = useProgress()
   const topics = useTopics()
-  useFocusEffect(useCallback(() => { void progress.refetch() }, [progress.refetch]))
-  const rows = progress.data ?? []
-  const per = useMemo(() => bySubject(rows), [rows])
+  useFocusRefresh([['progress']])
+  const per = useMemo(() => bySubject(progress.data ?? []), [progress.data])
 
   const band = <Text testID="bank-note" style={st.lead}>{t.map.lead}</Text>
   if (subjects.isLoading || progress.isLoading) return <Screen tab avatar title={t.subjects.title} band={band}><Loading /></Screen>
@@ -44,7 +43,7 @@ export default function Subjects() {
         onRetry={() => { void subjects.refetch(); void progress.refetch() }} />
       {(subjects.data ?? []).map((s, i) => {
         const p = per.get(s.id)
-        const nodes = pathOf((topics.data ?? []).filter((x) => x.subject_id === s.id), rows)
+        const nodes = pathOf((topics.data ?? []).filter((x) => x.subject_id === s.id), progress.data ?? [])
         const has = nodes.length > 0
         const mastered = nodes.filter((n) => n.level === 3).length
         const fadingN = nodes.filter((n) => n.level > 0 && n.fade >= FADING).length

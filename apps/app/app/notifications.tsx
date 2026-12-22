@@ -4,7 +4,7 @@
  * avtomatik oxundu işarələnməsi.
  */
 import { router } from 'expo-router'
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef } from 'react'
 import {
   ActivityIndicator,
   FlatList,
@@ -39,6 +39,7 @@ import {
 } from '../src/lib/social'
 import { font, radius, space, type Palette } from '../src/theme'
 
+const MIN_MS = 60_000
 const keyOf = (n: SocialNotification): string => String(n.id)
 
 /** Bildiriş hadisəsinin növünü tanınan nailiyyət növlərinə daraldan tip qoruyucusu. */
@@ -68,7 +69,7 @@ function goToFeed() {
 }
 
 /** Bir bildiriş sətri: bütün sətir toxunulur, oxunmamış bildirişlər qızılı vurğu ilə seçilir. */
-function NotificationRow({ n, read }: { n: SocialNotification; read: boolean }) {
+const NotificationRow = memo(function NotificationRow({ n, read, now }: { n: SocialNotification; read: boolean; now: number }) {
   const s = useSheet(makeStyles)
   const name = n.actor.name
   const full = notifSentence(n)
@@ -78,7 +79,7 @@ function NotificationRow({ n, read }: { n: SocialNotification; read: boolean }) 
     : n.kind === 'comment'
       ? t.notif.preview(n.preview)
       : ''
-  const time = relTime(n.created_at)
+  const time = relTime(n.created_at, now)
   const canOpen = n.kind === 'friend_request' || n.kind === 'friend_accept' || n.event !== null
 
   const onPress = () => {
@@ -142,7 +143,7 @@ function NotificationRow({ n, read }: { n: SocialNotification; read: boolean }) 
       </View>
     </Pressable>
   )
-}
+})
 
 export default function NotificationsScreen() {
   const colors = usePalette()
@@ -182,14 +183,17 @@ export default function NotificationsScreen() {
     }
   }, [items, markRead, q.data, q.error, q.isFetching])
 
+  // Vaxt yazıları yalnız siyahı yenilənəndə (dəqiqə dəqiqliyi ilə) dəyişir: dəyişməyən sətir yenidən çəkilmir (memo).
+  const now = Math.floor(q.dataUpdatedAt / MIN_MS) * MIN_MS
   const renderItem = useCallback(
     ({ item }: ListRenderItemInfo<SocialNotification>) => (
       <NotificationRow
         n={item}
         read={firstRead.current?.get(item.id) ?? item.read}
+        now={now}
       />
     ),
-    [],
+    [now],
   )
 
   const handleEndReached = useCallback(() => {
@@ -266,6 +270,8 @@ export default function NotificationsScreen() {
         ListEmptyComponent={emptyEl}
         ListFooterComponent={footerEl}
         contentContainerStyle={s.content}
+        initialNumToRender={10}
+        windowSize={9}
         onEndReachedThreshold={0.5}
         onEndReached={handleEndReached}
         refreshControl={

@@ -3,18 +3,20 @@
  * məxfilik/dost tapma qeydləri, ilk yükləmə skeleti və xəta/boş vəziyyətlər.
  */
 import { router, useFocusEffect } from 'expo-router'
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useMemo, useRef } from 'react'
 import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, View, type ListRenderItemInfo } from 'react-native'
 import { FeedCard } from '../../src/components/FeedCard'
 import { Button, Card, Empty, ErrorBox, Group, IconButton, ListRow, P, Screen, Text, usePalette, useSheet } from '../../src/components/ui'
 import { t } from '../../src/i18n/az'
 import { errorMessage } from '../../src/lib/errorMsg'
+import { useFocusRefresh } from '../../src/lib/queries'
 import { useSettings } from '../../src/lib/settings'
 import { nextCompact, setTabCompact } from '../../src/lib/tabBarMode'
-import { useFeed, useMyProfile, useSocialSummary, type FeedItem } from '../../src/lib/social'
+import { socialKeys, useFeed, useMyProfile, useSocialSummary, type FeedItem } from '../../src/lib/social'
 import { space, type Palette } from '../../src/theme'
 
-const FEED_STALE_MS = 30_000
+const FOCUS_KEYS = [socialKeys.feed(), socialKeys.summary()]
+const MIN_MS = 60_000
 const SKELETON_ROWS = [0, 1, 2] as const
 
 const keyOf = (item: FeedItem): string => String(item.id)
@@ -83,32 +85,18 @@ export default function FeedScreen() {
   const feed = useFeed()
   const me = useMyProfile()
   const settings = useSettings()
-  const summary = useSocialSummary()
+  useFocusRefresh(FOCUS_KEYS)
 
   const items = useMemo(
     () => feed.data?.pages.flatMap((p) => p.items) ?? [],
     [feed.data],
   )
 
-  // Fokus yeniləməsində aktual `dataUpdatedAt` və `isFetching` oxunur, fokus effekti təkrar işə düşmür.
-  const feedStateRef = useRef({ updatedAt: feed.dataUpdatedAt, fetching: feed.isFetching })
-  useEffect(() => {
-    feedStateRef.current = { updatedAt: feed.dataUpdatedAt, fetching: feed.isFetching }
-  }, [feed.dataUpdatedAt, feed.isFetching])
-
-  useFocusEffect(
-    useCallback(() => {
-      const { updatedAt, fetching } = feedStateRef.current
-      if (!fetching && Date.now() - updatedAt > FEED_STALE_MS) {
-        void feed.refetch()
-      }
-      void summary.refetch()
-    }, [feed.refetch, summary.refetch]),
-  )
-
+  // "5 dəq əvvəl" yazıları: kart yalnız məlumatı və ya bu dəqiqə damğası dəyişəndə yenidən çəkilir (`FeedCard` memo).
+  const now = Math.floor(feed.dataUpdatedAt / MIN_MS) * MIN_MS
   const renderItem = useCallback(
-    ({ item }: ListRenderItemInfo<FeedItem>) => <FeedCard item={item} />,
-    [],
+    ({ item }: ListRenderItemInfo<FeedItem>) => <FeedCard item={item} now={now} />,
+    [now],
   )
 
   const handleEndReached = useCallback(() => {
@@ -229,6 +217,10 @@ export default function FeedScreen() {
         ListEmptyComponent={emptyEl}
         ListFooterComponent={footerEl}
         contentContainerStyle={s.content}
+        // Kart ~150 px-dir: ilk çəkiliş bir ekranı doldurur, yaddaşda yuxarı-aşağı 4 ekran qalır (defolt 10).
+        initialNumToRender={6}
+        maxToRenderPerBatch={6}
+        windowSize={9}
         onEndReachedThreshold={0.5}
         onEndReached={handleEndReached}
         // Uzun lent: aşağı sürüşəndə tab bar yığcamlaşır, yuxarı sürüşəndə qayıdır.

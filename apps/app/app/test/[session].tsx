@@ -4,6 +4,7 @@
  * düz cavab yaşıl başlıqla, səhv cavab neytral "kiçik dərs" (düzgün cavab, izah, konspekt keçidi). Sınaqda palet və bitirmə təsdiqi.
  * Ekran qoruması (SEC-008); kursor serverdədir: tətbiq bağlansa, test eyni yerdən davam edir.
  */
+import { useQueryClient } from '@tanstack/react-query'
 import { router, useLocalSearchParams, useNavigation } from 'expo-router'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppState, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native'
@@ -18,7 +19,7 @@ import { cells, examLog, recordAnswer, tally, toggleMark, type CellState } from 
 import { sendFinalAnswer } from '../../src/lib/examFinish'
 import { tapResult, tapSelect } from '../../src/lib/haptics'
 import { findKonspekt } from '../../src/lib/konspekt'
-import { useLibrary, useSubjects, useTopics } from '../../src/lib/queries'
+import { markTestDataStale, useLibrary, useSubjects, useTopics } from '../../src/lib/queries'
 import { font, radius, space, touch, type Palette } from '../../src/theme'
 
 /** `moving`: növbəti sual yüklənir, indiki sual (və rəy paneli) ekranda qalır; `loading` yalnız ekranda hələ sual olmayandadır. */
@@ -54,7 +55,8 @@ function TestRunnerInner() {
   const [chosen, setChosen] = useState<number | null>(null)
   const [fb, setFb] = useState<AnswerResult | null>(null)
   const [err, setErr] = useState<ApiFailure | null>(null)
-  const [left, setLeft] = useState<number | null>(null)
+  /** Sınağın mütləq son vaxtı (ms). Saniyələri yalnız `ExamTimer` və `FinishLead` sayır: bu ekran saniyədə bir çəkilmir. */
+  const [until, setUntil] = useState<number | null>(null)
   const [reportOpen, setReportOpen] = useState(false)
   const [reportSent, setReportSent] = useState(false)
   const [sheet, setSheet] = useState<'none' | 'palette' | 'finish' | 'leave'>('none')
@@ -65,7 +67,7 @@ function TestRunnerInner() {
   const pendingLeave = useRef<unknown>(null)
   const [, bump] = useState(0)
   const shownAt = useRef(Date.now())
-  const deadline = useRef<number | null>(null)
+  const qc = useQueryClient()
   const timeUpFired = useRef(false)
   const finishing = useRef(false)
   /** Son sualdakı seçim (D-202): göndərilməyibsə "Yenidən cəhd et" onu yenidən göndərir, sonra bitirir. */
@@ -113,9 +115,8 @@ function TestRunnerInner() {
       const r = await api.next(session)
       if (r.done) { await finish(); return }
       setQ(r); setFb(null); setChosen(null); setReportSent(false)
-      setLeft(r.time_left_s)
       // Mütləq son vaxt: fon vəziyyətində setTimeout dayansa da göstərici düzgün qalır.
-      deadline.current = r.time_left_s === null ? null : Date.now() + r.time_left_s * 1000
+      setUntil(r.time_left_s === null ? null : Date.now() + r.time_left_s * 1000)
       timeUpFired.current = false
       shownAt.current = Date.now()
       setPhase('asking')
@@ -128,20 +129,22 @@ function TestRunnerInner() {
 
   useEffect(() => { void load() }, [load])
 
-  // Sınaq taymeri: göstərici son vaxtdan hesablanır (drift yoxdur), həqiqi limit serverdədir. Ön plana qayıdışda dərhal yenilənir.
+  // Testə girilib: Əsas və Təkrar qayıdışda bu məlumatı 30 saniyəni gözləmədən yeniləsin ("davam et", rəqəmlər).
+  useEffect(() => { void markTestDataStale(qc) }, [qc])
+
+  // Sınaq vaxtı bitəndə növbəti sorğu göndərilir (server sessiyanı bağlayır). Həqiqi limit serverdədir; burada ekran çəkilmir.
   useEffect(() => {
-    if (phase === 'finishing') return
-    const tick = () => {
-      if (deadline.current === null) return
-      const s = Math.max(0, Math.ceil((deadline.current - Date.now()) / 1000))
-      setLeft(s)
-      if (s <= 0 && phase === 'asking' && !timeUpFired.current) { timeUpFired.current = true; void load() }
+    if (until === null || phase !== 'asking') return
+    const check = () => {
+      if (Date.now() < until || timeUpFired.current) return
+      timeUpFired.current = true
+      void load()
     }
-    tick()
-    const id = setInterval(tick, 1000)
-    const sub = AppState.addEventListener('change', (x) => { if (x === 'active') tick() })
+    check()
+    const id = setInterval(check, 1000)
+    const sub = AppState.addEventListener('change', (x) => { if (x === 'active') check() })
     return () => { clearInterval(id); sub.remove() }
-  }, [phase, load])
+  }, [until, phase, load])
 
   const submit = async (choice: number | null) => {
     if (!q || phase !== 'asking') return
@@ -149,6 +152,7 @@ function TestRunnerInner() {
     const chars = q.stem.length + q.options.reduce((a, o) => a + o.length, 0)
     try {
       const r = await api.answer({ session, question: q.question_id, chosen: choice, ms: Date.now() - shownAt.current, chars })
+      void markTestDataStale(qc)
       if (q.mode === 'exam') {
         recordAnswer(session, q.position, choice)
         if (r.done) await finish(); else await load()
@@ -227,11 +231,8 @@ function TestRunnerInner() {
         <View style={st.track} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: q.total, now: done }}>
           <View style={[st.fill, { width: `${(100 * done) / q.total}%` }]} />
         </View>
-        {exam && left !== null ? (
-          <View style={[st.timer, left < 60 && { backgroundColor: colors.badSolid }]} accessibilityLabel={`${t.test.timeLeft} ${clock(Math.max(0, left))}`}>
-            <Icon name="timer" size={16} color={left < 60 ? '#FFFFFF' : colors.accent} strokeWidth={2} />
-            <Text style={[st.timerTxt, left < 60 && { color: '#FFFFFF' }]}>{clock(Math.max(0, left))}</Text>
-          </View>
+        {exam && until !== null ? (
+          <ExamTimer until={until} />
         ) : !exam ? (
           <IconButton testID="report-open" icon="flag" label={t.report.open} onPress={() => setReportOpen(true)} />
         ) : null}
@@ -269,7 +270,6 @@ function TestRunnerInner() {
   }
 
   const counts = tally(log, q.total, q.position, chosen !== null)
-  const leftLabel = left !== null && left > 0 ? t.run.minutesLeft(Math.ceil(left / 60)) : null
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.night }}>
@@ -321,7 +321,7 @@ function TestRunnerInner() {
       </Sheet>
 
       <Sheet testID="finish-sheet" visible={sheet === 'finish'} title={t.run.finishTitle} onClose={() => setSheet('none')}>
-        <P dim>{t.run.finishLead(leftLabel)}</P>
+        <FinishLead until={until} />
         <View style={st.tiles}>
           {[[counts.answered, t.run.answered], [counts.blank, t.run.blank], [counts.marked.length, t.run.markedN]].map(([n, l]) => (
             <View key={String(l)} style={st.tile}><Text style={st.tileN}>{n}</Text><Text style={st.tileL}>{l}</Text></View>
@@ -337,6 +337,40 @@ function TestRunnerInner() {
       </Sheet>
     </View>
   )
+}
+
+/** Qalan saniyələr: son vaxtdan hesablanır (yığılan xəta yoxdur), ön plana qayıdanda dərhal düzəlir. */
+function useSecondsLeft(until: number | null): number | null {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (until === null) return
+    const tick = () => setNow(Date.now())
+    tick()
+    const id = setInterval(tick, 1000)
+    const sub = AppState.addEventListener('change', (x) => { if (x === 'active') tick() })
+    return () => { clearInterval(id); sub.remove() }
+  }, [until])
+  return until === null ? null : Math.max(0, Math.ceil((until - now) / 1000))
+}
+
+/** Yuxarıdakı taymer: sınaqda saniyədə bir yalnız bu kiçik element çəkilir. */
+function ExamTimer({ until }: { until: number }) {
+  const colors = usePalette()
+  const st = useSheet(makeSt)
+  const left = useSecondsLeft(until) ?? 0
+  const low = left < 60
+  return (
+    <View style={[st.timer, low && { backgroundColor: colors.badSolid }]} accessibilityLabel={`${t.test.timeLeft} ${clock(left)}`}>
+      <Icon name="timer" size={16} color={low ? colors.onBtn : colors.accent} strokeWidth={2} />
+      <Text style={[st.timerTxt, low && { color: colors.onBtn }]}>{clock(left)}</Text>
+    </View>
+  )
+}
+
+/** Bitirmə pəncərəsinin giriş cümləsi: qalan dəqiqə pəncərə açıq olanda da düzgün qalır. */
+function FinishLead({ until }: { until: number | null }) {
+  const left = useSecondsLeft(until)
+  return <P dim>{t.run.finishLead(left ? t.run.minutesLeft(Math.ceil(left / 60)) : null)}</P>
 }
 
 /** Cavabdan sonra altda açılan panel: düz = yaşıl başlıq; səhv və boş = neytral kart, düzgün cavab, izah, konspekt. */
@@ -356,7 +390,7 @@ function FeedbackPanel({ fb, q, blank, konspekt, reportSent, moving, onReport, o
       <ScrollView style={{ maxHeight: scrollMax }} contentContainerStyle={{ gap: space.sm }}>
         <View style={st.panelHead}>
           <Pulse beat={q.question_id} style={[st.verdict, { backgroundColor: ok ? colors.ok : colors.badWash }]}>
-            <Icon name={ok ? 'check' : blank ? 'minus' : 'x'} size={18} color={ok ? '#FFFFFF' : colors.bad} strokeWidth={2.6} />
+            <Icon name={ok ? 'check' : blank ? 'minus' : 'x'} size={18} color={ok ? colors.onBtn : colors.bad} strokeWidth={2.6} />
           </Pulse>
           <Text style={[st.panelTitle, ok && { color: colors.ok }]} accessibilityRole="header" {...headingLevel(2)}>
             {ok ? t.test.correct : ci >= 0 && q.options[ci] !== undefined ? t.run.rightIs(LETTERS[ci]!, q.options[ci]!) : blank ? t.run.blankTitle : t.test.wrong}

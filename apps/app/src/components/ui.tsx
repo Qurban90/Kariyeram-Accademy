@@ -383,6 +383,10 @@ export function Sheet({ visible, onClose, title, children, testID }: { visible: 
   const wide = width >= 640
   const scrimRef = useRef<ComponentRef<typeof View>>(null)
   useInertBackground(visible, scrimRef)
+  // Heç açılmamış pəncərə qurulmur: Bülletendə hər kartın 4 pəncərəsi var, hər Modal isə vebdə səhifəyə ayrıca element əlavə edir.
+  const [used, setUsed] = useState(visible)
+  if (visible && !used) setUsed(true)
+  if (!visible && !used) return null
   // Hərəkət birdir (ADR 0014, vaxt büdcəsi): Modal-ın öz solması yoxdur, fon və pəncərə eyni anda, `ENTER_MS` ərzində gəlir.
   // Bağlanma dərhaldır: istifadəçi qərarını verib, gözləməməlidir.
   return (

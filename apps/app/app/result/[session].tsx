@@ -27,7 +27,7 @@ import { pathOf } from '../../src/lib/learning'
 import { againBody, pickOf, sessionSubjects, subjectsLabel, type StartBody } from '../../src/lib/mix'
 import { msTitle } from '../../src/lib/milestones'
 import { isPremium } from '../../src/lib/premium'
-import { useEnrollments, useProgress, useSubjects, useTopics } from '../../src/lib/queries'
+import { refreshAfterTest, useEnrollments, useProgress, useSubjects, useTopics } from '../../src/lib/queries'
 import { rescheduleReminders } from '../../src/lib/reminderSync'
 import { useSettings } from '../../src/lib/settings'
 import { startTest, type TestOrigin } from '../../src/lib/startTest'
@@ -65,8 +65,8 @@ function ResultInner() {
       void invalidateAfter(qc, { kind: 'sessionFinish' })
         .then(() => rescheduleReminders(qc))
         .catch(() => {})
-      void progress.refetch()
-      void me.refetch()
+      // İrəliləyiş, gündəlik və yarımçıq sessiya bir dəfə yenilənir (profil `sessionFinish`-dədir).
+      void refreshAfterTest(qc)
       // Reklam: bitən test sayılır və tam ekran reklam əvvəlcədən yüklənir (göstərilməsi çıxışdadır).
       onTestFinished(premium)
     }
