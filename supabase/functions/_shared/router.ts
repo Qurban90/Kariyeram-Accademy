@@ -8,6 +8,7 @@ import * as live from './live.ts'
 import { itemAnalysis } from './staff.ts'
 import { board } from './board.ts'
 import { parseDiagnostic, parseHooks } from './onboarding.ts'
+import * as lessons from './lessons.ts'
 import * as library from './library.ts'
 import * as settings from './settings.ts'
 import * as social from './social.ts'
@@ -24,6 +25,8 @@ export interface Ctx {
   storage?: StorageDeps
   /** İctimai avatars bucket-i (Dalğa 3). */
   avatars?: AvatarStore
+  /** LESSON_SITE_URL: səsli dərslər saytının ünvanı (boşdursa lessons.ts defoltu). */
+  lessonSite?: string
   log?: (msg: string, data: Record<string, unknown>) => void
 }
 
@@ -117,6 +120,9 @@ export const routes: Record<string, Handler> = {
     })
   },
   'staff/library/delete': (c, b) => library.remove(c.db, c.storage, c.userId, uuid(b, 'item')),
+
+  // Səsli dərs üçün birdəfəlik bilet (cihaz tələb etmir); onu sayt `public/lesson/redeem` ilə işlədir (public.ts)
+  'lesson/ticket': (c, b) => lessons.ticket(c.db, c.userId, str(b, 'lesson', 1, 16)!, c.lessonSite),
 
   // Şərəf lövhəsi (məxfilik: yalnız razılıq verənlər görünür)
   'board': (c, b) => board(c.db, c.userId, str(b, 'subject', 1, 40, true) ?? null),

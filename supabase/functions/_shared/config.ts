@@ -33,10 +33,13 @@ export function compareVersions(a: string, b: string): number {
 
 /** Məlumat hüquqları (ixrac, silmə) heç vaxt bloklanmır. Admin marşrutları texniki işdə də işləyir (rejimi söndürmək üçün). */
 const ALWAYS = new Set(['account/export', 'account/delete'])
+/** Tətbiq yox, server çağırır (karyeram-ders Worker-i): tətbiq versiyası yoxdur; onu `lesson/ticket` artıq yoxlayıb. Texniki iş keçərlidir. */
+const SERVER_TO_SERVER = new Set(['public/lesson/redeem'])
 
 export function configGate(route: string, cfg: AppConfig, appVersion: string | null): ApiError | null {
   if (ALWAYS.has(route)) return null
   if (cfg.maintenance && !route.startsWith('admin/')) return new ApiError('maintenance', 503)
+  if (SERVER_TO_SERVER.has(route)) return null
   if (compareVersions(appVersion ?? '0.0.0', cfg.minVersion) < 0) return new ApiError('upgrade_required', 426)
   return null
 }

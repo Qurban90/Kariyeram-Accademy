@@ -1,8 +1,9 @@
 /**
- * Girişsiz marşrutlar (`public/*`, ADR 0011): girişsiz səviyyə testinin diaqnostika hovuzu.
+ * Girişsiz marşrutlar (`public/*`, ADR 0011): girişsiz səviyyə testinin diaqnostika hovuzu və səsli dərs biletinin
+ * istifadəsi (`public/lesson/redeem`; onu saytın Worker-i çağırır, aşağıdakı IP limiti ona aid deyil: lessons.ts).
  * index.ts bunları istifadəçi yoxlamasından ƏVVƏL ayırır; Authorization-dakı anon JWT heç vaxt istifadəçi sayılmır.
  *
- * Limit: mənbə üzrə dəqiqədə 10, gündə 100 (hər iki marşrut birlikdə). Mənbə = IPv4 ünvanı və ya IPv6-nın /64 şəbəkəsi
+ * Diaqnostikanın limiti: mənbə üzrə dəqiqədə 10, gündə 100 (hər iki marşrut birlikdə). Mənbə = IPv4 ünvanı və ya IPv6-nın /64 şəbəkəsi
  * (bir abunəçiyə adətən bütöv /64 verilir; ünvan-ünvan saysaq, limit sonsuz yan keçilərdi).
  * Xam IP saxlanmır və jurnala yazılmır: açar = HMAC-SHA256(RATE_LIMIT_SALT, "YYYY-MM-DD|mənbə"). Sirr sabitdir,
  * mesajdakı tarix dəyişir: açar hər UTC günü dəyişir və günlər arasında eyni mənbə əlaqələndirilmir.
@@ -10,6 +11,7 @@
  */
 import { ApiError, unwrap } from './errors.ts'
 import type { Db } from './handlers.ts'
+import { redeem, type MissWindow } from './lessons.ts'
 import { int, obj, uuid } from './validate.ts'
 
 export const MAX_BODY_PUBLIC = 4 * 1024
@@ -28,6 +30,8 @@ export interface PublicDeps {
   now?: Date
   /** "İzolyatda gündə bir dəfə" jurnal qeydləri üçün yaddaş (testlərdə hər dəfə yeni). */
   once?: Set<string>
+  /** Uğursuz bilet cəhdlərinin dəqiqə pəncərəsi (testlərdə hər dəfə yeni). */
+  lessonMisses?: MissWindow
 }
 
 type Handler = (db: Db, body: Record<string, unknown>) => Promise<unknown>
@@ -184,6 +188,7 @@ export async function ipKey(bucket: string, secret: string, now: Date): Promise<
 
 /** Modul səviyyəsində (izolyat ömrü boyu) "gündə bir dəfə" yaddaşı; testlər deps.once ilə öz yaddaşını verir. */
 const isolateOnce = new Set<string>()
+const isolateMisses: MissWindow = { min: 0, n: 0 }
 
 /** Eyni hadisəni izolyatda UTC günü ərzində bir dəfə jurnala yazır (jurnal selinin qarşısı). */
 function logOnce(d: PublicDeps, event: string, data: Record<string, unknown>): void {
@@ -212,12 +217,18 @@ async function take(d: PublicDeps, key: string): Promise<void> {
 }
 
 /**
- * Girişsiz sorğunun tam emalı: marşrut → sirr → IP → limit → handler.
+ * Girişsiz sorğunun tam emalı: marşrut → sirr → IP → limit → handler (səsli dərs bileti sirr və IP-dən əvvəl ayrılır).
  * IP tapılmırsa sorğu RƏDD edilir (503 ip_unavailable), hamı üçün ortaq açar YOXDUR: ortaq açarı bir klient tək başına
  * doldurub bütün qonaqları bloklaya bilərdi (hədd nə qədər böyük olsa da). IP-nin olmaması platforma konfiqurasiyası
  * problemidir, istifadəçinin yox; jurnaldakı `client_ip_missing` bunu dərhal göstərir, klient isə testi ötürür.
  */
 export async function handlePublic(route: string, req: { headers: Headers; body: unknown }, d: PublicDeps): Promise<unknown> {
+  if (route === 'public/lesson/redeem') {
+    return redeem(d.db, obj(req.body), {
+      now: d.now ?? new Date(), misses: d.lessonMisses ?? isolateMisses,
+      onFlood: () => logOnce(d, 'lesson_redeem_flood', { hint: 'dəqiqəlik uğursuz bilet həddi doldu (lessons.ts MISS_LIMIT)' }),
+    })
+  }
   const h = Object.prototype.hasOwnProperty.call(handlers, route) ? handlers[route] : undefined
   if (!h) throw new ApiError('not_found', 404)
   if (!d.secret || d.secret.length < MIN_SALT) {

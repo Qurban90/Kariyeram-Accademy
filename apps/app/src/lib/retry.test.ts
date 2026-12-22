@@ -16,6 +16,9 @@ describe('avtomatik təkrar: neçə cəhd', () => {
     expect(attemptsFor('session/start')).toBe(2)
     expect(attemptsFor('code/redeem')).toBe(1)
   })
+  it('səsli dərs bileti: 2 cəhd (hər cəhd yeni biletdir, itəni özü köhnəlir)', () => {
+    expect(attemptsFor('lesson/ticket')).toBe(2)
+  })
 })
 
 describe('avtomatik təkrar: hansı xəta', () => {

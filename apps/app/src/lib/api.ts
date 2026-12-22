@@ -279,6 +279,8 @@ export const api = {
   revoke: (doc: 'marketing' | 'recording') => call('account/revoke', { doc }),
   exportData: () => call<Record<string, unknown>>('account/export'),
   deleteAccount: (confirm: string) => deleteAccount(confirm),
+  /** Səsli dərs üçün birdəfəlik bilet (120 s). `url` biletlidir: jurnala yazma, bir dəfədən çox yükləmə (`voicedLesson.ts`). */
+  lessonTicket: (lesson: string) => call<{ url: string; expires_in: number }>('lesson/ticket', { lesson }),
   staffCodes: (subject: string, count: number, days: number) => call<{ codes: string[]; subject: string; days: number }>('staff/codes', { subject, count, days }),
   setQuestionStatus: (question: string, status: 'draft' | 'review' | 'published' | 'retired') => call<{ status: string; changed: boolean }>('staff/question/status', { question, status }),
   analysis: (subject: string) => call<{ items: ItemStat[] }>('staff/analysis', { subject }),

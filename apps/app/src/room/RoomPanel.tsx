@@ -1,21 +1,22 @@
 /**
  * Fənn otağının məzmunu, iki bölmədə:
- *  - "Öyrən": bu fənnin dərsləri və konspektləri (tətbiqin içində açılır), altında müəllimlə əlaqə.
+ *  - "Öyrən": bu fənnin səsli dərsləri və konspektləri (tətbiqin içində açılır), altında müəllimlə əlaqə.
  *  - "Özünü yoxla": mövzular (hər birində irəliləyiş), test rejimləri, sual sayı və başlat düyməsi.
  * Sadə görünüşdə səhifənin özüdür, 3D sinifdə partada açılan pəncərənin içidir.
  */
 import { router } from 'expo-router'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Linking, StyleSheet, View } from 'react-native'
+import { Linking, Platform, StyleSheet, View } from 'react-native'
 import { Button, Card, Chip, Dock, Empty, ErrorBox, Group, H, Icon, ListRow, Loading, P, Section, Segmented, SelectRow, usePalette, type IconName } from '../components/ui'
 import { t } from '../i18n/az'
 import { type Mode } from '../lib/api'
 import { config } from '../config'
-import { hasAccess, useEnrollments, useLibrary, useProgress, useTopics } from '../lib/queries'
+import { hasAccess, useEnrollments, useLibrary, useProgress, useTopics, useVoicedLessons } from '../lib/queries'
+import { useLessonTab } from '../lib/lessonTab'
 import { roomTopicIds } from '../lib/mix'
 import { startTest } from '../lib/startTest'
 import { space } from '../theme'
-import { checkState, learnEmpty, type LearnEmpty } from './roomState'
+import { checkState, defaultTab, learnEmpty, learnState, type LearnEmpty } from './roomState'
 import { errorMessage } from '../lib/errorMsg'
 
 const SIZES = [10, 20, 30, 50] as const
@@ -37,10 +38,11 @@ export function RoomPanel({ subject, initial, onDock }: {
   const topics = useTopics(subject)
   const enr = useEnrollments()
   const library = useLibrary(subject)
+  const voiced = useVoicedLessons(subject)
   const [picked, setPicked] = useState<Tab | null>(initial ?? null)
 
-  if (topics.isLoading || (picked === null && library.isLoading)) return <Loading />
-  const tab: Tab = picked ?? ((library.data ?? []).length ? 'learn' : 'check')
+  if (topics.isLoading || (picked === null && (library.isLoading || voiced.isLoading))) return <Loading />
+  const tab: Tab = picked ?? defaultTab((library.data ?? []).length, (voiced.data ?? []).length)
   const access = hasAccess(enr.data, subject)
   const empty = learnEmpty((topics.data ?? []).length, !!topics.error)
 
@@ -60,10 +62,35 @@ export function RoomPanel({ subject, initial, onDock }: {
 function Learn({ subject, access, empty, onCheck }: { subject: string; access: boolean; empty: LearnEmpty; onCheck: () => void }) {
   const colors = usePalette()
   const library = useLibrary(subject)
+  const voiced = useVoicedLessons(subject)
+  const tab = useLessonTab()
   const items = library.data ?? []
+  const lessons = voiced.data ?? []
+  const failure = library.error ?? voiced.error
+  const state = learnState(items.length + lessons.length, library.isLoading || voiced.isLoading, !!failure)
   return (
     <View style={{ gap: space.lg }}>
-      <ErrorBox message={library.error ? (library.error as Error).message : null} onRetry={() => library.refetch()} />
+      <ErrorBox message={failure ? failure.message : null} onRetry={() => { void library.refetch(); void voiced.refetch() }} />
+      {lessons.length ? (
+        <Section title={t.lesson.section}>
+          <ErrorBox message={tab.error} />
+          <Group>
+            {lessons.map((x) => {
+              const can = access || x.free
+              return (
+                <ListRow key={x.id} testID={`lesson-${x.id}`} icon="volume" title={x.title} sub={can ? x.sub : t.library.locked}
+                  right={can ? undefined : <Icon name="lock" size={18} color={colors.ivoryFaint} />}
+                  onPress={!can
+                    ? () => router.navigate('/pack')
+                    // Vebdə yeni vərəq elə bu klikdə açılır (sonra açılsa brauzer bloklayır).
+                    : Platform.OS === 'web'
+                      ? () => { void tab.open(x.id) }
+                      : () => router.push({ pathname: '/lesson/[id]', params: { id: x.id, title: x.title } })} />
+              )
+            })}
+          </Group>
+        </Section>
+      ) : null}
       {items.length ? (
         <Section title={t.learn.materials}>
           <Group>
@@ -80,7 +107,7 @@ function Learn({ subject, access, empty, onCheck }: { subject: string; access: b
             })}
           </Group>
         </Section>
-      ) : library.isLoading ? <Loading /> : library.error ? null : (
+      ) : state === 'loading' ? <Loading /> : state !== 'empty' ? null : (
         <Empty testID="learn-empty" icon="bookOpen" title={t.learn.empty}
           sub={empty === 'toCheck' ? t.learn.emptySub : empty === 'toSubjects' ? t.learn.emptySubSoon : undefined}
           action={empty === 'toCheck' ? t.learn.emptyBtn : empty === 'toSubjects' ? t.room.otherSubjects : undefined}

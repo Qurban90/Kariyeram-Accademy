@@ -9,7 +9,7 @@ insert into auth.users (id, email, raw_user_meta_data) values
   ('00000000-0000-0000-0000-0000000000d1', 'd@test.az', '{"display_name":"Dəvətsiz"}'),
   ('00000000-0000-0000-0000-0000000000e1', 'e@test.az', '{"display_name":"Elvin"}');
 update public.profiles set role = 'teacher' where id = '00000000-0000-0000-0000-0000000000c1';
-insert into public.subjects (id, name) values ('qanun', 'Qanunvericilik');
+insert into public.subjects (id, name) values ('qanun', 'Qanunvericilik') on conflict (id) do nothing;
 
 -- ============ 1. Profil və razılıq ============
 do $$

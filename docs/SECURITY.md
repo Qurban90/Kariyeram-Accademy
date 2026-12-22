@@ -18,6 +18,16 @@ Qeydiyyatdan əvvəlki mini səviyyə testi üçün iki girişsiz marşrut var (
 - **IPv6:** açar ünvana yox, **/64** şəbəkəsinə bağlıdır (bir abunəçi adətən bütöv /64 alır; ünvan-ünvan saymaq limiti sonsuz yan keçməyə imkan verərdi). Kanonik forma: sıxılmış/böyük hərfli yazılış eyni açardır, IPv4-mapped IPv6 IPv4 sayılır.
 - **Cədvəlin böyüməsi:** mənbə başına gündə bir sətir və gündə ən çox 20 000 yeni mənbə; bir mənbənin paralel ilk sorğuları həddi bir dəfə sayır (DB testi 18). Bu hədd YALNIZ qonaq (IP) açarlarına aiddir: Gate 3-dən (`20261209000010`) girişli istifadəçi limitləri (`_user_rate` → `_user_rate_take`) eyni `public_rate_hits` cədvəlində, amma gün sayğacına toxunmadan saxlanır (əvvəl hər yeni istifadəçi açarı bu sayğacı artırırdı: gündə 20 001 istifadəçi açarı qonaqları bağlayırdı, DB testi 35). Hədd dolanda yeni mənbələr `429` alır, köhnələr davam edir; bu, server jurnalında `rate_capacity` (izolyatda gündə bir dəfə) və admin audit jurnalında `public_rate_capacity` (gündə bir qeyd) kimi görünür. Görünəndə nə etmək: DEPLOYMENT.md, Dalğa 2, addım 3.
 
+## Səsli dərs bileti (2026-12-22)
+
+Tətbiq karyeram-ders saytındakı dərsi WebView-da birdəfəlik biletlə açır; iki sistem arasında ortaq sirr yoxdur (`docs/API.md`, "Səsli dərslər").
+
+- **Bilet:** 256 bit, 120 saniyə, bir dəfə. Bazada yalnız SHA-256 heşi, klientə tam bağlı cədvəldə; nə Edge jurnalına, nə audit-ə, nə xəta mətninə düşür. Ünvanın `#` hissəsindədir: HTTP sorğusunda və `Referer`-də getmir.
+- **Yoxlama iki dəfədir:** bilet verəndə və istifadə edəndə (dayandırılma, razılıq, giriş, dərc). İstifadədə bütün rədlər eyni `404 ticket_invalid`-dir.
+- **Sayta gedən şəxsi məlumat:** tələbə nömrəsi və görünən ad (Cloudflare Worker-ə, bilet istifadə olunanda). UUID, e-poçt, telefon getmir.
+- **Limit:** bilet almaq istifadəçi üzrə dəqiqədə 10, gündə 200. İstifadə marşrutunda IP limiti yoxdur (bütün sorğular Worker-dən gəlir); izolyat yaddaşında dəqiqədə 6000 uğursuz cəhd həddi var, uğurlular sayılmır.
+- **Qalıq risk:** etibarlı bileti 120 saniyə içində ələ keçirən bir dəfə həmin dərsi aça bilər. Sayt sessiyasının müddəti və ləğvi saytın Worker-indədir: hesab sonradan dayandırılsa, açıq dərs sayt tokeni bitənə qədər işləyir.
+
 ## 1. Qorunan aktivlər
 
 | Aktiv | Niyə dəyərlidir |
@@ -64,6 +74,7 @@ Qeydiyyatdan əvvəlki mini səviyyə testi üçün iki girişsiz marşrut var (
 | D | Kod brute-force | Saatda 10 yanlış cəhd | DB testi |
 | D | API-yə kütləvi sorğu | Supabase platforma limitləri; girişli marşrutlarda ayrıca IP rate limit **yoxdur** (istifadəçi üzrə limitlər var) | Risk R-06 |
 | D | Girişsiz `public/*` marşrutlarına kütləvi sorğu | IP üzrə dəqiqədə 10, gündə 100 (rədd olunan da sayılır, fail-closed); gövdə ≤ 4 KB; limit funksiyası xəta versə fail-open + jurnal | DB testi 17, vitest, inteqrasiya (işə salınmayıb) |
+| S | Səsli dərs biletini təxmin etmək, təkrar və ya paralel işlətmək | 256 bit, yalnız heş, 120 s, atomik birdəfəlik istifadə; dayandırılma istifadədə yenidən yoxlanır | DB testi 48, 49 (8 paralel sessiya), vitest |
 | I | Girişsiz marşrutla bankın qalanını oxumaq | Yalnız `diagnostic` + dərc olunmuş sual; başqa ID eyni `404`; `questions` RLS dəyişməyib | DB testi 17 |
 | T | Onboarding-də saxta səviyyə nəticəsi | Server cavabları özü yoxlayır; yalnız hovuz sualları, ≤ 10, təkrarsız; idempotent (ilk yazılan qalır) | DB testi 17, vitest |
 | E | Tələbə hovuzu dəyişir | `staff_set_question_diagnostic` yalnız müəllim/admin, MFA qaydası, audit | DB testi 17 |
@@ -184,6 +195,7 @@ Hər şey silinir (cədvəl qalmır): profil, razılıqlar, cihazlar, abunələr
 | `LIVEKIT_API_KEY/SECRET` | `supabase secrets set` | Yalnız server |
 | SMS provayder tokeni | Supabase Auth ayarları | Yalnız Supabase |
 | `CLIENT_IP_HEADER`, `TRUSTED_PROXY_HOPS` (sir deyil, konfiqurasiya) | `supabase secrets set` | Yalnız server; yanlış dəyər limiti söndürə bilər (DEPLOYMENT.md) |
+| `LESSON_SITE_URL` (sir deyil, istəyə bağlı) | `supabase secrets set`; yoxdursa istehsal saytı | Yalnız server; bilet bu ünvana göndərilir, ona görə yalnız öz saytımız ola bilər |
 | `RATE_LIMIT_SALT` (**məcburi**, ≥ 32 simvol) | `supabase secrets set` (DEPLOYMENT.md, Dalğa 2); yoxdursa `public/*` 503 verir, başqa açara keçid yoxdur | Yalnız server |
 | `EXPO_PUBLIC_SUPABASE_ANON_KEY` | Tətbiq paketi | **İctimai** (sir deyil, RLS qoruyur) |
 

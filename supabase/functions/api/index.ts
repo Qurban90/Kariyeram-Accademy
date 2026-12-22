@@ -1,7 +1,8 @@
 // Supabase Edge Function (Deno). Bütün tələbə və müəllim əməliyyatları buradan keçir.
 // POST /functions/v1/api/<route>  Authorization: Bearer <istifadəçi JWT>
 // İstisna: public/* (girişsiz diaqnostika, ADR 0011) — Authorization-da anon açar gəlir (şlüz verify_jwt = true ilə JWT
-// formasını yoxlayır), funksiya isə onu istifadəçi kimi YOXLAMIR; IP üzrə limit tətbiq olunur.
+// formasını yoxlayır), funksiya isə onu istifadəçi kimi YOXLAMIR; IP üzrə limit tətbiq olunur (public/lesson/redeem-ə yox:
+// onu saytın Worker-i çağırır, bax _shared/lessons.ts).
 import { ApiError } from '../_shared/errors.ts'
 import { RoomService, type LiveKitConfig } from '../_shared/livekit.ts'
 import { dispatch, type Ctx } from '../_shared/router.ts'
@@ -23,6 +24,7 @@ const live = { cfg: lk, rooms: lk ? new RoomService(lk) : null }
 const admin = { deleteAuthUser: (id: string) => deleteAuthUser(supa, id), setBan: (id: string, h: number | null) => setAuthBan(supa, id, h) }
 const storage = restStorage(supa, 'library')
 const avatars = restAvatars(supa)
+const lessonSite = env('LESSON_SITE_URL') || undefined
 // İstehsalda 30 s; lokal testlərdə qısa (APP_CONFIG_TTL_MS), ki dəyişiklik dərhal yoxlanılsın.
 const appConfig = cachedConfig(() => getAppConfig(supa), Number(env('APP_CONFIG_TTL_MS')) || 30_000)
 
@@ -113,7 +115,7 @@ async function handle(req: Request, rid: string, headers: Record<string, string>
     const raw = await readBody(req, bodyLimitFor(route))
     if (raw === null) return reply({ error: 'too_large' }, 413)
     const body = raw ? JSON.parse(raw) : {}
-    const ctx: Ctx = { db, userId, live, admin, storage, avatars, log: (msg, data) => log('error', msg, { rid, ...data }) }
+    const ctx: Ctx = { db, userId, live, admin, storage, avatars, lessonSite, log: (msg, data) => log('error', msg, { rid, ...data }) }
     const out = await dispatch(route, ctx, body)
     log('info', 'api', { rid, route, ms: Date.now() - started })
     // Fayl cavabı (su nişanlı PDF): JSON deyil, baytlar; keşlənmir, çünki hər tələbənin nüsxəsi fərqlidir.

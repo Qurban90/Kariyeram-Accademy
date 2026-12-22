@@ -13,8 +13,10 @@ vi.mock('./supabase', () => ({
       select: (cols: string) => {
         m.selects.push(`${t}:${cols}`)
         const chain = {
-          eq: () => chain,
           limit: () => chain,
+          order: () => chain,
+          eq: (c: string, v: string) => { m.selects.push(`eq:${c}=${v}`); return chain },
+          then: (ok: (v: unknown) => unknown, no?: (e: unknown) => unknown) => Promise.resolve(m.result).then(ok, no),
           maybeSingle: async () => { if (m.throws) throw new Error('offline'); return m.result },
         }
         return chain
@@ -23,7 +25,7 @@ vi.mock('./supabase', () => ({
   },
 }))
 
-import { LIVE_POLL, getSupportEmail, livePollOptions, liveRefreshOnReturn, normalizeSupportEmail, readSubjectIds } from './queries'
+import { LIVE_POLL, fetchVoicedLessons, getSupportEmail, livePollOptions, liveRefreshOnReturn, normalizeSupportEmail, readSubjectIds } from './queries'
 
 describe('dəstək e-poçtu: dəyərin yoxlanması (saf)', () => {
   it('düzgün ünvan kənar boşluqsuz qaytarılır', () => {
@@ -63,7 +65,7 @@ describe('readSubjectIds (yarımçıq çoxfənli testin fənləri)', () => {
   it('fənlər oxunur, tək fəndə (null) null', async () => {
     m.result = { data: { subject_ids: ['az-dili', 'informatika'] }, error: null }
     await expect(readSubjectIds('s')).resolves.toEqual(['az-dili', 'informatika'])
-    expect(m.selects).toEqual(['test_sessions:subject_ids'])
+    expect(m.selects).toEqual(['test_sessions:subject_ids', 'eq:id=s'])
     m.result = { data: { subject_ids: null }, error: null }
     await expect(readSubjectIds('s')).resolves.toBeNull()
   })
@@ -102,5 +104,27 @@ describe('canlı dərs siyahısının sorğu ritmi (D-603)', () => {
     // Rəqəmlər sabitə yox, qərarın özünə yoxlanır: sabit dəyişsə (məs. 30 s-ə qaytarılsa) test düşür.
     expect(livePollOptions(true)).toEqual({ refetchInterval: 60_000, refetchIntervalInBackground: false, staleTime: 45_000 })
     expect(livePollOptions(false)).toEqual({ refetchInterval: false, refetchIntervalInBackground: false, staleTime: 45_000 })
+  })
+})
+
+describe('səsli dərslərin siyahısı (voiced_lessons)', () => {
+  beforeEach(() => { m.result = { data: null, error: null }; m.selects.length = 0 })
+  const row = { id: 'hw', subject_id: 'informatika', title: 'Hardware', sub: 'Qurğular', sort: 1, free: true }
+
+  it('fənn üzrə oxuyur', async () => {
+    m.result = { data: [row], error: null }
+    await expect(fetchVoicedLessons('informatika')).resolves.toEqual([row])
+    expect(m.selects[0]).toMatch(/^voiced_lessons:id, /)
+    expect(m.selects[1]).toBe('eq:subject_id=informatika')
+  })
+  it('cədvəl hələ yoxdursa (köhnə server): boş siyahı, xəta yox', async () => {
+    for (const code of ['PGRST205', '42P01']) {
+      m.result = { data: null, error: { code, message: 'x' } }
+      await expect(fetchVoicedLessons('qanun'), code).resolves.toEqual([])
+    }
+  })
+  it('başqa xəta gizlədilmir', async () => {
+    m.result = { data: null, error: { code: '42501', message: 'permission denied' } }
+    await expect(fetchVoicedLessons('qanun')).rejects.toBeTruthy()
   })
 })

@@ -407,6 +407,33 @@ describe('müəllim/admin iki mərhələli qoruma (real GoTrue TOTP)', () => {
   })
 })
 
+describe('səsli dərs bileti: lesson/ticket → public/lesson/redeem', () => {
+  // Saytın Worker-i kimi: anon açar, versiya, IP başlığı və cihaz yoxdur.
+  const redeem = (ticket: unknown) => http('/functions/v1/api/public/lesson/redeem', { token: ANON, body: { ticket } })
+
+  it('bilet bir dəfə işləyir; bazada yalnız heş var; siyahı RLS ilə oxunur', async () => {
+    const s = await emailLogin(`itest-lesson-${run}@karyeram.test`)
+    expect((await api(s.token, 'lesson/ticket', { lesson: 'hw' })).json.error).toBe('consent_required')
+    await api(s.token, 'account/consent', { docs: DOCS, displayName: 'Səsli Dərs' })
+    expect((await api(s.token, 'lesson/ticket', { lesson: 'yoxdur' })).json.error).toBe('lesson_not_found')
+    const t = await api(s.token, 'lesson/ticket', { lesson: 'hw' })
+    expect(t.status, JSON.stringify(t.json)).toBe(200)
+    expect(t.json).toMatchObject({ lesson: 'hw', expires_in: 120 })
+    expect(t.json.url.endsWith(`/app#t=${t.json.ticket}&l=hw`)).toBe(true)
+    expect(sql(`select count(*) from public.lesson_tickets where hash = encode(extensions.digest('${t.json.ticket}', 'sha256'), 'hex')`)).toBe('1')
+
+    const r = await redeem(t.json.ticket)
+    expect(r.status, JSON.stringify(r.json)).toBe(200)
+    expect(r.json).toEqual({ lesson: 'hw', student_no: Number(sql(`select student_no from public.profiles where id = '${s.id}'`)), name: 'Səsli Dərs' })
+    const again = await redeem(t.json.ticket)
+    expect([again.status, again.json.error]).toEqual([404, 'ticket_invalid'])
+
+    const list = await http('/rest/v1/voiced_lessons?select=id', { method: 'GET', token: s.token })
+    expect(list.json).toHaveLength(15)
+    expect((await http('/rest/v1/lesson_tickets?select=hash', { method: 'GET', token: s.token })).status).toBe(403)
+  })
+})
+
 describe('Dalğa 2: diaqnostika hovuzu, qonaq → qeydiyyat → sinxronizasiya, tur', () => {
   const q1 = sql(`select md5('itest1')::uuid`)
   const q16 = sql(`select md5('itest16')::uuid`)
