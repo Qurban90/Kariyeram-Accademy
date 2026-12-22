@@ -53,6 +53,16 @@ export const colors = {
   ink: '#2B1F0A',
 } as const
 
+/** Rəsmi loqonun öz rəngləri (yalnız `Brand.tsx` və story kartı): palitra dəyişsə də loqo dəyişmir. */
+export const brand = {
+  navy: '#0D2140',
+  beam: '#ECC06B',
+  gold: '#C38A22',
+  goldLight: '#E6CB86',
+  goldDark: '#C9A04A',
+  paper: '#FFFFFF',
+} as const
+
 export type Palette = { readonly [K in keyof typeof colors]: string }
 
 /**

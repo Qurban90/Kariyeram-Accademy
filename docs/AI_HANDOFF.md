@@ -15,7 +15,7 @@ Budaq `karyeram/mixed-topics` (yayım auditinin düzəlişləri `karyeram/audit-
 
 Telefonda hər soyuq açılışda 4 saniyəlik loqo videosu və yeni göy-qızılı tətbiq ikonu (ADR 0016, FR-115): qaydalar `apps/app/src/lib/intro.ts`, pleyer `src/components/IntroPlayer.tsx`.
 Yoxlanıb: vahid testlər; brauzerdə müvəqqəti yığımla oynama, birinci girişdə toxunuşun kəsməməsi, ikinci girişdə sona keçid, video açılmayanda davam.
-Yoxlanmayıb: telefon və emulyator (yeni native modul var, yeni APK lazımdır). Deploy və APK sahibin göstərişi ilə dayanıb: yeni tapşırıqlar bitməlidir.
+Yoxlanmayıb: telefon və emulyator (yeni native modul var, yeni APK lazımdır). Loqo tətbiqdə yalnız adı ilə birlikdə çəkilir (`Logo`, `src/components/Brand.tsx`; sahibin qaydası 2026-12-22). Deploy və APK üçün sahib 2026-12-22-də icazə verib.
 
 ## UI 2027, 2-ci mərhələ (2026-12-19)
 

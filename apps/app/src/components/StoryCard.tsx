@@ -5,9 +5,9 @@
 import { forwardRef } from 'react'
 import Svg, { G, Rect, Text as SvgText } from 'react-native-svg'
 import { t } from '../i18n/az'
-import { colors, type } from '../theme'
+import { brand, colors, type } from '../theme'
 import { wrap } from '../lib/story'
-import { BrandMarkShapes } from './Brand'
+import { LogoShapes } from './Brand'
 
 export interface StoryData { heading: string; correct: number; total: number; percent: number; streak: number; exam: boolean }
 
@@ -17,8 +17,9 @@ export const StoryCard = forwardRef<Svg, { data: StoryData; width: number }>(fun
     <Svg ref={ref} width={width} height={(width * 16) / 9} viewBox="0 0 1080 1920" accessibilityLabel={t.story.a11y(data.correct, data.total)}>
       <Rect x="0" y="0" width="1080" height="1920" fill={colors.night} />
       <Rect x="0" y="0" width="1080" height="1180" fill={colors.band} />
-      <G transform="translate(80 110) scale(1.5)"><BrandMarkShapes ink={colors.onBand} /></G>
-      <SvgText x="280" y="215" fill={colors.onBand} fontFamily={type.bold} fontSize="58">Karyeram Accademy</SvgText>
+      {/* Loqo ağ lövhədə (tətbiq ikonu kimi): qızılı zolaqda şüa və CC itərdi. */}
+      <Rect x="380" y="50" width="320" height="288" rx="56" fill={brand.paper} />
+      <G transform="translate(416.2 85.5) scale(0.34) translate(-151 -149)"><LogoShapes /></G>
       {lines.map((l, i) => (
         <SvgText key={i} x="540" y={420 + i * 78} textAnchor="middle" fill={colors.onBand} fontFamily={type.bold} fontSize="64">{l}</SvgText>
       ))}

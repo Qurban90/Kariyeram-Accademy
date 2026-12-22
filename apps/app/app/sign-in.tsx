@@ -8,7 +8,7 @@ import { isEmail, normalizeAzPhone } from '@karyeram/core/src/phone.ts'
 import { useLocalSearchParams } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
-import { Lockup } from '../src/components/Brand'
+import { Logo } from '../src/components/Brand'
 import { Button, ErrorBox, Field, H, OtpInput, P, Screen, Segmented } from '../src/components/ui'
 import { crumb } from '../src/lib/diag'
 import { t } from '../src/i18n/az'
@@ -151,8 +151,8 @@ export default function SignIn() {
     <Screen glow keyboard>
       <View style={{ flex: 1, gap: space.xl }}>
         <View style={{ gap: space.lg, paddingTop: space.md }}>
-          <Lockup variant="row" />
-          {/* Ekranın yeganə h1-i şüardır (görünüşü 2-ci səviyyəli); loqo yazısı başlıq deyil, brend şəklidir (`Wordmark`). */}
+          <Logo />
+          {/* Ekranın yeganə h1-i şüardır (görünüşü 2-ci səviyyəli); loqo yazısı başlıq deyil, brend şəklidir (`Logo`). */}
           <H level={1} look={2} style={st.headline}>{intent === 'save' ? t.auth.saveTagline : t.auth.tagline}</H>
           <P dim>{t.auth.value}</P>
         </View>

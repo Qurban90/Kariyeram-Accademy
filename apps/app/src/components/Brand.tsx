@@ -1,84 +1,46 @@
 /**
- * Brend nişanı və söz nişanı. Nişan loqonun vektor sadələşdirməsidir (aypara, pilləkən, fənər tutan müəllim,
- * işığa doğru çıxan tələbə): rəsmi loqo faylı (SVG/PNG) əlavə olunanda `BrandMark` onunla əvəz edilməlidir.
+ * Rəsmi loqo: nişan və ad bir bütövdür. Sahibin qaydası (2026-12-22): loqo olan hər yerdə ad da olur, ona görə nişanı
+ * ayrıca çəkən komponent yoxdur. Rənglər loqonun özündəndir (`brand`), palitradan asılı deyil.
  */
 import { View } from 'react-native'
-import Svg, { Circle, Defs, G, LinearGradient, Line, Path, Polygon, Rect, Stop } from 'react-native-svg'
+import Svg, { Defs, G, LinearGradient, Path, Polygon, Stop } from 'react-native-svg'
 import { t } from '../i18n/az'
-import { colors, space, type } from '../theme'
-import { Text } from './Text'
+import { brand, space } from '../theme'
+import { LOGO_BOX, LOGO_CC, LOGO_INK } from './brandPaths'
 
-/** Nişanın fiqurları (120×120 koordinatda): `BrandMark` və paylaşılan story kartı (`StoryCard`) eyni şəkli çəkir. */
-export function BrandMarkShapes({ ink = colors.ivory }: { ink?: string }) {
+/** Loqonun fiqurları (`LOGO_BOX` koordinatlarında): `Logo` və paylaşılan story kartı eyni şəkli çəkir. */
+export function LogoShapes() {
   return (
     <G>
       <Defs>
-        <LinearGradient id="km-beam" x1="80" y1="41" x2="46" y2="74" gradientUnits="userSpaceOnUse">
-          <Stop offset="0" stopColor={colors.goldBright} stopOpacity="0.98" />
-          <Stop offset="0.5" stopColor={colors.gold} stopOpacity="0.5" />
-          <Stop offset="1" stopColor={colors.gold} stopOpacity="0" />
+        <LinearGradient id="km-beam" x1="594" y1="280" x2="440" y2="440" gradientUnits="userSpaceOnUse">
+          <Stop offset="0" stopColor={brand.beam} stopOpacity="1" />
+          <Stop offset="0.45" stopColor={brand.beam} stopOpacity="0.55" />
+          <Stop offset="1" stopColor={brand.beam} stopOpacity="0" />
+        </LinearGradient>
+        <LinearGradient id="km-cc" x1="0" y1="738" x2="0" y2="788" gradientUnits="userSpaceOnUse">
+          <Stop offset="0" stopColor={brand.goldDark} />
+          <Stop offset="0.28" stopColor={brand.goldLight} />
+          <Stop offset="0.58" stopColor={brand.gold} />
+          <Stop offset="0.82" stopColor={brand.goldLight} />
+          <Stop offset="1" stopColor={brand.goldDark} />
         </LinearGradient>
       </Defs>
-      {/* Aypara: solda qalın, sağa doğru incələn halqa */}
-      <Path fill={ink} fillRule="evenodd"
-        d="M58 8a52 52 0 100 104a52 52 0 100-104zM63 12a46 46 0 110 92a46 46 0 110-92z" />
-      {/* Fənər şüası */}
-      <Polygon points="79.4,40 81,42.6 62,86 36,62" fill="url(#km-beam)" />
-      {/* Yol və pilləkən */}
-      <Path fill={ink}
-        d="M22 103C38 101 49 95 56 88V86H64V78H72V70H80V62H109C106 70 88 73 73 83C60 92 42 102 22 103Z" />
-      {/* Müəllim */}
-      <Circle cx="93" cy="26" r="5" fill={ink} />
-      <Path fill={ink} d="M88.2 34.2Q93 31.2 97.8 34.2L99 62H87Z" />
-      <Line x1="89" y1="37.5" x2="80.5" y2="41.2" stroke={ink} strokeWidth="2.8" strokeLinecap="round" />
-      {/* Tələbə */}
-      <Circle cx="49.5" cy="65.5" r="4.2" fill={ink} />
-      <Rect x="46.4" y="71" width="6.4" height="13.5" rx="3" fill={ink} />
-      <Rect x="41.6" y="72.6" width="4.2" height="8.4" rx="2" fill={ink} />
-      <Line x1="48.4" y1="83.5" x2="46.2" y2="94" stroke={ink} strokeWidth="2.8" strokeLinecap="round" />
-      <Line x1="51.4" y1="83.5" x2="57" y2="85.6" stroke={ink} strokeWidth="2.8" strokeLinecap="round" />
+      <Polygon points="588,271 598,281 519,438 480,472 455,472 440,360 412,374" fill="url(#km-beam)" />
+      <Path d={LOGO_INK} fill={brand.navy} fillRule="evenodd" />
+      <Path d={LOGO_CC} fill="url(#km-cc)" fillRule="evenodd" />
     </G>
   )
 }
 
-export function BrandMark({ size = 40 }: { size?: number }) {
+/** Loqo başlıq deyil, brend şəklidir (ad: `t.brand`): ekranın yeganə h1-i ekranın öz başlığıdır. */
+export function Logo({ width = 168 }: { width?: number }) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 120 120" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
-      <BrandMarkShapes />
-    </Svg>
-  )
-}
-
-/**
- * "Karyeram / ACCADEMY": loqodakı kimi iki C qızılıdır. Başlıq deyil, brend şəklidir (ad: `t.brand`): ekranın
- * yeganə h1-i ekranın öz başlığıdır, loqo yazısı başlıq ardıcıllığına qarışmır.
- */
-export function Wordmark({ size = 22, align = 'left' }: { size?: number; align?: 'left' | 'center' }) {
-  const sub = Math.max(9, Math.round(size * 0.36))
-  const tracking = sub * 0.42
-  return (
-    <View style={{ alignItems: align === 'center' ? 'center' : 'flex-start' }} accessible accessibilityRole="image" accessibilityLabel={t.brand}>
-      <Text style={{ color: colors.ivory, fontFamily: type.displayBold, fontSize: size, lineHeight: Math.round(size * 1.12), letterSpacing: -0.2 }}>Karyeram</Text>
-      <Text style={{ color: colors.ivoryDim, fontFamily: type.display, fontSize: sub, letterSpacing: tracking, marginRight: -tracking, marginTop: 1 }}>
-        A<Text style={{ color: colors.gold, fontFamily: type.displayBold }}>CC</Text>ADEMY
-      </Text>
-    </View>
-  )
-}
-
-export function Lockup({ variant = 'row', size }: { variant?: 'row' | 'stack'; size?: number }) {
-  if (variant === 'stack') {
-    return (
-      <View style={{ alignItems: 'center', gap: space.md }}>
-        <BrandMark size={size ?? 132} />
-        <Wordmark size={38} align="center" />
-      </View>
-    )
-  }
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm + 2 }}>
-      <BrandMark size={size ?? 42} />
-      <Wordmark size={21} />
+    <View accessible accessibilityRole="image" accessibilityLabel={t.brand} testID="brand-logo" style={{ alignSelf: 'center', marginBottom: space.sm }}>
+      <Svg width={width} height={(width * LOGO_BOX.h) / LOGO_BOX.w} viewBox={`${LOGO_BOX.x} ${LOGO_BOX.y} ${LOGO_BOX.w} ${LOGO_BOX.h}`}
+        accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
+        <LogoShapes />
+      </Svg>
     </View>
   )
 }

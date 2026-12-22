@@ -6,7 +6,7 @@
 import { router } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
 import { AccessibilityInfo, StyleSheet, View } from 'react-native'
-import { Lockup } from '../../src/components/Brand'
+import { Logo } from '../../src/components/Brand'
 import { Button, Field, Group, H, HoldButton, Icon, ListRow, P, Screen, usePalette, type IconName } from '../../src/components/ui'
 import { t } from '../../src/i18n/az'
 import type { DailyMinutes, Goal, StudyLevel } from '../../src/lib/api'
@@ -194,7 +194,7 @@ export default function Welcome() {
     >
       {n === 1 ? (
         <View style={st.intro}>
-          <Lockup variant="row" />
+          <Logo />
           <P dim>{t.welcome.lead}</P>
         </View>
       ) : null}
