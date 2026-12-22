@@ -1,5 +1,5 @@
--- "14 açıq" yoxlaması (2026-12-22; docs/SECURITY.md, "14 açıq"). Yalnız icazə səthi və bir sütun: məlumat dəyişmir,
--- heç bir funksiyanın gövdəsi və heç bir siyasətin ifadəsi dəyişmir. Fayl təkrar tətbiq oluna bilir (idempotent).
+-- "14 açıq" yoxlaması (2026-12-22; docs/SECURITY.md, "14 açıq"). İcazə səthi, bir sütun, bir yeni cədvəl və dörd funksiyanın
+-- gövdəsi (3-6); heç bir siyasətin ifadəsi dəyişmir. Fayl təkrar tətbiq oluna bilir (idempotent).
 --
 -- 1. RLS köməkçiləri `private` sxeminə köçür. `_my_is_staff()`, `_my_live_*` (5) və `_staff_aal_ok()` yalnız RLS
 --    siyasətlərinin içində lazımdır, amma `public` sxemində olduqları üçün `/rest/v1/rpc/_my_…` ilə də çağırıla bilirdilər
@@ -20,7 +20,7 @@
 --    üçün `already` cavabı qalır. `staff_list_codes` və `staff_revoke_code` onsuz da `redeemed_at`-a baxırdı.
 -- 4. AÇIQ (eyni nümunə): dayandırılmış hesab (admin və ya sürət qaydası) hesabını silib eyni e-poçt/telefonla yenidən
 --    qeydiyyatdan keçəndə dayandırma itirdi (`account/delete` dayandırılmış hesaba da açıqdır: məlumat hüququ).
---    İndi silinmə anında dayandırma hələ qüvvədədirsə, e-poçtun/telefonun SHA-256 heşi və bitmə vaxtı `suspension_holds`-da
+--    İndi silinmə anında dayandırma hələ qüvvədədirsə, e-poçtun/telefonun HMAC-SHA256 heşi (server sirri ilə) və bitmə vaxtı `suspension_holds`-da
 --    saxlanır; eyni ünvanla yaranan yeni hesab həmin vaxta qədər dayandırılmış başlayır. Ünvanın özü saxlanmır; sətir
 --    müddət bitəndə silinir. Dayandırılmamış hesabın silinməsində heç nə saxlanmır.
 -- 5. `streak_freeze_earn`: reklam serverdən söndürülübsə (`ads_enabled = false`) və ya hesab dayandırılıbsa qoruyucu vermir.
@@ -117,18 +117,20 @@ create table if not exists public.suspension_holds (
   until timestamptz not null,
   reason text
 );
-comment on table public.suspension_holds is 'Dayandırılmış halda silinən hesabın e-poçt/telefon SHA-256 heşi və dayandırmanın bitmə vaxtı. Ünvanın özü saxlanmır; klientə bağlıdır.';
+comment on table public.suspension_holds is 'Dayandırılmış halda silinən hesabın e-poçt/telefon HMAC-SHA256 heşi və dayandırmanın bitmə vaxtı. Ünvanın özü saxlanmır; klientə bağlıdır.';
 create index if not exists suspension_holds_until on public.suspension_holds (until);
 alter table public.suspension_holds enable row level security;
 -- Siyasət yoxdur: klient oxumur və yazmır.
 revoke all on public.suspension_holds from public, anon, authenticated;
 grant select, insert, update, delete on public.suspension_holds to service_role;
 
--- E-poçt (kiçik hərflə) və ya telefon (yalnız rəqəmlər) → heş. Boş dəyər üçün null.
+-- E-poçt (kiçik hərflə) və ya telefon (yalnız rəqəmlər) → HMAC-SHA256 (server sirri ilə, `_username_hash` kimi): nömrələrin sayı azdır, açarsız
+-- heş bütün nömrələri sınamaqla açılardı. Boş dəyər üçün null.
 create or replace function public._identity_hash(p text) returns text
-language sql immutable set search_path = public as $$
+language sql stable security definer set search_path = public, extensions as $$
   select case when nullif(btrim(coalesce(p, '')), '') is null then null
-              else encode(sha256(convert_to(case when position('@' in p) > 0 then lower(btrim(p)) else regexp_replace(p, '[^0-9]', '', 'g') end, 'UTF8')), 'hex') end
+              else encode(extensions.hmac(case when position('@' in p) > 0 then lower(btrim(p)) else regexp_replace(p, '[^0-9]', '', 'g') end,
+                                          (select s.secret from private.perm_secret s where s.id), 'sha256'), 'hex') end
 $$;
 revoke execute on function public._identity_hash(text) from public, anon, authenticated;
 grant execute on function public._identity_hash(text) to service_role;
