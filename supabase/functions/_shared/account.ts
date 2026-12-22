@@ -45,6 +45,35 @@ export async function sweepAvatarOrphans(db: Db, store: AvatarStore, log: Log = 
   return { found: paths.length, removed, failed }
 }
 
+const HIBP_RANGE = 'https://api.pwnedpasswords.com/range/'
+/** Doldurma ilə cavab təxminən 85 KB-dır (2026-12-22 ölçüsü); bundan xeyli böyük cavab etibarsız sayılır. */
+const RANGE_MAX = 200_000
+
+/**
+ * Sızmış parol yoxlaması üçün aralıq (ADR 0018; Have I Been Pwned, k-anonimlik). Klient SHA-1-in yalnız ilk 5 simvolunu verir,
+ * cavab həmin başlıqlı bütün quyruqlardır, müqayisə klientdədir: server parolun sızıb-sızmadığını da bilmir. Doldurma sətirləri
+ * (`Add-Padding`, say 0) kəsilmir ki, cavabın ölçüsü başlığı bildirməsin. Başlıq, cavab və istifadəçi jurnala yazılmır.
+ * Limit: istifadəçi üzrə dəqiqədə 10, gündə 200. Xidmət 2 s-də cavab verməsə və ya xətalı olsa `range: null` (klient parolu buraxır).
+ */
+export async function passwordRange(db: Db, user: string, body: Record<string, unknown>, log: Log = noop, opts: { fetch?: typeof fetch; timeoutMs?: number } = {}): Promise<{ range: string | null }> {
+  const { prefix } = body
+  // Əlavə sahə də rədd olunur: səhv klient parolu və ya tam heşi göndərə bilməsin.
+  if (Object.keys(body).length !== 1 || typeof prefix !== 'string' || !/^[0-9A-Fa-f]{5}$/.test(prefix)) throw new ApiError('bad_prefix')
+  if (await db.rpc<boolean>('_user_rate', { p_user: user, p_bucket: 'pw_check', p_per_min: 10, p_per_day: 200 }) !== true) throw new ApiError('rate_limited', 429)
+  let why: string
+  try {
+    const res = await (opts.fetch ?? fetch)(HIBP_RANGE + prefix.toUpperCase(), { headers: { 'Add-Padding': 'true' }, signal: AbortSignal.timeout(opts.timeoutMs ?? 2_000) })
+    const text = await res.text()
+    if (res.status === 200 && text.length <= RANGE_MAX && /^[0-9A-F]{35}:\d+(?:\r?\n[0-9A-F]{35}:\d+)*\s*$/i.test(text)) return { range: text }
+    why = res.status === 200 ? 'bad_body' : `http_${res.status}`
+  } catch (e) {
+    // Xətanın mətni yazılmır: ünvanda heşin başlığı ola bilər.
+    why = e instanceof Error ? e.name : 'error'
+  }
+  log('password_range_unavailable', { why })
+  return { range: null }
+}
+
 export interface DeleteDeps { avatars?: AvatarStore; live?: LiveDeps; log?: Log }
 
 /**
