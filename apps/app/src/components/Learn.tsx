@@ -1,11 +1,11 @@
 /**
- * Öyrənmə ekranlarının vizual hissələri (ADR 0013): fənn plitəsi, zolaq nişanı və göstəricisi,
- * mövzu yolu ("sən buradasan") və bilik xəritəsi (kvadrat = mövzu). Vəziyyət rəngdən əlavə forma və yazı ilə verilir.
+ * Öyrənmə ekranlarının vizual hissələri (ADR 0013, palitra ADR 0017): fənn plitəsi, zolaq nişanı və göstəricisi,
+ * bilik xəritəsi (kvadrat = mövzu). Mövzu yolu Əsas ekrandadır (`home/Road.tsx`). Vəziyyət rəngdən əlavə forma və yazı ilə verilir.
  */
-import { Pressable, StyleSheet, View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import { t } from '../i18n/az'
-import { FADING, type PathNode, type TopicLevel } from '../lib/learning'
-import { font, radius, space, subjectColor, touch, type Palette } from '../theme'
+import { FADING, type TopicLevel } from '../lib/learning'
+import { font, radius, space, subjectColor, type Palette } from '../theme'
 import { Icon, type IconName } from './Icon'
 import { Text } from './Text'
 import { usePalette, useSheet } from './Theme'
@@ -14,9 +14,10 @@ const SUBJECT_ICON: Record<string, IconName> = { qanun: 'flag', 'az-dili': 'book
 
 /** Fənnin rəngli kvadratı və ikonu. */
 export function SubjectTile({ id, size = 40 }: { id: string; size?: number }) {
+  const colors = usePalette()
   return (
     <View style={{ width: size, height: size, borderRadius: size * 0.3, backgroundColor: subjectColor(id), alignItems: 'center', justifyContent: 'center' }}>
-      <Icon name={SUBJECT_ICON[id] ?? 'book'} size={Math.round(size * 0.5)} color="#FFFFFF" />
+      <Icon name={SUBJECT_ICON[id] ?? 'book'} size={Math.round(size * 0.5)} color={colors.onBtn} />
     </View>
   )
 }
@@ -50,42 +51,6 @@ export function BandMeter({ label, value, caption, testID }: { label: string; va
   )
 }
 
-/** Mövzu yolu: bitənlər işarəli, "buradasan" qızılı halqa ilə, qalanları nömrəli; bağlı mövzuda qıfıl. */
-export function TopicPath({ nodes, start = 0, onPick }: { nodes: PathNode[]; start?: number; onPick: (n: PathNode) => void }) {
-  const colors = usePalette()
-  const s = useSheet(makeS)
-  return (
-    <View>
-      {nodes.map((n, i) => {
-        const last = i === nodes.length - 1
-        const state = !n.open ? t.path.locked : n.level === 3 ? t.path.done : n.current ? t.path.here : t.path.topicSub(n.correct, n.total)
-        return (
-          <Pressable key={n.id} testID={`path-${n.id}`} accessibilityRole="button" accessibilityLabel={t.path.topicA11y(n.name, state)}
-            onPress={() => onPick(n)} style={({ pressed }) => [s.node, pressed && { opacity: 0.7 }]}>
-            <View style={s.nodeRail}>
-              {n.level === 3 ? (
-                <View style={[s.dot, { backgroundColor: colors.btn }]}><Icon name="check" size={20} color={colors.accent} strokeWidth={2.4} /></View>
-              ) : n.current ? (
-                <View style={s.ring}><View style={[s.dot, { backgroundColor: colors.band, width: 36, height: 36 }]}><Icon name="flag" size={18} color={colors.onBand} strokeWidth={2} /></View></View>
-              ) : (
-                <View style={[s.dot, { backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.line }]}>
-                  {n.open ? <Text style={s.dotNo}>{start + i + 1}</Text> : <Icon name="lock" size={16} color={colors.ivoryFaint} />}
-                </View>
-              )}
-              {!last ? <View style={s.rail} /> : null}
-            </View>
-            <View style={s.nodeText}>
-              <Text style={[s.nodeName, n.current && { fontWeight: '700' }]} numberOfLines={2}>{n.name}</Text>
-              <Text style={s.nodeSub}>{!n.open ? t.path.locked : t.path.topicSub(n.correct, n.total)}</Text>
-              {n.current ? <View style={s.here}><Text style={s.hereTxt}>{t.path.here}</Text></View> : null}
-            </View>
-          </Pressable>
-        )
-      })}
-    </View>
-  )
-}
-
 /** Bilik xəritəsinin bir xanası: vəziyyət forma ilə də fərqlənir (boş, nöqtə, yarı dolu, işarə). */
 /**
  * Bilik xəritəsinin xanası. `fade` (0..1): təkrar edilməyən mövzu solur (şəffaflaşır); ən azı dörddə biri təkrar
@@ -99,7 +64,7 @@ export function MapCell({ level, color, size = 24, fade = 0 }: { level: TopicLev
     opacity: level > 0 ? 1 - 0.55 * Math.min(1, fade) : 1,
     ...(fading ? { borderWidth: 1.5, borderStyle: 'dashed' as const, borderColor: colors.ivoryDim } : null),
   }
-  if (level === 3) return <View style={[base, { backgroundColor: color }]}><Icon name="check" size={Math.round(size * 0.55)} color="#FFFFFF" strokeWidth={3} /></View>
+  if (level === 3) return <View style={[base, { backgroundColor: color }]}><Icon name="check" size={Math.round(size * 0.55)} color={colors.onBtn} strokeWidth={3} /></View>
   if (level === 2) return <View style={[base, { backgroundColor: `${color}33`, justifyContent: 'flex-end' }]}><View style={{ width: '100%', height: '50%', backgroundColor: color }} /></View>
   if (level === 1) return <View style={[base, { backgroundColor: `${color}33` }]}><View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: color }} /></View>
   return <View style={[base, { borderWidth: 1.5, borderColor: colors.line }]} />
@@ -128,17 +93,6 @@ const makeS = (colors: Palette) => StyleSheet.create({
   meterValue: { fontSize: font.h3, fontWeight: '700', fontVariant: ['tabular-nums'] },
   meterTrack: { height: 8, borderRadius: radius.pill, backgroundColor: 'rgba(13,33,64,0.15)', overflow: 'hidden' },
   meterCaption: { fontSize: font.tiny, lineHeight: 17 },
-  node: { flexDirection: 'row', gap: space.md, minHeight: touch + 16 },
-  nodeRail: { width: 44, alignItems: 'center' },
-  dot: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
-  ring: { width: 44, height: 44, borderRadius: 22, borderWidth: 2.5, borderColor: colors.band, alignItems: 'center', justifyContent: 'center' },
-  dotNo: { color: colors.ivoryFaint, fontWeight: '700', fontSize: font.small },
-  rail: { flex: 1, width: 2, minHeight: 12, backgroundColor: colors.line },
-  nodeText: { flex: 1, minWidth: 0, paddingTop: 8, paddingBottom: space.md, gap: 2 },
-  nodeName: { color: colors.ivory, fontSize: font.body - 1, fontWeight: '600' },
-  nodeSub: { color: colors.ivoryFaint, fontSize: font.small - 1 },
-  here: { alignSelf: 'flex-start', marginTop: 4, backgroundColor: colors.btn, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 3 },
-  hereTxt: { color: colors.accent, fontSize: font.tiny, fontWeight: '700' },
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md, rowGap: space.sm },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   legendTxt: { color: colors.ivoryDim, fontSize: font.tiny },
