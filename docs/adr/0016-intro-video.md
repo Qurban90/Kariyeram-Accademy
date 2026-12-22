@@ -3,9 +3,10 @@
 Status: Qəbul edildi · 2026-12-22 (sahibin qərarı: loqo videosu tətbiq açılanda həmişə göstərilsin, 2–3-cü girişdən toxunanda sona keçsin)
 
 ## Qərar
-- `apps/app/assets/intro.mp4`: 3,6 s, 1080×2400, 60 kadr/s, H.264, səssiz, ~0,9 MB. Loqonun öz formalarından yığılıb. Fon tətbiqin krem
-  rəngində bitir ki, ilk ekrana keçid kəsilməsin.
-- `expo-video` və `expo-splash-screen` əlavə olundu. Sistem splash-ı videonun ilk kadrının rəngindədir (`#0C0A08`, şəkilsiz).
+- `apps/app/assets/intro.mp4`: 4 s, 1080×2400, 60 kadr/s, H.264, səssiz, ~2,2 MB. Sahibin son loqosundan (göy-qızılı, ağ fon) three.js-də 3D səhnə kimi
+  çəkilib: fənər, kölgələr, səhər işığı. Tətbiqin özündə three.js yoxdur, yalnız hazır video var. Son kadr loqonun özüdür.
+- Tətbiq ikonu eyni loqodur (yazısı ilə, ağ fonda; sahibin nümunəsi). Brauzer nişanında (favicon) yazı oxunmadığı üçün yalnız simvol var.
+- `expo-video` və `expo-splash-screen` əlavə olundu. Sistem splash-ı videonun ilk kadrının rəngindədir (`#080E16`, şəkilsiz).
   Əvvəl `expo-splash-screen` quraşdırılmamışdı və Android ağ splash göstərirdi.
 - Hər soyuq açılışda bir dəfə; arxa plandan qayıdanda yox. İlk göstərilişdə toxunuş işləmir, sonrakılarda sona keçirir.
 - Göstərilmir: veb, üfüqi ekran (şaquli video loqonu kəsərdi), "Hərəkəti azalt" ayarı, native modul yoxdursa.

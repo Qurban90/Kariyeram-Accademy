@@ -1,19 +1,19 @@
 /**
- * Açılış videosu (`assets/intro.mp4`, 3,6 s): qaranlıq → müəllim fənəri yandırır → tələbəyə yol işıqlanır → ad yazılır → CC parıldayır.
+ * Açılış videosu (`assets/intro.mp4`, 4 s, three.js-də 3D səhnə kimi çəkilib): gecə → müəllim fənəri yandırır → tələbəyə yol işıqlanır → səhər açılır → ad yazılır → CC parıldayır.
  * Sahibin qərarı (2026-12-22, ADR 0016): hər soyuq açılışda göstərilir; ilk dəfə tam, ikinci açılışdan toxunanda sona keçir.
  * Burada yalnız saf qaydalar var; görünüş `components/IntroPlayer.tsx`-dədir.
  */
 export const INTRO_KEY = 'karyeram.intro.seen'
-export const INTRO_MS = 3_600
+export const INTRO_MS = 4_000
 /** Toxunanda keçilən yer (saniyə): tam loqo olan son kadrlar. */
-export const INTRO_END_S = 3.5
+export const INTRO_END_S = 3.9
 /** Keçəndən sonra loqo bu qədər görünür, sonra tətbiq açılır. */
 export const SKIP_HOLD_MS = 220
 export const FADE_MS = 260
 /** Video bu müddətdə başlamasa (zəif cihaz, kodek xətası) tətbiq gözləmədən açılır. */
 export const START_TIMEOUT_MS = 2_500
 /** Sistemin splash ekranı və videonun ilk kadrı ilə eyni rəng: aradakı keçid görünmür. `app.json` → `expo-splash-screen`. */
-export const INTRO_BG = '#0C0A08'
+export const INTRO_BG = '#080E16'
 
 export type IntroPhase = 'waiting' | 'playing' | 'skipped' | 'leaving'
 export type IntroEvent = 'started' | 'ended' | 'tap' | 'failed' | 'timeout' | 'held'

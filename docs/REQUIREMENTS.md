@@ -70,7 +70,7 @@ Prioritet: M (Must), S (Should), C (Could).
 | FR-032 | İmtahan zalı: vaxtlı DİM formatlı sınaq | S | Server vaxtı, sonda nəticə | Hazır (API + UI, taymer) |
 | FR-113 | Bir neçə fəndən seçilən mövzularla qarışıq test (`/mix`; müdirin rəyi, 2026-12-22) | M | Tələbə ən azı 1, ən çox 50 mövzu seçir; hər mövzuya sual düşür; nəticədə mövzunun fənni görünür | Hazır (DB testi 47, vahid testlər, mock E2E "mix"); real serverdə yoxlanmayıb |
 | FR-114 | Səsli dərslər tətbiqin içində (karyeram-ders saytı, birdəfəlik bilet) | M | Yalnız daxil olmuş və razılıq vermiş tələbə; bilet 120 s və bir dəfəlik | Hazır (DB testləri 48, 49; saytın lokal testləri); real serverdə və telefonda yoxlanmayıb |
-| FR-115 | Açılış videosu (loqo, 3,6 s, səssiz) | S | Hər soyuq açılışda; ilk dəfə tam, ikincidən toxunanda sona keçir; video açılmasa tətbiq gözləmir | Hazır (qaydalar vahid testlə); telefonda yoxlanmayıb |
+| FR-115 | Açılış videosu (loqo, 4 s, səssiz) | S | Hər soyuq açılışda; ilk dəfə tam, ikincidən toxunanda sona keçir; video açılmasa tətbiq gözləmir | Hazır (qaydalar vahid testlə); telefonda yoxlanmayıb |
 
 ### Oxu zalı (canlı)
 

@@ -34,7 +34,7 @@ p{margin:26px 0 0;color:${C.goldText};font-weight:500;font-size:40px;line-height
 <h1>Karyeram Accademy</h1><p>Dövlət qulluğu və magistratura imtahanlarına hazırlıq</p><div class="bar"></div>
 </div></div></body></html>`
 
-const square = (n) => `<!doctype html><html><head><style>html,body{margin:0;width:${n}px;height:${n}px;background:#0B0A09}
+const square = (n) => `<!doctype html><html><head><style>html,body{margin:0;width:${n}px;height:${n}px;background:#FFFFFF}
 img{display:block;width:${n}px;height:${n}px}</style></head><body><img src="${icon}" alt=""></body></html>`
 
 const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: 'chrome' })

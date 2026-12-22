@@ -20,7 +20,7 @@
       "adaptiveIcon": {
         "foregroundImage": "./assets/android-icon-foreground.png",
         "monochromeImage": "./assets/android-icon-monochrome.png",
-        "backgroundColor": "#0B0A09"
+        "backgroundColor": "#FFFFFF"
       },
       "permissions": [
         "android.permission.CAMERA",
@@ -47,7 +47,7 @@
         {
           "image": "./assets/splash-empty.png",
           "imageWidth": 100,
-          "backgroundColor": "#0C0A08"
+          "backgroundColor": "#080E16"
         }
       ],
       "expo-sharing",

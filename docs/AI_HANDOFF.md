@@ -13,7 +13,7 @@ Budaq `karyeram/mixed-topics` (yayım auditinin düzəlişləri `karyeram/audit-
 
 ### Açılış videosu (2026-12-22, `8895785`)
 
-Telefonda hər soyuq açılışda 3,6 saniyəlik loqo videosu (ADR 0016, FR-115): qaydalar `apps/app/src/lib/intro.ts`, pleyer `src/components/IntroPlayer.tsx`.
+Telefonda hər soyuq açılışda 4 saniyəlik loqo videosu və yeni göy-qızılı tətbiq ikonu (ADR 0016, FR-115): qaydalar `apps/app/src/lib/intro.ts`, pleyer `src/components/IntroPlayer.tsx`.
 Yoxlanıb: vahid testlər; brauzerdə müvəqqəti yığımla oynama, birinci girişdə toxunuşun kəsməməsi, ikinci girişdə sona keçid, video açılmayanda davam.
 Yoxlanmayıb: telefon və emulyator (yeni native modul var, yeni APK lazımdır). Deploy və APK sahibin göstərişi ilə dayanıb: yeni tapşırıqlar bitməlidir.
 
