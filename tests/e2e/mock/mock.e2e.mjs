@@ -6,7 +6,7 @@
  * İşə salma: npm run test:e2e:mock
  *   SKIP_BUILD=1      hazır build-i işlət (tests/e2e/mock/.dist)
  *   E2E_VIEWPORTS     phone,desktop (defolt hər ikisi)
- *   E2E_SCENARIOS     main,failure,gates,email (defolt hamısı)
+ *   E2E_SCENARIOS     main,failure,gates,email,mix (defolt hamısı)
  *   E2E_CHROMIUM      hazır Chromium-un yolu (Playwright-in öz brauzeri yoxdursa)
  *   E2E_HEADED=1      brauzeri görünən rejimdə aç
  *   E2E_PORT          statik serverin portu (defolt 0: əməliyyat sistemi boş port verir)
@@ -883,8 +883,77 @@ async function emailFlow(ctx) {
   })
 }
 
+/** Çoxfənli qarışıq test (/mix) və fənn otağında səsli dərslərin siyahısı. */
+async function mixFlow(ctx) {
+  const { page, tid, fake } = ctx
+  const topicC = TOPICS.find((x) => x.subject_id === SUBJECTS[1].id)
+  const names = SUBJECTS.map((x) => x.name).join(', ')
+
+  await ctx.step('hazırlıq: girişli hesab', async () => {
+    await page.goto(`${ctx.origin}/`)
+    await waitPath(ctx, /\/welcome$/)
+    await tid('welcome-have-account').click()
+    await waitPath(ctx, /\/sign-in$/)
+    await signIn(ctx)
+    await consent(ctx, PHONE_KEY)
+  })
+
+  await ctx.step('qarışıq test: Təkrardan açılır, seçimsiz başlamır, iki fəndən iki mövzu ilə hər ikisindən sual gəlir', async () => {
+    await tid('tab-review').click()
+    await waitPath(ctx, /^\/review$/)
+    await tid('go-mix').click()
+    await waitPath(ctx, /^\/mix$/)
+    await tid('mix-start').filter({ hasText: t.mix.none }).waitFor()
+    await tid(`mix-topic-${topicA.id}`).click()
+    await tid(`mix-topic-${topicC.id}`).click()
+    // Hər mövzuda 3 demo sual var: 20 seçilsə də düymə olmayan sualı vəd etmir.
+    await tid('mix-start').filter({ hasText: t.mix.start(2, 6) }).waitFor()
+    await tid('mix-start').click()
+    await waitPath(ctx, /^\/test\//)
+    const s = fake.sessionList().at(-1)
+    expect(s.mode === 'mixed' && s.subjects.length === 2 && s.items.length === 6, `sessiya çoxfənli deyil: ${s.mode}/${s.subjects}/${s.items.length}`)
+    expect(new Set(s.items.map((i) => i.q.topic_id)).size === 2, 'seçilən mövzulardan birinə sual düşmədi')
+    await stemIs(ctx, s.items[0].q.stem)
+    expect(s.items[0].q.subject_id !== s.items[1].q.subject_id, 'fənlər növbələşmir')
+  })
+
+  await ctx.step('qarışıq test: yarıda çıxış → "davam et" iki fənni göstərir → bitir; nəticədə hər mövzunun fənni, gündəlikdə hər iki fənn', async () => {
+    const s = fake.sessionList().at(-1)
+    await tid('test-close').click()
+    await tid('leave-sheet').waitFor()
+    await tid('leave-go').click()
+    await page.goto(`${ctx.origin}/`)
+    // testID yalnız düymədədir; testin adı onun üstündəki sətirdir.
+    await tid('resume-test').waitFor({ timeout: 20_000 })
+    await page.getByText(t.home.resumeSub(t.mix.resume(names), 0, 6)).filter({ visible: true }).waitFor()
+    await tid('resume-test').click()
+    await waitPath(ctx, /^\/test\//)
+    for (let i = 0; i < s.items.length; i++) {
+      await stemIs(ctx, s.items[i].q.stem)
+      await tid(`opt-${fake.currentCorrectDisplay()}`).click()
+      await tid('confirm').click()
+      await tid('feedback').waitFor()
+      await expectCursor(s, i + 1)
+      await tid('next').click()
+    }
+    await waitPath(ctx, /^\/result\//)
+    await tid('score').waitFor()
+    expect((await tid('score').innerText()).trim() === '6', 'nəticə 6 düz cavabı göstərmir')
+    for (const x of SUBJECTS) await page.getByText(x.name).filter({ visible: true }).first().waitFor()
+    await tid('mix-again').waitFor()
+    expect(fake.diary[0].title === `Qarışıq test · ${names}`, `gündəlik başlığı: ${fake.diary[0].title}`)
+  })
+
+  await ctx.step('son seçim yadda qalır; fənn otağında səsli dərslər siyahısı görünür', async () => {
+    await page.goto(`${ctx.origin}/mix`)
+    await tid('mix-start').filter({ hasText: t.mix.start(2, 6) }).waitFor({ timeout: 20_000 })
+    await page.goto(`${ctx.origin}/room/${SUBJECTS[0].id}`)
+    await tid('lesson-hw').waitFor({ timeout: 20_000 })
+  })
+}
+
 // ---- 5. İşə salma ----
-const SCENARIOS = { main: mainFlow, failure: failureFlow, gates: gatesFlow, email: emailFlow }
+const SCENARIOS = { main: mainFlow, failure: failureFlow, gates: gatesFlow, email: emailFlow, mix: mixFlow }
 const wanted = (process.env.E2E_VIEWPORTS || 'phone,desktop').split(',').map((s) => s.trim()).filter(Boolean)
 const scenarios = (process.env.E2E_SCENARIOS || Object.keys(SCENARIOS).join(',')).split(',').map((s) => s.trim()).filter(Boolean)
 for (const vp of wanted) if (!VIEWPORTS[vp]) { console.error(`naməlum ölçü: ${vp}`); process.exit(2) }

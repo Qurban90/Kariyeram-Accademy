@@ -148,6 +148,9 @@ const KNOWN_DOCS = [...REQUIRED_DOCS, 'marketing', 'recording']
 /** Diaqnostika hovuzu: hər fəndən ilk sual (`public/diagnostic`). */
 const DIAG_POOL = SUBJECTS.map((s) => QUESTIONS.find((x) => x.subject_id === s.id))
 
+/** Səsli dərslər (voiced_lessons): siyahı; dərsin özü saytdadır və burada açılmır. */
+const VOICED = [{ id: 'hw', subject_id: 'informatika', title: '[DEMO] Səsli dərs', sub: '[DEMO] Qısa təsvir', mark: 'HW', color: '#2a4a86', sort: 1, free: true }]
+
 // ---- PostgREST sxemi: klientin oxuduğu cədvəllərin sütunları (yalnız bunlar seçilə və süzülə bilər) ----
 const SCHEMA = {
   subjects: ['id', 'name', 'sort'],
@@ -160,7 +163,8 @@ const SCHEMA = {
   venues: ['id', 'name', 'kind', 'subject_id', 'capacity', 'door_label', 'owner_id', 'sort'],
   library_items: ['id', 'subject_id', 'topic_id', 'title', 'kind', 'free', 'created_at'],
   diary_entries: ['id', 'student_id', 'kind', 'title', 'payload', 'created_at'],
-  test_sessions: ['id', 'student_id', 'subject_id', 'mode', 'cursor', 'total', 'started_at', 'time_limit_s', 'state'],
+  voiced_lessons: ['id', 'subject_id', 'title', 'sub', 'mark', 'color', 'sort', 'free'],
+  test_sessions: ['id', 'student_id', 'subject_id', 'subject_ids', 'mode', 'cursor', 'total', 'started_at', 'time_limit_s', 'state'],
   consents: ['user_id', 'doc', 'version', 'accepted_at', 'revoked_at'],
 }
 /** Daxili resurslar (embed): cədvəl → icazəli əlaqələr. */
@@ -377,11 +381,12 @@ export class FakeBackend {
       case 'live_sessions': return []
       case 'venues': return []
       case 'library_items': return []
+      case 'voiced_lessons': return VOICED
       case 'consents': return uid ? this.consents.filter((c) => c.user === uid).map((c) => ({ user_id: c.user, doc: c.doc, version: c.version, accepted_at: iso(), revoked_at: c.revoked_at })) : []
       case 'diary_entries': return uid ? this.diary.filter((d) => d.student_id === uid) : []
       case 'test_sessions':
         return uid ? this.sessionList().filter((s) => s.userId === uid).map((s) => ({
-          id: s.id, student_id: s.userId, subject_id: s.subject, mode: s.mode, cursor: s.cursor, total: s.items.length,
+          id: s.id, student_id: s.userId, subject_id: s.subject, subject_ids: s.subjects.length > 1 ? s.subjects : null, mode: s.mode, cursor: s.cursor, total: s.items.length,
           started_at: iso(s.startedMs), time_limit_s: s.limit, state: s.state,
         })) : []
       default: return null
@@ -500,7 +505,7 @@ export class FakeBackend {
     let correct = 0, wrong = 0
     for (const it of s.items) {
       const tp = TOPICS.find((x) => x.id === it.q.topic_id)
-      const b = (byTopic[tp.id] ??= { name: tp.name, total: 0, correct: 0, wrong: 0, blank: 0 })
+      const b = (byTopic[tp.id] ??= { name: tp.name, subject: tp.subject_id, total: 0, correct: 0, wrong: 0, blank: 0 })
       b.total++
       if (it.answered && it.chosen !== null) { if (it.correct) { b.correct++; correct++ } else { b.wrong++; wrong++ } } else b.blank++
     }
@@ -655,7 +660,7 @@ export class FakeBackend {
           s.res = this.result(s)
           const subj = SUBJECTS.find((x) => x.id === s.subject)
           const label = { exam: 'Sınaq', mistakes: 'Səhvlərim', mixed: 'Qarışıq test', topic: 'Mövzu testi' }[s.mode]
-          this.diary.unshift({ id: randomUUID(), student_id: user.id, kind: 'test', title: `${subj.name} · ${label}`, payload: { ...s.res, session_id: s.id }, created_at: iso() })
+          this.diary.unshift({ id: randomUUID(), student_id: user.id, kind: 'test', title: s.subjects.length > 1 ? `Qarışıq test · ${s.subjects.map((x) => SUBJECTS.find((y) => y.id === x).name).join(', ')}` : `${subj.name} · ${label}`, payload: { ...s.res, session_id: s.id }, created_at: iso() })
         }
         return s.res
       }
@@ -699,14 +704,20 @@ export class FakeBackend {
 
   start(user, b) {
     const device = v.device(b)
-    const subject = v.str(b, 'subject', 1, 40)
+    const subject = v.str(b, 'subject', 1, 40, true)
     const mode = v.oneOf(b, 'mode', MODES)
     const topicIds = v.uuids(b, 'topicIds', 50, true)
     const size = v.int(b, 'size', 1, 200, true)
     const timeLimitS = v.int(b, 'timeLimitS', 60, 14400, true)
     if (size !== undefined && !SIZES.has(size)) throw new ApiErr('bad_size')
     // Real ardıcıllıq (handlers.ts startSession): namizədlər → yığım → boşdursa 404 → create_session (_guard).
-    let pool = QUESTIONS.filter((q) => q.subject_id === subject)
+    if (subject === undefined) {
+      // Çoxfənli qarışıq test: yalnız `mixed`, mövzular məcburi və hamısı mövcud olmalıdır (mixed_candidates).
+      if (mode !== 'mixed') throw new ApiErr('bad_request')
+      if (!topicIds?.length) throw new ApiErr('bad_topicIds')
+      if (topicIds.some((x) => !TOPICS.some((y) => y.id === x))) throw new ApiErr('not_found')
+    }
+    let pool = QUESTIONS.filter((q) => subject === undefined || q.subject_id === subject)
     if (topicIds?.length) pool = pool.filter((q) => topicIds.includes(q.topic_id))
     if (mode === 'mistakes') pool = pool.filter((q) => { const l = this.lastAnswer(user.id, q.id); return l && !l.correct })
     if (!pool.length) throw new ApiErr(mode === 'mistakes' ? 'no_mistakes' : 'no_questions')
@@ -714,18 +725,24 @@ export class FakeBackend {
     // Server eyni anda bir aktiv sessiya saxlayır: köhnəsi bağlanır.
     for (const s of this.sessions.values()) if (s.userId === user.id && s.state === 'active') s.state = 'abandoned'
     const n = Math.min(pool.length, size ?? (mode === 'mixed' ? 20 : 50))
+    // Real `interleave`: mövzular növbələşir (çoxfənlidə ilk suallar müxtəlif fənlərdəndir).
+    if (subject === undefined) {
+      const nth = (q) => pool.filter((x) => x.topic_id === q.topic_id).indexOf(q)
+      pool = [...pool].sort((x, y) => nth(x) - nth(y))
+    }
     const items = pool.slice(0, n).map((q, i) => {
       // Variantların sırası sual üzrə qarışdırılır (sadə fırlatma): düzgün cavab həmişə eyni yerdə olmur.
       const r = (i + q.answer + 1) % 4
       return { q, order: [0, 1, 2, 3].map((k) => (k + r) % 4), answered: false, chosen: null, correct: null, at: 0 }
     })
+    const subjects = [...new Set(items.map((it) => it.q.subject_id))]
     const s = {
-      id: randomUUID(), userId: user.id, subject, mode, items, cursor: 0, state: 'active',
+      id: randomUUID(), userId: user.id, subject: subject ?? subjects[0], subjects, mode, items, cursor: 0, state: 'active',
       // handlers.ts: sınaqda timeLimitS ?? sual sayı × 72 s.
       startedMs: Date.now(), finishedMs: 0, limit: mode === 'exam' ? (timeLimitS ?? items.length * 72) : null, res: null,
     }
     this.sessions.set(s.id, s)
-    return { session_id: s.id, total: items.length }
+    return { session_id: s.id, total: items.length, subjects }
   }
 
   next(user, b) {
