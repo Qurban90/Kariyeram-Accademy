@@ -23,6 +23,7 @@ Migrasiyalar (`supabase/migrations`), ardıcıllıqla:
 | `20261208000001_onboarding_diagnostic.sql` | Dalğa 2: `questions.diagnostic` (+ qismən indeks `questions_diagnostic`), `profiles.onboarding_done_at/study_prefs/diagnostic_result/tour_done_at`, `app_config.store_enabled`; razılıq vermiş mövcud istifadəçilərə `onboarding_done_at = onboarded_at`; `public_rate_hits` (mənbə başına gündə bir sətir, yalnız heş açar) və `public_rate_days` (gündəlik yeni mənbə sayğacı); ALTER-lər `lock_timeout = 5s` ilə; RPC-lər `public_rate_take`, `diagnostic_items`, `diagnostic_check`, `complete_onboarding`, `set_tour_done`, `staff_set_question_diagnostic`; `maintenance_cleanup` limit sayğaclarını da silir. Hamısı əlavədir və təkrar tətbiq oluna bilir (DB testi 17) |
 | `20261104000013_scale.sql` | Çatışmayan xarici açar indeksləri, `maintenance_cleanup` (saxlama siyasəti, pg_cron ilə gündəlik), `app_config` (minimum versiya, texniki iş), `admin_set_config` |
 | `20261220000002_srs_batch.sql` | D-205: `cards_of(p_student, p_questions uuid[])` və `srs_apply_batch(p_student, p_items jsonb)` — sınaq bitəndə kartlar 2 sorğu ilə oxunur/yazılır (CAS hər sətirdə, toqquşanlar qaytarılır); yalnız `service_role` |
+| `20261222000001_mixed_subjects.sql` | Çoxfənli qarışıq test: `test_sessions.subject_ids`, `mixed_candidates`; `candidates_json` (1000 sətir həddi); yeni versiyalar: `create_session`, `finish_session`, `finished_today`, `board_rows`, `export_my_data` |
 
 ## Prinsiplər
 
@@ -36,7 +37,7 @@ Migrasiyalar (`supabase/migrations`), ardıcıllıqla:
 
 | Qrup | Funksiyalar |
 | --- | --- |
-| Test | `_guard`, `claim_device`, `create_codes`, `redeem_code`, `candidates`, `create_session`, `next_question`, `submit_answer`, `finish_session`, `session_review`, `upsert_card`, `card_of`, `cards_of` + `srs_apply_batch` (sınaq bitəndə toplu FSRS, D-205) |
+| Test | `_guard`, `claim_device`, `create_codes`, `redeem_code`, `candidates`, `candidates_json`, `mixed_candidates`, `create_session`, `next_question`, `submit_answer`, `finish_session`, `session_review`, `upsert_card`, `card_of`, `cards_of` + `srs_apply_batch` (sınaq bitəndə toplu FSRS, D-205) |
 | Müəllim | `staff_create_codes`, `staff_set_question_status`, `staff_item_responses` |
 | Hesab | `accept_consents`, `revoke_consent`, `export_my_data`, `prepare_account_deletion`, `report_client_event` |
 | Admin | `is_admin`, `admin_find_users`, `admin_suspend`, `admin_unsuspend`, `admin_set_role`, `admin_audit`, `admin_set_config` |
@@ -53,6 +54,16 @@ Migrasiyalar (`supabase/migrations`), ardıcıllıqla:
 - `my_progress(p_student)`: mövzu üzrə saylar (dərc olunmuş, görülmüş, son cavabı düz, təkrar vaxtı çatmış) və mövzunun bu tələbəyə açıq olub-olmaması. "Vaxtı çatıb" `@karyeram/core`-dakı `isDue` ilə eynidir (kart yeni deyil və `due` keçmişdədir). Yalnız `service_role`.
 - `question_reports` (sual xətası bildirişləri): bir tələbə, bir sual, bir sətir. RLS: tələbə özününkünü, müəllim/admin (MFA ilə) hamısını oxuyur; yazı yalnız `report_question` RPC ilə. `staff_question_reports` açıq bildirişləri sual üzrə qruplaşdırır, `staff_resolve_reports` bağlayır (audit).
 - `app_config.free_access` (pulsuz mərhələ): açıq olanda bütün mövzular və mətn konspektləri hamıya açıqdır; PDF və canlı dərs abunəli qalır.
+
+### Çoxfənli qarışıq test (2026-12-22, migrasiya `20261222000001_mixed_subjects.sql`)
+
+- `test_sessions.subject_ids text[]`: `null` = tək fənn (köhnə sessiyaların hamısı); əks halda testdəki bütün fənlər, ən çox sualı olan birinci. `subject_id` NOT NULL qalır və həmişə `subject_ids[1]`-ə bərabərdir (check). Klient sütunu oxuyur; `seed`/`question_ids` bağlı qalır.
+- `mixed_candidates(p_student, p_topic_ids)`: `{items}` və ya `{error}`: `bad_topicIds` (1–50-dən kənar), `not_found`, `forbidden`, `no_questions`. Giriş qaydası yalnız `candidates`-dədir, burada təkrarlanmır.
+- `candidates_json(p_student, p_subject, p_topic_ids)`: `candidates`-in sətirləri bir `jsonb` massivi kimi (boşdursa `[]`). Səbəb: PostgREST cədvəl qaytaran RPC-ni `max_rows`-da (1000) səssiz kəsir, fənlərdə isə 2 181, 1 199 və 1 004 dərc olunmuş sual var. Edge namizədləri yalnız `candidates_json` və `mixed_candidates` ilə oxuyur; `candidates` SQL daxilində (`create_session`) qalır. Qayda: 1000-dən çox sətir verə bilən yeni RPC `jsonb` qaytarmalıdır.
+- `create_session`: imza dəyişmir (overload yoxdur, köhnə Edge kodu işləyir). `p_subject = null` yalnız `mixed` rejimində olar (`bad_request`): fənlər sualların özündən tapılır və hər fənn öz `candidates` qaydası ilə yenidən yoxlanır (`invalid_questions`). Cavabda `subjects`.
+- `finish_session`: çoxfənlidə gündəlik başlığı "Qarışıq test · Fənn1, Fənn2"; `by_topic` elementində `subject`; mövzu nailiyyətində `subject_name` mövzunun öz fənnidir.
+- Fənn üzrə oxuyanlar: `finished_today` testi hər fənnində sayır; `board_rows` çoxfənli testdə hər cavabı sualın öz fənninə yazır; `export_my_data` testdə `subjects` siyahısı verir. `staff_item_responses` və `my_progress` onsuz da mövzunun fənni üzrədir (dəyişməyib; sual analizindəki ümumi faiz bütün testin faizidir).
+- Sıra: migrasiya Edge funksiyasından əvvəl tətbiq olunur. Əksi olsa yalnız yeni forma xəta verir; köhnə forma `candidates`-ə qayıdıb işləyir (1000 sual həddi ilə).
 
 ### Dalğa 2: onboarding, diaqnostika hovuzu, tur (2026-12-08)
 

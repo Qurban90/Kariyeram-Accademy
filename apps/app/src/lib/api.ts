@@ -154,7 +154,8 @@ export interface AnswerResult {
   trap?: boolean
 }
 
-export interface TopicTally { name: string; total: number; correct: number; wrong: number; blank: number }
+/** `subject`: mövzunun fənni (köhnə server göndərmir). */
+export interface TopicTally { subject?: string; name: string; total: number; correct: number; wrong: number; blank: number }
 export interface SessionResult {
   total: number; correct: number; wrong: number; blank: number; percent: number
   by_topic: Record<string, TopicTally>; mode: Mode
@@ -305,8 +306,9 @@ export const api = {
   adminModerate: (report: number, action: ModerationAction) => call<{ resolved: number }>('admin/moderation/act', { report, action }),
   clientEvent: (kind: 'screenshot' | 'screen_recording', context?: string) => call('client/event', context ? { kind, context } : { kind }),
 
-  start: (b: { subject: string; mode: Mode; topicIds?: string[]; size?: number }) =>
-    call<{ session_id: string; total: number }>('session/start', b, { device: true }),
+  /** `subject` yalnız çoxfənli qarışıq testdə buraxılır (`mode: 'mixed'`, `topicIds` məcburi); `subjects` köhnə serverdə yoxdur. */
+  start: (b: { subject?: string; mode: Mode; topicIds?: string[]; size?: number }) =>
+    call<{ session_id: string; total: number; subjects?: string[] }>('session/start', b, { device: true }),
   next: (session: string) => call<NextResult>('question/next', { session }, { device: true }),
   answer: (b: { session: string; question: string; chosen: number | null; ms: number; chars: number }) =>
     call<AnswerResult>('answer', b, { device: true }),

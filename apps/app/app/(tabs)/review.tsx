@@ -1,6 +1,6 @@
 /**
  * Təkrar: bu gün unudulmaq üzrə olan suallar (FSRS növbəsi), son cavabı səhv olanlar və ən zəif mövzular.
- * Əsas əməl (təkrara başla) altda sabitdir; qalan sətirlər hədəfli məşq başladır.
+ * Ən yuxarıda bir neçə fəndən mövzu seçilən qarışıq testə keçid. Əsas əməl (təkrara başla) altda sabitdir; qalan sətirlər hədəfli məşq başladır.
  */
 import { router, useFocusEffect } from 'expo-router'
 import { useCallback, useMemo, useState } from 'react'
@@ -54,6 +54,10 @@ export default function Review() {
   return (
     <Screen tab avatar collapse title={t.review.title} dock={dock} band={band}>
       <ErrorBox message={progress.error ? (progress.error as Error).message : err} onRetry={progress.error ? () => { void progress.refetch() } : undefined} />
+
+      <Group>
+        <ListRow testID="go-mix" icon="shuffle" title={t.mix.title} sub={t.mix.row} onPress={() => router.push('/mix')} />
+      </Group>
 
       <Section title={t.review.queue}>
         {due.length ? (

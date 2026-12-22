@@ -13,6 +13,7 @@ vi.mock('./supabase', () => ({
       select: (cols: string) => {
         m.selects.push(`${t}:${cols}`)
         const chain = {
+          eq: () => chain,
           limit: () => chain,
           maybeSingle: async () => { if (m.throws) throw new Error('offline'); return m.result },
         }
@@ -22,7 +23,7 @@ vi.mock('./supabase', () => ({
   },
 }))
 
-import { LIVE_POLL, getSupportEmail, livePollOptions, liveRefreshOnReturn, normalizeSupportEmail } from './queries'
+import { LIVE_POLL, getSupportEmail, livePollOptions, liveRefreshOnReturn, normalizeSupportEmail, readSubjectIds } from './queries'
 
 describe('dəstək e-poçtu: dəyərin yoxlanması (saf)', () => {
   it('düzgün ünvan kənar boşluqsuz qaytarılır', () => {
@@ -53,6 +54,24 @@ describe('getSupportEmail (app_config.support_email, girişsiz də oxunur)', () 
     await expect(getSupportEmail()).resolves.toBeNull()
     m.throws = true
     await expect(getSupportEmail()).resolves.toBeNull()
+  })
+})
+
+describe('readSubjectIds (yarımçıq çoxfənli testin fənləri)', () => {
+  beforeEach(() => { m.result = { data: null, error: null }; m.throws = false; m.selects.length = 0 })
+
+  it('fənlər oxunur, tək fəndə (null) null', async () => {
+    m.result = { data: { subject_ids: ['az-dili', 'informatika'] }, error: null }
+    await expect(readSubjectIds('s')).resolves.toEqual(['az-dili', 'informatika'])
+    expect(m.selects).toEqual(['test_sessions:subject_ids'])
+    m.result = { data: { subject_ids: null }, error: null }
+    await expect(readSubjectIds('s')).resolves.toBeNull()
+  })
+  it('köhnə server (sütun yoxdur), icazə və ya şəbəkə xətası: null, atmır', async () => {
+    m.result = { data: null, error: { code: '42703', message: 'column test_sessions.subject_ids does not exist' } }
+    await expect(readSubjectIds('s')).resolves.toBeNull()
+    m.throws = true
+    await expect(readSubjectIds('s')).resolves.toBeNull()
   })
 })
 

@@ -2,7 +2,7 @@
  * Səhvlərə baxış (kətan F): testin səhv və boş sualları bir-bir: sənin cavabın, düzgün cavab, variantların izahı,
  * ümumi izah, qanun maddəsi və mövzunun konspekti. `all=1` ilə bütün suallar. Su nişanı və ekran qoruması altında.
  */
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useMemo, useState } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
@@ -14,8 +14,9 @@ import { Badge, Button, Dock, Empty, ErrorBox, Icon, Loading, P, RoomTheme, Scre
 import { Watermark } from '../../src/components/Watermark'
 import { t } from '../../src/i18n/az'
 import { fmtInt } from '../../src/lib/dates'
-import { api } from '../../src/lib/api'
+import { api, type SessionResult } from '../../src/lib/api'
 import { findKonspekt } from '../../src/lib/konspekt'
+import { topicOfReview } from '../../src/lib/mix'
 import { useLibrary, useTopics } from '../../src/lib/queries'
 import { font, radius, space, touch, type Palette } from '../../src/theme'
 
@@ -28,6 +29,7 @@ function MistakesInner() {
   const rev = useQuery({ queryKey: ['review', session], queryFn: () => api.review(session) })
   const topics = useTopics(subject || undefined)
   const library = useLibrary(subject || undefined)
+  const qc = useQueryClient()
   const [i, setI] = useState(0)
   const [report, setReport] = useState(false)
   const [sent, setSent] = useState<string | null>(null)
@@ -51,8 +53,12 @@ function MistakesInner() {
   const idx = Math.min(i, items.length - 1)
   const it = items[idx]!
   const last = idx >= items.length - 1
-  const tp = (topics.data ?? []).find((x) => x.name === it.topic)
-  const kons = findKonspekt(library.data ?? [], { id: tp?.id, name: it.topic })
+  // Çoxfənli testdə eyni adlı mövzu iki fəndə ola bilər: testin mövzuları nəticə keşindən götürülür, konspekt isə
+  // yalnız mövzunun öz fənnindən axtarılır. Fənn bilinmirsə keçid göstərilmir (səhv konspekt açmaqdansa).
+  const inTest = Object.keys(qc.getQueryData<SessionResult>(['result', session])?.by_topic ?? {})
+  const tp = topicOfReview(topics.data ?? [], it.topic, inTest)
+  const from = tp?.subject_id ?? subject
+  const kons = from ? findKonspekt((library.data ?? []).filter((x) => x.subject_id === from), { id: tp?.id, name: it.topic }) : null
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.night }}>

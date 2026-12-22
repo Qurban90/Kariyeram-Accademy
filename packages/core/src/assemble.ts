@@ -114,8 +114,12 @@ export function assemble(pool: Candidate[], req: AssembleRequest, now: Date, see
   }
 
   if (req.mode === 'mixed') {
-    const topics = [...new Set(req.topicIds)].filter((t) => pool.some((q) => q.topicId === t))
-    // Zəif mövzular daha çox pay alır: w = 1 + (1 - mənimsəmə)
+    const subjectOfTopic = new Map(pool.map((q) => [q.topicId, q.subjectId]))
+    let topics = [...new Set(req.topicIds)].filter((t) => subjectOfTopic.has(t))
+    // Sual mövzudan azdırsa bərabər çəkidə siyahının əvvəli üstün gəlməsin: mövzular qarışır və fənlər növbələşir.
+    if (req.size < topics.length) topics = interleave(shuffle(topics, rand), (t) => subjectOfTopic.get(t) ?? '')
+    // Zəif mövzular daha çox pay alır: w = 1 + (1 - mənimsəmə). Çəki 1–2 aralığındadır, ona görə size >= mövzu sayı
+    // olanda `allocate` hər mövzuya ən azı 1 sual verir (testdə yoxlanır); aralığı genişləndirsən bu zəmanət itir.
     const weights = topics.map((t) => 1 + (1 - topicMastery(pool, t, now)))
     const caps = topics.map((t) => pool.filter((q) => q.topicId === t).length)
     const quota = allocate(req.size, weights, caps)

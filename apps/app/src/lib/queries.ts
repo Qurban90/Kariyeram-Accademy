@@ -186,7 +186,12 @@ export const useVenues = () => useQuery({
   queryFn: () => rows<Venue[]>(supabase.from('venues').select('id, name, kind, subject_id, capacity, door_label, owner_id').order('sort')),
 })
 
-export interface ActiveSession { id: string; subject_id: string; mode: string; cursor: number; total: number; started_at: string; time_limit_s: number | null }
+export interface ActiveSession {
+  id: string; subject_id: string
+  /** Çoxfənli qarışıq testin bütün fənləri; null = tək fənn (və ya köhnə server). */
+  subject_ids?: string[] | null
+  mode: string; cursor: number; total: number; started_at: string; time_limit_s: number | null
+}
 
 /** Yarımçıq test (tətbiq bağlanıbsa belə kursor serverdədir). Server eyni anda yalnız bir aktiv sessiya saxlayır.
  * `total` server sütunudur: sual ID-ləri və toxum klientə verilmir (bank qorunması). */
@@ -199,9 +204,24 @@ export const useActiveSession = () => useQuery({
     // Bağlantı göstəricisi (D-303): yalnız bildirir; xəta mətni və təkrar qaydası dəyişmir (`rows()`-a keçirilmədi).
     noteRead(error, status)
     if (error) throw dbFailure(error)
-    return ((data ?? [])[0] as ActiveSession | undefined) ?? null
+    const s = ((data ?? [])[0] as ActiveSession | undefined) ?? null
+    return s?.mode === 'mixed' ? { ...s, subject_ids: await readSubjectIds(s.id) } : s
   },
 })
+
+/**
+ * `subject_ids` ayrıca və yalnız yarımçıq qarışıq test üçün oxunur: sütun hələ olmayan serverdə (və ya xətada) bu sorğu
+ * null qaytarır, "Testə davam et" isə işləyir. Əsas sorğuya əlavə olunsaydı, köhnə serverdə davam etmək itərdi.
+ */
+export async function readSubjectIds(session: string): Promise<string[] | null> {
+  try {
+    const { data, error } = await supabase.from('test_sessions').select('subject_ids').eq('id', session).limit(1).maybeSingle()
+    const ids = error ? null : (data as { subject_ids?: unknown } | null)?.subject_ids
+    return Array.isArray(ids) && ids.length ? ids.filter((x): x is string => typeof x === 'string') : null
+  } catch {
+    return null
+  }
+}
 
 /** İrəliləyiş xülasəsi (Əsas, Fənlər, Təkrar ekranları): saylar serverdə hesablanır. */
 export const useProgress = () => useQuery({

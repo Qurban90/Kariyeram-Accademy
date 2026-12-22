@@ -21,6 +21,7 @@ import { progressFrom } from '../../src/lib/progress'
 import { useActiveSession, useDiary, useLiveSessions, useProgress, useSubjects, useTopics } from '../../src/lib/queries'
 import { rescheduleReminders } from '../../src/lib/reminderSync'
 import { useMyProfile } from '../../src/lib/social'
+import { activeSubjects, subjectsLabel } from '../../src/lib/mix'
 import { startTest } from '../../src/lib/startTest'
 import { takeTourReplay } from '../../src/lib/tour'
 import { markTourDone, readTourFlag, shouldShowTour } from '../../src/lib/tourState'
@@ -128,9 +129,13 @@ export default function Home() {
   const step = progress.error ? null : nextStep({ active: active.data, progress: rows, subjects: list })
   let dock = null
   if (step?.kind === 'resume') {
+    // Çoxfənli qarışıq test: bir fənnin adı yazılmır, test ekranına da tək fənn ötürülmür.
+    const subs = active.data ? activeSubjects(active.data) : [step.subjectId]
+    const multi = subs.length > 1
+    const what = multi ? t.mix.resume(subjectsLabel(subs.map(name))) : name(step.subjectId)
     dock = (
-      <StepDock testID="resume-test" title={t.home.resume} sub={t.home.resumeSub(name(step.subjectId), step.done, step.total)}
-        action={t.home.resumeBtn} onPress={() => router.push({ pathname: '/test/[session]', params: { session: step.sessionId, subject: step.subjectId, from: 'home' } })} />
+      <StepDock testID="resume-test" title={t.home.resume} sub={t.home.resumeSub(what, step.done, step.total)}
+        action={t.home.resumeBtn} onPress={() => router.push({ pathname: '/test/[session]', params: { session: step.sessionId, subject: multi ? '' : step.subjectId, from: 'home' } })} />
     )
   } else if (step?.kind === 'review') {
     dock = (

@@ -46,3 +46,22 @@ describe('irəliləyiş və sual xətası marşrutları', () => {
     expect(calls[0]!.args).toEqual({ p_staff: 'u1', p_question: Q, p_status: 'fixed' })
   })
 })
+
+describe('session/start marşrutu', () => {
+  const device = 'dev-12345678'
+  const T2 = '22222222-2222-4222-8222-222222222222'
+  const items = [Q, T2].map((t, i) => ({ id: `q${i}`, topic_id: t, subject_id: i ? 'inf' : 'az', level: 2, trap: false, card: null, last_correct: null, last_seen: null }))
+
+  it('subject olmadan mixed + topicIds qəbul olunur', async () => {
+    const { c, calls } = ctx({ mixed_candidates: { items }, create_session: { session_id: 's', total: 2, subjects: ['az', 'inf'] } })
+    expect(await dispatch('session/start', c, { device, mode: 'mixed', topicIds: [Q, T2], size: 10 })).toEqual({ session_id: 's', total: 2, subjects: ['az', 'inf'] })
+    expect(calls[1]!.args.p_subject).toBeNull()
+  })
+  it('subject yoxdur: digər rejimlər bad_request, boş/pozuq/51 mövzu bad_topicIds; pozuq subject bad_subject', async () => {
+    const { c, calls } = ctx({})
+    for (const mode of ['topic', 'mistakes', 'exam']) await expect(dispatch('session/start', c, { device, mode, topicIds: [Q] })).rejects.toMatchObject({ code: 'bad_request' })
+    for (const topicIds of [undefined, [], ['x'], Array(51).fill(Q)]) await expect(dispatch('session/start', c, { device, mode: 'mixed', topicIds })).rejects.toMatchObject({ code: 'bad_topicIds' })
+    for (const subject of ['', 5, ['az']]) await expect(dispatch('session/start', c, { device, subject, mode: 'mixed', topicIds: [Q] })).rejects.toMatchObject({ code: 'bad_subject' })
+    expect(calls).toHaveLength(0)
+  })
+})

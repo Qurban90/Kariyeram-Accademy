@@ -312,13 +312,15 @@ export function ListRow({ icon, title, sub, onPress, right, testID, label }: {
 }
 
 /** Siyahıda seçilən sətir (məs. mövzu): sağda işarə qutusu, bağlıdırsa qıfıl. */
-export function SelectRow({ title, sub, selected, onPress, disabled, locked, testID }: {
+export function SelectRow({ title, sub, selected, onPress, disabled, locked, testID, label }: {
   title: string; sub?: string; selected?: boolean; onPress: () => void; disabled?: boolean; locked?: boolean; testID?: string
+  /** Ekran oxuyucusu üçün mətn: başlıq tək oxunanda aydın deyilsə (məs. "Hamısını seç"). */
+  label?: string
 }) {
   const colors = usePalette()
   const s = useSheet(makeS)
   return (
-    <Pressable testID={testID} accessibilityRole="checkbox" accessibilityLabel={sub ? `${title}, ${sub}` : title} aria-checked={!!selected} aria-disabled={!!disabled} disabled={!!disabled}
+    <Pressable testID={testID} accessibilityRole="checkbox" accessibilityLabel={label ?? (sub ? `${title}, ${sub}` : title)} aria-checked={!!selected} aria-disabled={!!disabled} disabled={!!disabled}
       onPress={disabled ? undefined : onPress}
       style={({ pressed }) => [s.row, selected && { backgroundColor: colors.goldWash }, disabled && { opacity: 0.5 }, pressed && !disabled && { backgroundColor: colors.surfaceHi }]}>
       <View style={{ flex: 1, gap: 2 }}>

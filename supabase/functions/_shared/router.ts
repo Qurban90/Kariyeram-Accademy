@@ -174,7 +174,8 @@ export const routes: Record<string, Handler> = {
   // Test
   'session/start': (c, b) => startSession(c.db, c.userId, {
     device: device(b),
-    subject: str(b, 'subject', 1, 40)!,
+    // Subject yoxdursa yalnız `mixed` (çoxfənli qarışıq test); qaydanı startSession yoxlayır.
+    subject: str(b, 'subject', 1, 40, true),
     mode: oneOf(b, 'mode', MODES)!,
     topicIds: uuids(b, 'topicIds', 50, true),
     size: int(b, 'size', 1, 200, true),

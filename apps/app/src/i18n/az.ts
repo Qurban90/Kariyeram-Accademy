@@ -248,6 +248,26 @@ export const t = {
     noAccess: 'Bağlı mövzular paketlə açılır. Ətraflı: Paket bölməsi.',
     accessUntil: (d: string) => `Giriş: ${d} tarixinədək`,
     noTopics: 'Bu fənnin sualları hazırlanır', noTopicsSub: 'Mövzular dərc olunan kimi burada görünəcək.', otherSubjects: 'Digər fənlərə bax',
+    mixedAll: 'Mövzu seçməsən, suallar bu fənnin bütün açıq mövzularından düşəcək.',
+    mixedPicked: (n: number) => `Suallar yuxarıda seçdiyin ${n} mövzudan düşəcək.`,
+    mixedMore: 'Başqa fəndən də seç',
+  },
+  /** Qarışıq test ekranı (`/mix`): bir neçə fəndən mövzu seçimi. */
+  mix: {
+    title: 'Qarışıq test', lead: 'İstədiyin fənlərdən mövzu seç',
+    row: 'İstədiyin fənlərdən mövzu seç, bir testdə işlə',
+    picked: (n: number, all: number) => (n > 0 ? `${all} mövzudan ${n} seçilib` : `${all} mövzu`),
+    all: 'Hamısını seç', allA11y: (subject: string) => `${subject}: hamısını seç`,
+    count: (n: number) => (n > 0 ? `${n} mövzu seçmisən` : 'Hələ mövzu seçməmisən'), clear: 'Seçimi sil',
+    questions: (n: number) => `${n} sual`,
+    size: 'Sual sayı',
+    start: (topics: number, questions: number) => `${topics} mövzudan ${questions} sual: başla`,
+    none: 'Ən azı bir mövzu seç', over: (extra: number) => `Ən çox 50 mövzu olar: ${extra} mövzunu çıxar`,
+    grow: (size: number) => `Hər mövzudan sual düşməsi üçün ən azı ${size} sual seç.`,
+    stale: 'Seçdiyin mövzulardan biri artıq açıq deyil. Siyahını yenilədik, seçiminə bir də bax.',
+    empty: 'Mövzular hazırlanır', emptySub: 'Mövzular dərc olunan kimi burada görünəcək.', emptyBtn: 'Fənlərə bax',
+    again: 'Eyni mövzulardan yenidən işlə', subjects: (n: number) => `${n} fənn`,
+    resume: (subjects: string) => `Qarışıq test (${subjects})`,
   },
   test: {
     /** Test ekranının yüklənmə və xəta vəziyyətindəki başlığı (sual hələ yoxdur). */

@@ -211,7 +211,8 @@ function TestRunnerInner() {
 
   const exam = q.mode === 'exam'
   const showResult = phase === 'feedback' && fb && typeof fb.correct === 'boolean'
-  const where = exam ? subjectName : topicRow?.name ?? subjectName
+  // Çoxfənli qarışıq testdə `subject` boşdur: bir fənnin adı yazılmır.
+  const where = exam ? subjectName : topicRow?.name ?? (subject ? subjectName : t.mix.title)
   const log = examLog(session)
   const marked = exam && log.marks.has(q.position)
   const done = Math.max(0, q.position - 1) + (phase === 'feedback' ? 1 : 0)

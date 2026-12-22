@@ -24,11 +24,13 @@ import { fmtDate } from '../../src/lib/dates'
 import { examLog } from '../../src/lib/examLog'
 import { tapResult } from '../../src/lib/haptics'
 import { pathOf } from '../../src/lib/learning'
+import { againBody, pickOf, sessionSubjects, subjectsLabel, type StartBody } from '../../src/lib/mix'
 import { msTitle } from '../../src/lib/milestones'
 import { isPremium } from '../../src/lib/premium'
 import { useEnrollments, useProgress, useSubjects, useTopics } from '../../src/lib/queries'
 import { rescheduleReminders } from '../../src/lib/reminderSync'
 import { useSettings } from '../../src/lib/settings'
+import { startTest, type TestOrigin } from '../../src/lib/startTest'
 import { invalidateAfter, useMyProfile } from '../../src/lib/social'
 import { font, space, type as fontType, type Palette } from '../../src/theme'
 import { errorMessage } from '../../src/lib/errorMsg'
@@ -75,7 +77,10 @@ function ResultInner() {
   }, [res.data, qc])
 
   // Fənnin yolu: neçə mövzu mənimsənib və növbəti mövzu (bitən mövzudan sonra gələn ilk açıq, mənimsənməmiş mövzu).
-  const path = useMemo(() => pathOf(topics.data ?? [], progress.data ?? []), [topics.data, progress.data])
+  // Çoxfənli testdə tək fənn yoxdur: fənn yolu və "növbəti mövzu" göstərilmir. Fənlər nəticənin mövzularından tapılır.
+  const subs = useMemo(() => sessionSubjects(subject, res.data?.by_topic ?? {}, topics.data ?? []), [subject, res.data, topics.data])
+  const one = subs.length === 1 ? subs[0]! : ''
+  const path = useMemo(() => pathOf((topics.data ?? []).filter((x) => x.subject_id === one), progress.data ?? []), [topics.data, progress.data, one])
   const at = topic ? path.findIndex((n) => n.id === topic) : -1
   const next = (at >= 0 ? path.slice(at + 1).find((n) => n.open && n.level < 3) : undefined) ?? path.find((n) => n.current && n.id !== topic)
 
@@ -85,7 +90,9 @@ function ResultInner() {
   const exam = r.mode === 'exam'
   const ms = r.milestones ?? []
   const misses = r.wrong + r.blank
-  const subjectName = subjects.data?.find((s) => s.id === subject)?.name ?? ''
+  const nameOf = (id: string) => subjects.data?.find((s) => s.id === id)?.name ?? ''
+  const subjectName = subjectsLabel(subs.map(nameOf).filter(Boolean))
+  const multi = subs.length > 1
   const topicName = topic ? (topics.data ?? []).find((x) => x.id === topic)?.name : undefined
   const streak = me.data?.stats?.streak_current ?? 0
   const mastered = path.filter((n) => n.level === 3).length
@@ -95,19 +102,18 @@ function ResultInner() {
   const toRoom = () => {
     maybeShowInterstitial(premium)
     // Test hansı ekrandan başlanıbsa o ekran hələ altdadır: geri qayıdırıq ki, tab ikinci dəfə açılmasın.
-    if ((from === 'room' || from === 'home' || from === 'review' || from === 'exam') && router.canGoBack()) router.back()
+    if ((from === 'room' || from === 'home' || from === 'review' || from === 'exam' || from === 'mix') && router.canGoBack()) router.back()
+    else if (from === 'mix') router.replace('/mix')
     else if (from === 'review') router.replace('/review')
     else if (from === 'exam') router.replace('/exam')
     else if (from === 'home' || !subject) router.replace('/')
     else router.replace({ pathname: '/room/[subject]', params: { subject } })
   }
-  const start = async (key: string, b: { mode: 'topic' | 'mistakes'; topicIds?: string[]; size: number }) => {
-    if (!subject || busy) return
+  const start = async (key: string, b: StartBody) => {
+    if (busy) return
     setBusy(key); setErr(null)
     try {
-      const s = await api.start({ subject, ...b })
-      const tp = b.topicIds?.length === 1 ? b.topicIds[0]! : ''
-      router.replace({ pathname: '/test/[session]', params: { session: s.session_id, subject, from: from ?? '', topic: tp } })
+      await startTest(b, (from ?? '') as TestOrigin | '', { replace: true })
     } catch (e) {
       setErr(errorMessage(e))
     } finally { setBusy(null) }
@@ -121,8 +127,11 @@ function ResultInner() {
       svg.toDataURL((b64) => { void sharePng(b64, `karyeram-netice-${session.slice(0, 8)}`, t.story.title).then((ok) => { if (!ok) setStoryErr(t.story.failed) }) }, { width: 1080, height: 1920 })
     } catch { setStoryErr(t.story.failed) }
   }
-  const seeMistakes = () => router.push({ pathname: '/mistakes/[session]', params: { session, subject: subject ?? '' } })
-  const goNext = next ? () => start('next', { mode: 'topic', topicIds: [next.id], size: 10 }) : null
+  const seeMistakes = () => router.push({ pathname: '/mistakes/[session]', params: { session, subject: one } })
+  const goNext = next && one ? () => start('next', { subject: one, mode: 'topic', topicIds: [next.id], size: 10 }) : null
+  // Mövzuları tələbənin özü seçdiyi qarışıq test eyni seçimlə təkrarlanır (çoxfənlidə "yalnız səhvlərim" rejimi yoxdur).
+  const pick = pickOf(session)
+  const again = r.mode === 'mixed' && (multi || pick) ? againBody(pick, r.by_topic, r.total, topics.data ?? []) : null
 
   const heading = exam
     ? t.done.examTitle(subjectName, fmtDate(new Date().toISOString()))
@@ -163,7 +172,7 @@ function ResultInner() {
       <RA.View entering={enter.list(2)}>
       <Group>
         <ListRow icon="repeat" title={misses > 0 ? t.done.mistakesAdded(misses) : t.done.noMistakes} />
-        {!exam && subject && path.length ? (
+        {!exam && one && path.length ? (
           <View style={st.pathRow}>
             <View style={st.pathHead}>
               <Icon name="flag" size={18} color={colors.goldBright} />
@@ -174,11 +183,12 @@ function ResultInner() {
           </View>
         ) : null}
         {!exam && next ? <ListRow testID="next-row" icon="chevron" title={t.done.next(next.name)} onPress={goNext ?? undefined} /> : null}
-        {r.wrong + r.blank > 0 && subject && !exam ? (
-          <ListRow testID="retry-mistakes" icon="shuffle" title={t.result.retryMistakes} onPress={() => start('mis', { mode: 'mistakes', size: 20 })} />
+        {again ? <ListRow testID="mix-again" icon="shuffle" title={t.mix.again} onPress={() => start('again', again)} /> : null}
+        {r.wrong + r.blank > 0 && one && !exam ? (
+          <ListRow testID="retry-mistakes" icon={again ? 'repeat' : 'shuffle'} title={t.result.retryMistakes} onPress={() => start('mis', { subject: one, mode: 'mistakes', size: 20 })} />
         ) : null}
         <ListRow testID="all-questions" icon="bookOpen" title={t.done.allQuestions}
-          onPress={() => router.push({ pathname: '/mistakes/[session]', params: { session, subject: subject ?? '', all: '1' } })} />
+          onPress={() => router.push({ pathname: '/mistakes/[session]', params: { session, subject: one, all: '1' } })} />
         <ListRow testID="story-open" icon="share" title={t.story.row} sub={t.story.rowSub} onPress={() => { setStoryErr(null); setStory(true) }} />
       </Group>
       </RA.View>
@@ -222,7 +232,10 @@ function ResultInner() {
             {byTopic.map(([id, x]) => (
               <View key={id} style={st.topicRow}>
                 <View style={st.pathHead}>
-                  <Text style={st.pathName} numberOfLines={2}>{x.name}</Text>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[st.pathName, { flex: 0 }]} numberOfLines={2}>{x.name}</Text>
+                    {multi ? <P dim small>{nameOf(x.subject ?? (topics.data ?? []).find((y) => y.id === id)?.subject_id ?? '')}</P> : null}
+                  </View>
                   <Text style={st.pathNum}>{x.correct} / {x.total}</Text>
                 </View>
                 <Bar value={x.total ? (100 * x.correct) / x.total : 0} color={x.correct / Math.max(1, x.total) >= 0.7 ? colors.ok : colors.warn} />

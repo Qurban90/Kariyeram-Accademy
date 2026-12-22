@@ -12,6 +12,7 @@ import { t } from '../i18n/az'
 import { type Mode } from '../lib/api'
 import { config } from '../config'
 import { hasAccess, useEnrollments, useLibrary, useProgress, useTopics } from '../lib/queries'
+import { roomTopicIds } from '../lib/mix'
 import { startTest } from '../lib/startTest'
 import { space } from '../theme'
 import { checkState, learnEmpty, type LearnEmpty } from './roomState'
@@ -112,20 +113,17 @@ function Check({ subject, access, onDock }: { subject: string; access: boolean; 
   const [err, setErr] = useState<string | null>(null)
 
   const open = useMemo(() => (topics.data ?? []).filter((x) => access || x.free), [topics.data, access])
+  // Mövzu testi və qarışıq test seçilmiş mövzulardan yığılır; digər rejimlər bütün fəndəndir.
+  const picking = mode === 'topic' || mode === 'mixed'
+  const chosen = open.filter((o) => picked.has(o.id)).map((o) => o.id)
   const stat = useMemo(() => new Map((progress.data ?? []).map((r) => [r.topic_id, r])), [progress.data])
 
   const toggle = (id: string) => setPicked((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n })
 
   const start = async () => {
     setErr(null)
-    let topicIds: string[] | undefined
-    if (mode === 'topic') {
-      topicIds = [...picked].filter((id) => open.some((o) => o.id === id))
-      if (!topicIds.length) { setErr(t.room.pickTopics); return }
-    } else if (!access) {
-      // Abunəsiz: yalnız pulsuz mövzular (server də yoxlayır).
-      topicIds = open.map((o) => o.id)
-    }
+    const topicIds = roomTopicIds(mode, picked, open.map((o) => o.id), access)
+    if (topicIds === null) { setErr(t.room.pickTopics); return }
     setBusy(true)
     try {
       // from=room: nəticədən sonra bu otağa qayıdır.
@@ -175,7 +173,7 @@ function Check({ subject, access, onDock }: { subject: string; access: boolean; 
                 const p = stat.get(x.id)
                 const sub = !can ? t.room.locked : p && p.seen > 0 ? t.learn.topicProgress(p.correct, p.seen) : !access && x.free ? t.room.free : undefined
                 return (
-                  <SelectRow key={x.id} testID={`topic-${x.sort}`} disabled={!can || mode !== 'topic'} locked={!can} selected={mode === 'topic' && picked.has(x.id)}
+                  <SelectRow key={x.id} testID={`topic-${x.sort}`} disabled={!can || !picking} locked={!can} selected={picking && picked.has(x.id)}
                     title={x.name} sub={sub} onPress={() => toggle(x.id)} />
                 )
               })}
@@ -194,6 +192,14 @@ function Check({ subject, access, onDock }: { subject: string; access: boolean; 
               </Card>
             ))}
           </View>
+
+          {mode === 'mixed' ? (
+            <View style={{ gap: space.sm }}>
+              <P dim small testID="room-mix-note">{chosen.length ? t.room.mixedPicked(chosen.length) : t.room.mixedAll}</P>
+              <Button testID="room-go-mix" small variant="ghost" icon="shuffle" label={t.room.mixedMore} style={{ alignSelf: 'flex-start' }}
+                onPress={() => router.push({ pathname: '/mix', params: chosen.length ? { topics: chosen.join(',') } : {} })} />
+            </View>
+          ) : null}
 
           {mode !== 'exam' && (
             <View style={{ gap: space.sm }}>

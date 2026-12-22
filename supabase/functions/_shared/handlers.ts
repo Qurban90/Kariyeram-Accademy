@@ -16,7 +16,8 @@ export interface Db {
 
 export interface StartBody {
   device: string
-  subject: string
+  /** Yoxdursa: çoxfənli qarışıq test (yalnız `mixed`, `topicIds` məcburi); fənləri baza mövzulardan tapır. */
+  subject?: string
   mode: 'topic' | 'mixed' | 'mistakes' | 'exam'
   topicIds?: string[]
   size?: number
@@ -31,6 +32,8 @@ interface CandidateRow {
   card: SrsCardJSON | null
   last_correct: boolean | null
   last_seen: string | null
+  /** Yalnız `mixed_candidates` qaytarır; `candidates_json` bir fənn üçündür. */
+  subject_id?: string
 }
 
 const SIZES = new Set([10, 20, 30, 50, 100])
@@ -44,23 +47,42 @@ export function randomSeed(): number {
 
 export async function startSession(db: Db, student: string, b: StartBody, now = new Date(), seed = randomSeed()) {
   if (b.size !== undefined && !SIZES.has(b.size)) throw new ApiError('bad_size')
-  const rows = await db.rpc<CandidateRow[]>('candidates', { p_student: student, p_subject: b.subject, p_topic_ids: b.topicIds?.length ? b.topicIds : null })
+  if (b.subject === undefined) {
+    if (b.mode !== 'mixed') throw new ApiError('bad_request')
+    if (!b.topicIds?.length) throw new ApiError('bad_topicIds')
+  }
+  // Hər iki RPC jsonb qaytarır (cədvəl yox): PostgREST `max_rows` (1000) böyük fənnin suallarını səssiz kəsməsin.
+  let topicIds = b.topicIds
+  let rows: CandidateRow[]
+  if (b.subject === undefined) {
+    // Təkrarlar və UUID-nin böyük hərfli yazılışı eyni mövzudur; baza kiçik hərflə qaytarır.
+    topicIds = [...new Set(topicIds!.map((t) => t.toLowerCase()))]
+    rows = unwrap(await db.rpc<{ items: CandidateRow[] }>('mixed_candidates', { p_student: student, p_topic_ids: topicIds })).items
+  } else {
+    const args = { p_student: student, p_subject: b.subject, p_topic_ids: topicIds?.length ? topicIds : null }
+    try {
+      rows = await db.rpc<CandidateRow[]>('candidates_json', args)
+    } catch (e) {
+      if (!missingRpc(e)) throw e
+      rows = await db.rpc<CandidateRow[]>('candidates', args)
+    }
+  }
   const pool: Candidate[] = rows.map((r) => ({
-    id: r.id, subjectId: b.subject, topicId: r.topic_id, level: r.level, trap: r.trap,
+    id: r.id, subjectId: r.subject_id ?? b.subject ?? '', topicId: r.topic_id, level: r.level, trap: r.trap,
     card: r.card ? fromJSON(r.card) : undefined,
     lastCorrect: r.last_correct === null ? undefined : r.last_correct,
     lastSeen: r.last_seen ? Date.parse(r.last_seen) : undefined,
   }))
-  const topics = b.topicIds?.length ? b.topicIds : [...new Set(pool.map((q) => q.topicId))]
+  const topics = topicIds?.length ? topicIds : [...new Set(pool.map((q) => q.topicId))]
   let req: AssembleRequest
   if (b.mode === 'topic') req = { mode: 'topic', topicIds: topics, size: b.size }
-  else if (b.mode === 'mistakes') req = { mode: 'mistakes', topicIds: b.topicIds, size: b.size ?? 50 }
+  else if (b.mode === 'mistakes') req = { mode: 'mistakes', topicIds, size: b.size ?? 50 }
   else if (b.mode === 'mixed') req = { mode: 'mixed', topicIds: topics, size: b.size ?? 20 }
   else req = { mode: 'exam', size: b.size ?? 50, blueprint: topics.map((t) => ({ topicId: t, share: 1 })), levelMix: { 1: 1, 2: 2, 3: 1 } }
   const ids = assemble(pool, req, now, seed).slice(0, 200)
   if (!ids.length) throw new ApiError(b.mode === 'mistakes' ? 'no_mistakes' : 'no_questions', 404)
   return unwrap(await db.rpc<Record<string, unknown>>('create_session', {
-    p_student: student, p_device: b.device, p_mode: b.mode, p_subject: b.subject,
+    p_student: student, p_device: b.device, p_mode: b.mode, p_subject: b.subject ?? null,
     p_question_ids: ids, p_seed: seed, p_time_limit_s: b.mode === 'exam' ? (b.timeLimitS ?? ids.length * 72) : null,
   }))
 }

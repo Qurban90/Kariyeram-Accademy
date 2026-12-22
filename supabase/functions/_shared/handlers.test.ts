@@ -17,7 +17,7 @@ const rows = Array.from({ length: 40 }, (_, i) => ({ id: `q${i}`, topic_id: i < 
 
 describe('api handlers', () => {
   it('session/start: namizədlərdən test yığır və serverə yalnız ID-lər göndərir', async () => {
-    const { db, calls } = fakeDb({ candidates: rows, create_session: { session_id: 's1', total: 20 } })
+    const { db, calls } = fakeDb({ candidates_json: rows, create_session: { session_id: 's1', total: 20 } })
     const r = await startSession(db, 'u1', { device: 'dev-12345678', subject: 'inf', mode: 'mixed', size: 20 }, new Date('2026-11-03'), 7)
     expect(r.session_id).toBe('s1')
     const cs = calls.find((c) => c.fn === 'create_session')!
@@ -27,15 +27,81 @@ describe('api handlers', () => {
     expect(cs.args.p_time_limit_s).toBeNull()
   })
   it('session/start: icazəsiz ölçü rədd edilir, imtahana vaxt limiti qoyulur', async () => {
-    const { db } = fakeDb({ candidates: rows, create_session: { session_id: 's2', total: 10 } })
+    const { db } = fakeDb({ candidates_json: rows, create_session: { session_id: 's2', total: 10 } })
     await expect(startSession(db, 'u1', { device: 'd', subject: 'inf', mode: 'topic', size: 13 })).rejects.toBeInstanceOf(ApiError)
-    const { db: db2, calls } = fakeDb({ candidates: rows, create_session: { session_id: 's3', total: 10 } })
+    const { db: db2, calls } = fakeDb({ candidates_json: rows, create_session: { session_id: 's3', total: 10 } })
     await startSession(db2, 'u1', { device: 'd', subject: 'inf', mode: 'exam', size: 10 }, new Date(), 1)
     expect(calls.find((c) => c.fn === 'create_session')!.args.p_time_limit_s).toBe(720)
   })
   it('session/start: səhv yoxdursa no_mistakes', async () => {
-    const { db } = fakeDb({ candidates: rows })
+    const { db } = fakeDb({ candidates_json: rows })
     await expect(startSession(db, 'u1', { device: 'd', subject: 'inf', mode: 'mistakes' })).rejects.toMatchObject({ code: 'no_mistakes', status: 404 })
+  })
+  describe('session/start: çoxfənli qarışıq test (subject göndərilmir)', () => {
+    const items = Array.from({ length: 60 }, (_, i) => ({
+      id: `q${i}`, topic_id: `t${i % 4}`, subject_id: i % 4 < 2 ? 'az' : 'inf', level: 2, trap: false, card: null, last_correct: null, last_seen: null,
+    }))
+    it('fənləri server tapır: mixed_candidates çağırılır, create_session-a p_subject null gedir, cavab olduğu kimi qayıdır', async () => {
+      const { db, calls } = fakeDb({ mixed_candidates: { items }, create_session: { session_id: 's1', total: 10, subjects: ['az', 'inf'] } })
+      const r = await startSession(db, 'u1', { device: 'd', mode: 'mixed', topicIds: ['T0', 't1', 't2', 't3', 't0'], size: 10 }, new Date('2026-12-22'), 7)
+      expect(r).toEqual({ session_id: 's1', total: 10, subjects: ['az', 'inf'] })
+      expect(calls.map((c) => c.fn)).toEqual(['mixed_candidates', 'create_session'])
+      expect(calls[0]!.args).toEqual({ p_student: 'u1', p_topic_ids: ['t0', 't1', 't2', 't3'] })
+      const cs = calls[1]!.args
+      expect(cs).toMatchObject({ p_student: 'u1', p_device: 'd', p_mode: 'mixed', p_subject: null, p_time_limit_s: null })
+      const ids = cs.p_question_ids as string[]
+      expect(ids).toHaveLength(10)
+      const topicOf = (id: string) => items.find((x) => x.id === id)!.topic_id
+      expect(new Set(ids.map(topicOf)).size).toBe(4)
+      for (let i = 1; i < 8; i++) expect(topicOf(ids[i]!)).not.toBe(topicOf(ids[i - 1]!))
+    })
+    it('mövzu xətası bütün sorğunu dayandırır və statusu düzgündür', async () => {
+      for (const [error, status] of [['not_found', 404], ['forbidden', 403], ['no_questions', 404]] as const) {
+        const { db, calls } = fakeDb({ mixed_candidates: { error } })
+        await expect(startSession(db, 'u1', { device: 'd', mode: 'mixed', topicIds: ['t1'] })).rejects.toMatchObject({ code: error, status })
+        expect(calls.map((c) => c.fn)).toEqual(['mixed_candidates'])
+      }
+    })
+    it('mixed olmayan rejimdə subject yoxdursa bad_request; mövzusuz mixed bad_topicIds', async () => {
+      const { db, calls } = fakeDb({})
+      for (const mode of ['topic', 'mistakes', 'exam'] as const)
+        await expect(startSession(db, 'u1', { device: 'd', mode, topicIds: ['t1'] })).rejects.toMatchObject({ code: 'bad_request', status: 400 })
+      await expect(startSession(db, 'u1', { device: 'd', mode: 'mixed' })).rejects.toMatchObject({ code: 'bad_topicIds', status: 400 })
+      await expect(startSession(db, 'u1', { device: 'd', mode: 'mixed', topicIds: [] })).rejects.toMatchObject({ code: 'bad_topicIds', status: 400 })
+      await expect(startSession(db, 'u1', { device: 'd', mode: 'mixed', topicIds: ['t1'], size: 13 })).rejects.toMatchObject({ code: 'bad_size' })
+      expect(calls).toHaveLength(0)
+    })
+    it('köhnə forma dəyişmir: subject varsa bir fənnin namizədləri və p_subject əvvəlki kimidir', async () => {
+      const { db, calls } = fakeDb({ candidates_json: rows, create_session: { session_id: 's1', total: 10 } })
+      await startSession(db, 'u1', { device: 'd', subject: 'inf', mode: 'mixed', topicIds: ['t1', 't2'], size: 10 })
+      expect(calls.map((c) => c.fn)).toEqual(['candidates_json', 'create_session'])
+      expect(calls[0]!.args).toEqual({ p_student: 'u1', p_subject: 'inf', p_topic_ids: ['t1', 't2'] })
+      expect(calls[1]!.args.p_subject).toBe('inf')
+    })
+  })
+  it('session/start: bir fənli bütün rejimlər kəsilməyən candidates_json işlədir (cədvəl qaytaran candidates max_rows = 1000-də kəsilir)', async () => {
+    // 1500 sual, 15 mövzu; 1000-ci sətirdən sonrakı mövzular da testə düşməlidir.
+    const many = Array.from({ length: 1500 }, (_, i) => ({ id: `q${i}`, topic_id: `t${Math.floor(i / 100)}`, level: 2, trap: false, card: null, last_correct: i === 1499 ? false : null, last_seen: null }))
+    const pick = async (b: { mode: 'topic' | 'mixed' | 'mistakes' | 'exam'; topicIds?: string[]; size?: number }) => {
+      const { db, calls } = fakeDb({ candidates_json: many, candidates: many.slice(0, 1000), create_session: { session_id: 's', total: 1 } })
+      await startSession(db, 'u1', { device: 'd', subject: 'qanun', ...b }, new Date('2026-12-22'), 5)
+      expect(calls.map((c) => c.fn)).toEqual(['candidates_json', 'create_session'])
+      return calls[1]!.args.p_question_ids as string[]
+    }
+    const late = (ids: string[]) => ids.filter((id) => Number(id.slice(1)) >= 1000).length
+    expect(late(await pick({ mode: 'mixed', size: 30 }))).toBe(10)
+    expect(late(await pick({ mode: 'exam', size: 30 }))).toBe(10)
+    expect(late(await pick({ mode: 'topic', topicIds: ['t14'], size: 10 }))).toBe(10)
+    expect(await pick({ mode: 'mistakes' })).toEqual(['q1499'])
+  })
+  it('session/start: köhnə baza (candidates_json yoxdur, 404) → əvvəlki candidates; başqa xəta gizlədilmir', async () => {
+    const { db, calls } = fakeDb({
+      candidates_json: () => { throw new Error('rpc candidates_json: 404 {"code":"PGRST202"}') }, candidates: rows, create_session: { session_id: 's', total: 10 },
+    })
+    await startSession(db, 'u1', { device: 'd', subject: 'inf', mode: 'mixed', size: 10 })
+    expect(calls.map((c) => c.fn)).toEqual(['candidates_json', 'candidates', 'create_session'])
+    const { db: db2 } = fakeDb({ candidates_json: () => { throw new Error('rpc candidates_json: 500 x') }, candidates: rows })
+    await expect(startSession(db2, 'u1', { device: 'd', subject: 'inf', mode: 'mixed', size: 10 })).rejects.toThrow('500')
   })
   it('answer: düz cavabdan sonra FSRS kartı atomik (srs_apply) yenilənir', async () => {
     const { db, calls } = fakeDb({ submit_answer: { accepted: true, correct: true, done: false }, card_of: [], srs_apply: true })
@@ -127,7 +193,7 @@ describe('api handlers', () => {
     expect(seeds.size).toBeGreaterThan(20)
   })
   it('session/start: defolt toxum create_session-a ötürülür', async () => {
-    const { db, calls } = fakeDb({ candidates: rows, create_session: { session_id: 's4', total: 20 } })
+    const { db, calls } = fakeDb({ candidates_json: rows, create_session: { session_id: 's4', total: 20 } })
     await startSession(db, 'u1', { device: 'dev-12345678', subject: 'inf', mode: 'mixed', size: 20 })
     const seed = calls.find((c) => c.fn === 'create_session')!.args.p_seed as number
     expect(Number.isInteger(seed)).toBe(true)

@@ -118,6 +118,43 @@ describe('assemble', () => {
     const ids = assemble(pool(), { mode: 'mixed', topicIds: ['excel', 'excel', 'fonetika'], size: 30 }, NOW, 1)
     expect(new Set(ids).size).toBe(30)
   })
+  it('mixed: size >= mövzu sayı olanda hər mövzudan ən azı bir sual düşür, cəmi size-dan çox olmur', () => {
+    // Mövzuların mənimsəməsi fərqlidir (tam unudulmuş, heç görülməmiş, təzə təkrarlanmış) və sual sayı 1–8 arasındadır.
+    const p: Candidate[] = []
+    for (let t = 0; t < 10; t++) for (let i = 0; i < 1 + ((t * 5) % 8); i++) p.push({ id: `t${t}-${i}`, subjectId: t < 5 ? 'a' : 'b', topicId: `t${t}`, level: 2 })
+    for (const q of p) {
+      const k = Number(q.topicId.slice(1)) % 3
+      if (k === 0) q.card = review(undefined, Rating.Easy, NOW)
+      if (k === 1) q.card = review(undefined, Rating.Again, new Date(NOW.getTime() - 3000 * DAY))
+    }
+    const topics = Array.from({ length: 10 }, (_, t) => `t${t}`)
+    for (const size of [10, 11, 15, 20, 30]) for (let seed = 1; seed <= 20; seed++) {
+      const ids = assemble(p, { mode: 'mixed', topicIds: topics, size }, NOW, seed)
+      expect(ids).toHaveLength(size)
+      expect(new Set(ids).size).toBe(size)
+      expect(new Set(ids.map((id) => id.split('-')[0])).size).toBe(10)
+    }
+  })
+  it('mixed: bir böyük mövzu az suallı mövzuları sıxışdırmır', () => {
+    const p: Candidate[] = [
+      ...Array.from({ length: 50 }, (_, i) => ({ id: `boyuk-${i}`, subjectId: 'a', topicId: 'boyuk', level: 2 as const })),
+      { id: 'x-0', subjectId: 'b', topicId: 'x', level: 2 }, { id: 'y-0', subjectId: 'b', topicId: 'y', level: 2 },
+    ]
+    const ids = assemble(p, { mode: 'mixed', topicIds: ['boyuk', 'x', 'y'], size: 10 }, NOW, 3)
+    expect(ids).toHaveLength(10)
+    expect(ids).toContain('x-0')
+    expect(ids).toContain('y-0')
+  })
+  it('mixed: size < mövzu sayı olanda fənlər növbələşir (yalnız siyahının əvvəlindəki fənn düşmür)', () => {
+    const p: Candidate[] = []
+    for (const s of ['a', 'b']) for (let t = 0; t < 15; t++) p.push({ id: `${s}${t}-0`, subjectId: s, topicId: `${s}${t}`, level: 2 })
+    const topics = [...new Set(p.map((q) => q.topicId))]
+    for (let seed = 1; seed <= 10; seed++) {
+      const ids = assemble(p, { mode: 'mixed', topicIds: topics, size: 10 }, NOW, seed)
+      expect(ids).toHaveLength(10)
+      expect(ids.filter((id) => id.startsWith('a'))).toHaveLength(5)
+    }
+  })
   it('topic: vaxtı keçmiş sual birinci gəlir', () => {
     const p = pool().filter((q) => q.topicId === 'konst')
     p[7]!.card = review(undefined, Rating.Good, new Date(NOW.getTime() - 30 * DAY))

@@ -173,6 +173,31 @@ describe('telefon OTP və qorunan test axını', () => {
     expect((await api(t, 'session/start', paid)).status).toBe(404)
   })
 
+  it('çoxfənli qarışıq test: subject göndərilmir, fənləri server tapır; bağlı və ya naməlum mövzu bütün sorğunu dayandırır', async () => {
+    const [excel, net, other] = ['aaaaaaaa-0000-4000-8000-000000000001', 'aaaaaaaa-0000-4000-8000-000000000002', 'aaaaaaaa-0000-4000-8000-000000000003']
+    sql(`insert into public.subjects (id, name) values ('itest2', 'Az dili (test)') on conflict do nothing;
+         insert into public.topics (id, subject_id, name, free) values ('${other}', 'itest2', 'Fonetika (pulsuz)', true) on conflict do nothing;
+         insert into public.questions (id, topic_id, stem, options, answer_index, option_explanations, explanation, status)
+         select md5('itest2-' || i)::uuid, '${other}', 'İkinci fənn sualı ' || i, '["A","B","C","D"]', i % 4, '["a","b","c","d"]', 'İzah ' || i, 'published'
+         from generate_series(1, 15) i on conflict do nothing;`)
+    const start = (b: Record<string, unknown>) => api(t, 'session/start', { device, mode: 'mixed', size: 10, ...b })
+    const s = await start({ topicIds: [excel, other] })
+    expect(s.status, JSON.stringify(s.json)).toBe(200)
+    expect(s.json.total).toBe(10)
+    expect([...s.json.subjects].sort()).toEqual(['itest', 'itest2'])
+    const row = await http(`/rest/v1/test_sessions?select=subject_id,subject_ids&id=eq.${s.json.session_id}`, { method: 'GET', token: t })
+    expect(row.json[0]).toEqual({ subject_id: s.json.subjects[0], subject_ids: s.json.subjects })
+    const f = await api(t, 'session/finish', { session: s.json.session_id })
+    expect(f.status, JSON.stringify(f.json)).toBe(200)
+    expect(f.json.by_topic[excel!].subject).toBe('itest')
+    expect(f.json.by_topic[other!].subject).toBe('itest2')
+
+    expect((await start({ topicIds: [excel, net] })).json.error).toBe('forbidden')
+    expect((await start({ topicIds: [excel, randomUUID()] })).json.error).toBe('not_found')
+    expect((await start({ topicIds: [excel], mode: 'topic' })).json.error).toBe('bad_request')
+    expect((await start({ topicIds: [] })).json.error).toBe('bad_topicIds')
+  })
+
   it('yanlış giriş və tokensiz sorğu', async () => {
     expect((await api(t, 'answer', { device, session: 'x' })).status).toBe(400)
     expect((await http('/functions/v1/api/device/claim', { body: { device } })).status).toBe(401)
