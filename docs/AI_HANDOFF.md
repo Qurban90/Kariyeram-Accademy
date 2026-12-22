@@ -15,7 +15,7 @@ Budaq `karyeram/mixed-topics` (yayım auditinin düzəlişləri `karyeram/audit-
 
 Telefonda hər soyuq açılışda 4 saniyəlik loqo videosu və yeni göy-qızılı tətbiq ikonu (ADR 0016, FR-115): qaydalar `apps/app/src/lib/intro.ts`, pleyer `src/components/IntroPlayer.tsx`.
 Yoxlanıb: vahid testlər; brauzerdə müvəqqəti yığımla oynama, birinci girişdə toxunuşun kəsməməsi, ikinci girişdə sona keçid, video açılmayanda davam.
-Yoxlanmayıb: telefon və emulyator (yeni native modul var, yeni APK lazımdır). Loqo tətbiqdə yalnız adı ilə birlikdə çəkilir (`Logo`, `src/components/Brand.tsx`; sahibin qaydası 2026-12-22). Deploy və APK üçün sahib 2026-12-22-də icazə verib.
+Yoxlanmayıb: telefon və emulyator (yeni native modul var, yeni APK lazımdır). Loqo tətbiqdə yalnız adı ilə birlikdə çəkilir (`Logo`, `src/components/Brand.tsx`; sahibin qaydası 2026-12-22). **Yayım (2026-12-22):** `main` = `2c84733`; server `deploy-backend` #13 (4 yeni migrasiya), dərs saytı (Worker `40d7874b`), veb `deploy-web` #10, hamısı uğurlu. APK (versionCode 21, lokal yığım) bu budaqdandır: videonun sonundakı qara kadr düzəldi (Android video səthini şəffaflaşdırmır, qaraldır; sonda son kadrın şəkli durur) və video 864×1920 oldu; bu commit-lər hələ `main`-də deyil. Virtual telefonda yoxlanıb: açılış, toxunub keçmə, ikon, dərs siyahısı. Yoxlanmayıb: canlı serverlə dərsin açılması və qarışıq test (hesab yeni şərtləri təsdiqləməlidir), real telefon. Lokal yığımda yalnız fayl (video, şəkil) dəyişəndə Gradle köhnəsini götürür: əvvəl `android/app/build/generated/{res,assets}/react/release` silinir. Tətbiq açıq ikən üstündən quraşdıranda virtual telefonda ilk video donur, sonrakı açılışlar normaldır.
 
 ## UI 2027, 2-ci mərhələ (2026-12-19)
 
