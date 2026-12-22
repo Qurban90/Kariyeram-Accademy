@@ -322,7 +322,7 @@ Parol (H4): Edge marşrutu **yoxdur**, Supabase Auth-un öz çağırışları:
 | Təyin et / dəyiş | `supabase.auth.reauthenticate()` → istifadəçi e-poçt (və ya SMS) kodunu daxil edir → `supabase.auth.updateUser({ password, nonce })` | yeni kod tələbi oğurlanmış sessiya ilə parol qoymağı bağlayır |
 | Parolla giriş | `supabase.auth.signInWithPassword({ email, password })` və ya `{ phone, password }` | girişdən sonra axın OTP ilə eynidir (`device/claim`, razılıq) |
 | Unudulub | OTP ilə daxil ol, Ayarlardan yenisini qoy | ayrıca sıfırlama məktubu yoxdur |
-| Konfiqurasiya | `.github/scripts/auth-config.mjs`: `password_min_length: 8`, hərf və rəqəm tələbi, `security_update_password_require_reauthentication: true`; `config.toml`: `minimum_password_length = 8`, `password_requirements = "letters_digits"`, `[auth.email] secure_password_change = true` | Management API açar adları **yoxlanmayıb** (bölmə 13) |
+| Konfiqurasiya | `.github/scripts/auth-config.mjs`: `password_min_length: 10` (ADR 0018), hərf və rəqəm tələbi, `security_update_password_require_reauthentication: true`; `config.toml`: `minimum_password_length = 10`, `password_requirements = "letters_digits"`, `[auth.email] secure_password_change = true` | Management API açar adları **yoxlanmayıb** (bölmə 13) |
 
 Parol OTP-ni əvəz etmir; qeydiyyat yalnız OTP ilədir (klient `signUp` çağırmır). Parolla giriş `aal1` verir: müəllim və admin üçün `staff/*`, `admin/*` yenə TOTP (`aal2`) tələb edir (`mfaGate`, `_staff_aal_ok` dəyişmir). Parolu silmək Supabase-də istifadəçi API-si ilə yoxdur: təklif olunmur. Sızmış parol yoxlaması (HIBP) Pro plandadır: yoxdur. Biometrik giriş sonraya (H4). ADR 0012 "İxtiyari parol" orkestrator tərəfindən yazılır.
 
@@ -436,7 +436,7 @@ Keş açarları və invalidasiya:
 | `pending_limit` | 429 | Cavabsız sorğuların çoxdur. Bir qismini ləğv et və ya cavab gözlə. |
 | `request_cooldown` | 429 | Bu istifadəçiyə hələlik yenidən sorğu göndərmək olmaz. |
 | `bad_qr` (yalnız klient) | — | Bu QR kod Karyeram Accademy profilinə aid deyil. |
-| `weak_password` (Auth) | 422 | Parol ən azı 8 simvol olmalı, hərf və rəqəm daxil etməlidir. |
+| `weak_password` (Auth) | 422 | Parol qaydalara uyğun deyil: ən azı 10 simvol, hərf və rəqəm; adın, nömrən və asan ardıcıllıq olmasın. |
 | `same_password` (Auth) | 422 | Yeni parol köhnəsi ilə eyni olmamalıdır. |
 | `reauthentication_not_valid` (Auth) | 400 | Təsdiq kodu yanlışdır və ya vaxtı keçib. |
 | `invalid_credentials` (Auth) | 400 | E-poçt, telefon və ya parol yanlışdır. |
@@ -484,7 +484,7 @@ Eyni kod 2 s ərzində ikinci dəfə emal olunmur; ilk uğurlu uyğunluqda skane
 | I · avatar məzmunu | uyğunsuz şəkil | şikayət → `clear_avatar`, avtomatik yoxlama yoxdur | yeni risk **R-16** (Orta) |
 | R · moderasiya | admin əməlinin inkarı | `audit_events` `moderation`, `detail.by` | — |
 | E · parol | oğurlanmış sessiya ilə parol qoyub hesabı tutmaq | parol yalnız təzə OTP `nonce` ilə; staff üçün `aal2` dəyişmir | Auth ayarının adı yoxlanmayıb (13) |
-| S · parol brute-force | parolu təxmin etmək | GoTrue `sign_in_sign_ups` (5 dəq-də 30/IP), min 8, hərf+rəqəm | HIBP yoxdur (pulsuz plan) |
+| S · parol brute-force | parolu təxmin etmək | GoTrue `sign_in_sign_ups` (5 dəq-də 30/IP), min 10, hərf+rəqəm, sızmış parol yoxlaması (ADR 0018) | hesab üzrə server kilidi yoxdur |
 | T · sayğac yarışı | paralel like ilə sayı pozmaq | sayğaclar `feed_likes`/`feed_comments` trigger-ləri ilə tranzaksiyada; cavab həqiqi say | — |
 
 ### 9.2 Saxlama (`maintenance_cleanup` v3, Dalğa 2 versiyası əsasında)
@@ -591,7 +591,7 @@ Hər dilim: əvvəl SQL testi (TDD), sonra RPC, sonra marşrut və vahid test, s
 | 4 | Dəstək e-poçtu (1.2 "əlaqə məlumatı", Play silmə səhifəsi) | Ayrıca ünvan (məs. dəstək üçün yeni qutu); Ayarlarda və `/account-delete`-də göstərilir |
 | 5 | Şikayətlərə kim və nə tezlikdə baxır | Sahib (admin, TOTP ilə), gündə bir dəfə; admin UI növbəti dalğada |
 | 6 | Seriya nəyi sayır | Gündə ən az bir cavablanmış sual; konspekt açmaq saymır |
-| 7 | Parol qaydası | Ən az 8 simvol, hərf + rəqəm, dəyişmə təzə kodla. Management API açar adları (`password_min_length`, `password_required_characters`, `security_update_password_require_reauthentication`) deploy-dan əvvəl rəsmi sənəddə yoxlanmalıdır; `secure_password_change`-in telefon istifadəçilərini əhatə edib-etmədiyi yoxlanmayıb (klient axını hər halda `nonce` tələb edir) |
+| 7 | Parol qaydası | Ən az 10 simvol (ADR 0018), hərf + rəqəm, dəyişmə təzə kodla. Management API açar adları (`password_min_length`, `password_required_characters`, `security_update_password_require_reauthentication`) deploy-dan əvvəl rəsmi sənəddə yoxlanmalıdır; `secure_password_change`-in telefon istifadəçilərini əhatə edib-etmədiyi yoxlanmayıb (klient axını hər halda `nonce` tələb edir) |
 | 8 | Silmə səhifəsinin ünvanı | Cari veb ünvanı + `/account-delete` (orkestrator `deploy-web.yml`-ə 200 statuslu nüsxə əlavə edir); öz domen sonra |
 
 ## Konturdan fərqlər

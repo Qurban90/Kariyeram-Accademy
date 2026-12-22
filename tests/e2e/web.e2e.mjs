@@ -144,6 +144,15 @@ async function skipTour(pg) {
   await pg.getByTestId('tour-step').waitFor({ state: 'detached', timeout: 10000 })
 }
 
+/** Qeydiyyatın məcburi parol addımı (ADR 0018). Yalnız lokal test bazası üçün dəyər; saxlanandan sonra Əsas ekran özü açılır. */
+const TEST_PASSWORD = 'mavi gemi 27'
+async function setPasswordStep(pg) {
+  await pg.waitForURL('**/set-password', { timeout: 20000 })
+  await pg.getByTestId('pw-new').fill(TEST_PASSWORD)
+  await pg.getByTestId('pw-repeat').fill(TEST_PASSWORD)
+  await pg.getByTestId('pw-save').click()
+}
+
 /** UI ilə qeydiyyat: telefon OTP + razılıqlar. */
 async function signUp(pg, phone, name) {
   await pg.goto(`http://127.0.0.1:${PORT}/sign-in`)
@@ -155,6 +164,7 @@ async function signUp(pg, phone, name) {
   await pg.getByTestId('name').fill(name)
   for (const c of ['c-terms', 'c-privacy', 'c-age']) await pg.getByTestId(c).click()
   await pg.getByTestId('enter-school').click()
+  await setPasswordStep(pg)
   await pg.getByTestId('readiness').waitFor({ timeout: 20000 })
   await skipTour(pg)
 }
@@ -244,6 +254,8 @@ try {
     await tid('c-terms').click(); await tid('c-privacy').click(); await tid('c-age').click()
     await shot('03-razilig')
     await tid('enter-school').click()
+    await setPasswordStep(page)
+    expect(sql(`select (encrypted_password <> '')::text from auth.users where phone = '${PHONE_DB}'`) === 'true', 'parol saxlanmadı')
     await tid('readiness').waitFor({ timeout: 20000 })
     await tid('tour-step').waitFor({ timeout: 20000 })
     await shot('04a-tur')
