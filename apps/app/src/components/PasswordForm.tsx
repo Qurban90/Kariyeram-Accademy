@@ -125,7 +125,8 @@ export function PasswordForm({ personal, contact, codeFirst = false, onSaved, on
     <View style={s.form}>
       {needCode ? (
         <View style={s.code}>
-          <P dim>{t.pw.codeSent(contact)}</P>
+          {/* `resendAt` yalnız göndəriş alınandan sonra yazılır: alınmayanda "göndərdik" deyilmir. */}
+          <P dim>{resendAt > 0 ? t.pw.codeSent(contact) : t.pw.reauthNote(contact)}</P>
           <OtpInput testID="pw-code" label={t.auth.codeLabel} value={code} onChange={(v) => { setCode(v); setCodeErr(null) }} error={!!codeErr} autoFocus />
           {codeErr ? <Text style={[s.small, { color: colors.bad }]} accessibilityLiveRegion="polite" testID="pw-code-error">{codeErr}</Text> : null}
         </View>

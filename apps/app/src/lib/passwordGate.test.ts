@@ -5,7 +5,7 @@ vi.mock('./storage', () => ({ secureStorage: {
   getItem: async (k: string) => mem.get(k) ?? null, setItem: async (k: string, v: string) => { mem.set(k, v) }, removeItem: async (k: string) => { mem.delete(k) },
 } }))
 import {
-  GATE_KEY, GATE_START, PASSWORD_REQUIRED_SINCE, SNOOZE_MS, attachPasswordGate, checkPasswordOnServer, clearPasswordGate, gateMode, gateState, markPasswordPending,
+  GATE_KEY, GATE_START, PASSWORD_REQUIRED_SINCE, SNOOZE_MS, attachPasswordGate, checkPasswordOnServer, clearPasswordGate, declinePasswordReset, gateMode, gateState, markPasswordPending,
   markPasswordSet, needsCheck, parseGate, setPasswordReset, skipPasswordForNow, snoozePassword, type GateState,
 } from './passwordGate'
 
@@ -138,5 +138,28 @@ describe('cihazdakı vəziyyət', () => {
     setPasswordReset(true)
     await attachPasswordGate(U)
     expect(gateMode(gateState(), OLD, NOW)).toBe('reset')
+  })
+  it('"unutdum" axınından imtina: köhnə hesab keçir, yeni hesab parolsuz keçə bilmir', async () => {
+    setPasswordReset(true)
+    await attachPasswordGate(U)
+    declinePasswordReset(OLD)
+    expect(gateMode(gateState(), OLD, NOW)).toBeNull()
+    expect(needsCheck(gateState(), NOW)).toBe(false)
+
+    await clearPasswordGate()
+    setPasswordReset(true)
+    await attachPasswordGate(U)
+    declinePasswordReset(NEW)
+    expect(needsCheck(gateState(), NOW)).toBe(true)
+    await checkPasswordOnServer(async () => ({ has_password: false }))
+    expect(gateMode(gateState(), NEW, NOW)).toBe('required')
+
+    // Parolu olan yeni hesab narahat edilmir.
+    await clearPasswordGate()
+    setPasswordReset(true)
+    await attachPasswordGate(U)
+    declinePasswordReset(NEW)
+    await checkPasswordOnServer(async () => ({ has_password: true }))
+    expect(gateMode(gateState(), NEW, NOW)).toBeNull()
   })
 })

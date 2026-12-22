@@ -302,7 +302,7 @@ export async function fetchVoicedLessons(subject: string): Promise<VoicedLesson[
   return rows<VoicedLesson[]>(Promise.resolve(r))
 }
 
-export const useVoicedLessons = (subject: string) => useQuery({
-  queryKey: ['voiced-lessons', subject],
-  queryFn: () => fetchVoicedLessons(subject),
-})
+const voicedLessons = (subject: string) => ({ queryKey: ['voiced-lessons', subject], queryFn: () => fetchVoicedLessons(subject) })
+export const useVoicedLessons = (subject: string) => useQuery(voicedLessons(subject))
+/** Yalnız keş (Əsas ekran): sorğu göndərmir, amma fənn otağı siyahını yükləyəndə yenilənir. */
+export const useCachedVoicedLessons = (subject: string) => useQuery({ ...voicedLessons(subject), enabled: false })

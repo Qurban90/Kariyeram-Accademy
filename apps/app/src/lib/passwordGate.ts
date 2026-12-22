@@ -37,12 +37,14 @@ export const GATE_START: GateState = { uid: null, loaded: false, has: false, pen
 /** "Sonra" hələ qüvvədədir. Saat irəli-geri çəkilibsə 7 gündən uzun susma qəbul olunmur. */
 const snoozed = (s: GateState, now: number) => s.snoozeUntil > now && s.snoozeUntil - now <= SNOOZE_MS
 
+const isNewAccount = (createdAt: string | null | undefined) => Date.parse(createdAt ?? '') >= PASSWORD_REQUIRED_SINCE
+
 export function gateMode(s: GateState, createdAt: string | null | undefined, now: number): GateMode | null {
   if (!s.uid || !s.loaded || s.skipped) return null
   if (!s.has && s.pending) return 'required'
   if (s.reset) return 'reset'
   if (s.has || s.server !== 'none') return null
-  if (Date.parse(createdAt ?? '') >= PASSWORD_REQUIRED_SINCE) return 'required'
+  if (isNewAccount(createdAt)) return 'required'
   return snoozed(s, now) ? null : 'optional'
 }
 
@@ -99,8 +101,16 @@ export const markPasswordPending = (uid: string) => mark(uid, { pending: true, s
 /** Parol var: serverdən gəlib, indi qoyulub və ya onunla giriş edilib. */
 export const markPasswordSet = (uid: string) => mark(uid, { has: true, pending: false, snoozeUntil: 0, reset: false })
 export const snoozePassword = (uid: string, now = Date.now()) => mark(uid, { snoozeUntil: now + SNOOZE_MS, skipped: true, reset: false })
-/** Yalnız bu işə salma üçün keç (server cavab vermir, və ya "unutdum" axınından imtina): cihaza yazılmır. */
+/** Yalnız bu işə salma üçün keç (server cavab vermir): cihaza yazılmır. */
 export function skipPasswordForNow(): void { put({ ...state, skipped: true, reset: false }) }
+
+/**
+ * "Parolu unutmusan?" axınından imtina. Köhnə hesab bu işə salmada bir də soruşulmur. Yeni hesabda isə adi yoxlama davam edir:
+ * parolu yoxdursa məcburi addım açılır (yoxsa "çıx → unutdum → indi yox" ilə addımdan yan keçmək olurdu).
+ */
+export function declinePasswordReset(createdAt: string | null | undefined): void {
+  put({ ...state, reset: false, skipped: !isNewAccount(createdAt) })
+}
 
 /** "Parolu unutmusan?": kodun təsdiqindən ƏVVƏL qoyulur (sessiya hadisəsi təsdiqin cavabından tez gəlir). */
 export function setPasswordReset(on: boolean): void { put({ ...state, reset: on }) }

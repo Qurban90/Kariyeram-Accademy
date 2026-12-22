@@ -24,9 +24,9 @@ describe('parolla girişdə artan gözləmə', () => {
     expect(secondsLeft(afterFailure(s, T + 31_000), T + 31_000)).toBe(60)
     expect(afterFailure(s, T + 3_700_000).fails).toBe(1)
   })
-  it('saat geri çəkilsə gözləmə uzanmır', () => {
+  it('saat geri çəkilsə gözləmə donmur', () => {
     const s = { fails: 5, at: T, until: T + 30_000 }
-    expect(secondsLeft(s, T - 86_400_000)).toBe(30)
+    expect(secondsLeft(s, T - 86_400_000)).toBe(0)
   })
   it('cihazda yalnız say və vaxt; zədəli dəyər sıfır sayılır; uğurda silinir', async () => {
     const s = afterFailure(NO_LOCK, T)

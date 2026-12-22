@@ -12,7 +12,7 @@ import { PasswordDone, PasswordForm } from '../src/components/PasswordForm'
 import { t } from '../src/i18n/az'
 import { useAuth } from '../src/lib/auth'
 import { errorMessage } from '../src/lib/errorMsg'
-import { checkPasswordOnServer, gateMode, gateState, markPasswordSet, skipPasswordForNow, snoozePassword, usePasswordGate } from '../src/lib/passwordGate'
+import { checkPasswordOnServer, declinePasswordReset, gateMode, gateState, markPasswordSet, skipPasswordForNow, snoozePassword, usePasswordGate } from '../src/lib/passwordGate'
 import { settingsApi, signOutEverywhere } from '../src/lib/settings'
 
 export default function SetPassword() {
@@ -46,6 +46,7 @@ export default function SetPassword() {
   const stuck = required && (outage || gate.server === 'failed')
   const later = () => {
     if (mode === 'optional' && uid) void snoozePassword(uid)
+    else if (mode === 'reset') declinePasswordReset(user?.created_at)
     else skipPasswordForNow()
     router.replace('/')
   }

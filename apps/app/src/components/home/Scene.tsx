@@ -17,6 +17,8 @@ import { usePalette, useSheet } from '../Theme'
 /** Səhnənin aşağı kənarındakı təpənin hündürlüyü. Fənərin yeri (`Road`) buna bağlıdır. */
 export const HORIZON = 34
 const H1 = Platform.OS === 'web' ? { 'aria-level': 1 } : {}
+/** Vebdə `text` rolu yoxdur və rolsuz `div`-in etiketi oxunmur; `image` orada `role="img"` olur. */
+const WEEK_ROLE = Platform.OS === 'web' ? 'image' as const : 'text' as const
 const HIDE = Platform.OS === 'web' ? { 'aria-hidden': true } : { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' as const }
 /** Nişanlar 32–36 px hündürdür: toxunma sahəsi 44-ə genişlənir. */
 const HIT = { top: 8, bottom: 8, left: 4, right: 4 }
@@ -114,7 +116,7 @@ export const Scene = memo(function Scene(p: SceneProps) {
           )}
           <Text style={s.weekCap}>{t.home.week}</Text>
         </View>
-        <View style={s.week} accessible={!!p.week} accessibilityRole={p.week ? 'text' : undefined} accessibilityLabel={p.week ? p.weekA11y : undefined}>
+        <View style={s.week} accessible={!!p.week} accessibilityRole={p.week ? WEEK_ROLE : undefined} accessibilityLabel={p.week ? p.weekA11y : undefined}>
           {(p.week ?? SKELETON).map((d, i) => {
             const on = d !== null && d.tests > 0
             return (

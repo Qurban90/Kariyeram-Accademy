@@ -22,7 +22,7 @@ import { daysUntil, maskDate, parseDate, useExamDate } from '../../src/lib/examD
 import { lastMistakes, weekOf, weekSummary } from '../../src/lib/homeWeek'
 import { bySubject, nextStep, pathOf, readiness, reviewSize, type PathNode } from '../../src/lib/learning'
 import { bakuDate, progressFrom } from '../../src/lib/progress'
-import { useActiveSession, useDiary, useFocusRefresh, useLiveSessions, useProgress, useSubjects, useTopics, type VoicedLesson } from '../../src/lib/queries'
+import { useActiveSession, useCachedVoicedLessons, useDiary, useFocusRefresh, useLiveSessions, useProgress, useSubjects, useTopics } from '../../src/lib/queries'
 import { rescheduleReminders } from '../../src/lib/reminderSync'
 import { useMyProfile } from '../../src/lib/social'
 import { activeSubjects, subjectsLabel } from '../../src/lib/mix'
@@ -187,7 +187,7 @@ export default function Home() {
     const open = rows.filter((r) => r.open && r.total > 0)
     return open.length ? { subjects: new Set(open.map((r) => r.subject_id)).size, topics: open.length } : null
   }, [rows])
-  const cachedLessons = pathSubject ? qc.getQueryData<VoicedLesson[]>(['voiced-lessons', pathSubject]) : undefined
+  const cachedLessons = useCachedVoicedLessons(pathSubject ?? '').data
   const lessonCount = cachedLessons ? cachedLessons.length : null
   const pathName = pathSubject ? name(pathSubject) : ''
   const lessons = useMemo(() => (pathSubject && lessonCount !== 0 ? { subject: pathName, count: lessonCount } : null), [pathSubject, pathName, lessonCount])

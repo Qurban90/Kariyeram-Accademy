@@ -23,6 +23,7 @@ export default function PasswordSettings() {
   const [saved, setSaved] = useState<{ othersSignedOut: boolean } | null>(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
+  const busyRef = useRef(false)
   const mounted = useRef(true)
   useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
   useEffect(() => { if (had === null && sec.data) setHad(sec.data.has_password) }, [had, sec.data])
@@ -31,7 +32,9 @@ export default function PasswordSettings() {
   const contact = sec.data?.email ?? sec.data?.phone ?? ''
 
   const send = async () => {
-    if (busy) return
+    // Sinxron qoruma: tez iki toxunuş iki kod göndərməsin (ikincisi birincini etibarsız edir).
+    if (busyRef.current) return
+    busyRef.current = true
     setBusy(true); setErr(null)
     try {
       await requestReauth()
@@ -39,6 +42,7 @@ export default function PasswordSettings() {
     } catch (e) {
       if (mounted.current) setErr(passwordErrorText(e))
     } finally {
+      busyRef.current = false
       if (mounted.current) setBusy(false)
     }
   }

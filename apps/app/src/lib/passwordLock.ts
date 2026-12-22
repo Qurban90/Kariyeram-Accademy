@@ -25,8 +25,9 @@ export function afterFailure(s: LockState, now: number): LockState {
   return { fails, at: now, until: now + lockSeconds(fails) * 1000 }
 }
 
-/** Qalan saniyə. Telefonun saatı geri çəkilibsə gözləmə hesablanandan uzun ola bilməz. */
+/** Qalan saniyə. Telefonun saatı geri çəkilibsə gözləmə bitmiş sayılır (yoxsa saat fərqi qədər donardı); əsl hədd serverdədir. */
 export function secondsLeft(s: LockState, now: number): number {
+  if (now < s.at) return 0
   return Math.max(0, Math.min(lockSeconds(s.fails), Math.ceil((s.until - now) / 1000)))
 }
 

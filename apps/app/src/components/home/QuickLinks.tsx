@@ -74,7 +74,7 @@ const Cell = memo(function Cell({ icon, title, sub, onPress, testID, wide, right
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={`${title}. ${sub}`} onPress={onPress}
       style={({ pressed }) => [wide ? s.wide : s.narrow, pressed && { backgroundColor: colors.surfaceHi }]}>
       <View style={s.icon}><Icon name={icon} size={20} color={colors.onBand} /></View>
-      <View style={s.text}>
+      <View style={wide ? s.textWide : s.text}>
         <Text style={s.cellTitle} numberOfLines={1}>{title}</Text>
         <Text style={s.cellSub} numberOfLines={2}>{sub}</Text>
       </View>
@@ -92,9 +92,11 @@ const makeS = (colors: Palette) => StyleSheet.create({
   lineTop: { borderTopWidth: 1, borderTopColor: colors.line },
   lineLeft: { borderLeftWidth: 1, borderLeftColor: colors.line },
   wide: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.md + 2, minHeight: touch + 24 },
-  narrow: { flex: 1, gap: space.sm, padding: space.lg, minHeight: touch + 24 },
+  // Hündürlüyü məzmun verir: `flex: 1` telefonda (Yoga) əsas ölçünü 0 sayır və yazı kəsilirdi.
+  narrow: { flexGrow: 1, gap: space.sm, padding: space.lg, minHeight: touch + 24 },
   icon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.band },
-  text: { flex: 1, minWidth: 0, gap: 2 },
+  text: { gap: 2 },
+  textWide: { flex: 1, minWidth: 0, gap: 2 },
   cellTitle: { color: colors.ivory, fontSize: font.body, fontWeight: '600' },
   cellSub: { color: colors.ivoryDim, fontSize: font.small, lineHeight: 19 },
 })
