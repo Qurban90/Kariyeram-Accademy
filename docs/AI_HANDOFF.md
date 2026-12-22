@@ -4,7 +4,7 @@ Son yeniləmə: 2026-12-22. Dəyişməyən qaydalar `CLAUDE.md`-dədir; burada y
 
 ## Parol, 14 açıq, yeni Əsas səhifə, sürət (2026-12-22, yayımlanıb)
 
-**Yayım (2026-12-22):** `main` = `6eb73f9`; `deploy-backend` #14 (migrasiya `20261222000010`), `deploy-web` #11, hər ikisi uğurlu. APK versionCode 22 lokal yığılıb, `59e30d2`-dən: `59e30d2` (həftə sayında boş suallar, səhv/boş ayrı, telefonda kiçilən başlığın yeri, reklam bağlı mətni) hələ `main`-də və vebdə DEYİL.
+**Yayım (2026-12-22):** server `6eb73f9` (`deploy-backend` #14, migrasiya `20261222000010`), veb `0d17bbc` (`deploy-web` #12), hər ikisi uğurlu. APK versionCode 22 lokal yığılıb, `59e30d2`-dən: `59e30d2` (həftə sayında boş suallar, səhv/boş ayrı, telefonda kiçilən başlığın yeri, reklam bağlı mətni) vebdə də var.
 **Canlı yoxlanıb:** qorunan marşrutlar hesabsız 401, `public/diagnostic`, `library/pdf` 200, Edge-də 5xx və bazada xəta yoxdur, `public` sxemində açıq `security definer` funksiya qalmayıb; APK virtual telefonda (Əsas, beş tab, pəncərə, PDF, səsli dərsin açılması).
 
 Budaq `karyeram/mixed-topics`. Sahibin 6 tapşırığı; dörd iş budağı (`karyeram/v3-parol`, `v3-esas`, `v3-server`, `v3-suret`) buraya birləşdirilib.
