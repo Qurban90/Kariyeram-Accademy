@@ -39,14 +39,14 @@
 | `client/event` | `kind: screenshot\|screen_recording`, `context?` | `{ok, recorded}` | Gündə 50; siqnaldır, sübut deyil |
 | `device/claim` | `device` | `{replaced}` | Köhnə cihaz bağlanır, audit |
 | `code/redeem` | `code` | `{subject_id, access_until}` | Saatda 10 yanlış cəhd |
-| `session/start` | `device, subject, mode: topic\|mixed\|mistakes\|exam, topicIds?, size?: 10\|20\|30\|50\|100` | `{session_id, total, subjects: [fənn]}` | Bir aktiv sessiya |
+| `session/start` | `device, subject, mode: topic\|mixed\|mistakes\|exam, topicIds?, size?: 10\|20\|30\|50\|100` | `{session_id, total, subjects: [fənn]}` | Bir aktiv sessiya. Sınağın vaxtı serverdədir: sual sayı × 72 s; köhnə `timeLimitS` sahəsi yalnız qısalda bilər, böyük dəyər kəsilir (2026-12-22) |
 | `session/start` (çoxfənli qarışıq test, 2026-12-22) | `device, mode: mixed, topicIds: uuid[1..50], size?` — `subject` göndərilmir | `{session_id, total, subjects: [fənn id-ləri]}` (ən çox sualı olan birinci) | Fənləri server mövzulardan tapır; hər fənnin girişi (pulsuz mövzu, abunə, `free_access`) ayrıca yoxlanır. Bir mövzu uyğun deyilsə **bütün sorğu** rədd olunur: `404 not_found` (naməlum mövzu), `403 forbidden` (girişi olmayan), `404 no_questions` (dərc olunmuş sualı yoxdur). `size` ≥ mövzu sayı olanda hər mövzudan ən azı bir sual düşür; azdırsa fənlər növbələşir. `subject` yoxdur və rejim `mixed` deyilsə `400 bad_request`, `topicIds` boşdursa `400 bad_topicIds` |
 | `question/next` | `device, session` | sual və ya `{done, time_up?}` | Gündəlik limit, sürət yoxlaması |
 | `answer` | `device, session, question, chosen: 0..5\|null, ms, chars` | `{accepted, done, correct?, correct_display?, explanation?, option_explanations?, law_ref?, trap?}` | İmtahanda yalnız `accepted, done` |
 | `session/finish` | `session` | nəticə (`already: true` təkrar çağırışda) + Dalğa 3: `milestones: Milestone[]` | İdempotent. `by_topic[mövzu].subject` = mövzunun fənn id-si (2026-12-22-dən; əvvəl bitmiş sessiyalarda yoxdur). `milestones` = bu sessiya ərzində qazanılan nailiyyətlər (`created_at` sessiyanın başlanğıcı ilə bitməsi arasında, `backfill = false`), təkrar çağırışda da; köhnə klient sahəni nəzərə almır. Gündəliyə və `test_sessions.result`-a yazılmır |
 | `session/review` | `session` | `{watermark, items[]}` | Yalnız bitmiş sessiya, görülmüş suallar. Hər sualda `others: {n, pct} \| null` (digər tələbələrin cavabları, 20-dən az olanda null) |
 | `stats/today` | `subject` | `{finishers}` | Bu gün bu fəndən test bitirən digər tələbələrin sayı (çoxfənli test hər fənnində sayılır); 3-dən azdırsa 0 |
-| `streak/freeze` | — | `{freeze_left}` | Mükafatlı videodan sonra seriya qoruyucusu: gündə 1, əldə ən çox 2. Xəta: `freeze_today`, `freeze_full` |
+| `streak/freeze` | — | `{freeze_left}` | Mükafatlı videodan sonra seriya qoruyucusu: gündə 1, əldə ən çox 2. Xəta: `freeze_today`, `freeze_full`; reklam serverdən söndürülübsə `403 ads_disabled` (2026-12-22) |
 | `progress` | yoxdur | `{topics[]: topic_id, subject_id, open, total, seen, correct, due}` | Yalnız saylar; tələbə tokendən götürülür |
 | `question/report` | `question, reason: wrong_answer\|typo\|unclear\|outdated\|other, note?` | `{ok}` | Yalnız tələbəyə göstərilmiş sual; gündə 30; təkrar göndəriş əvvəlkini yeniləyir |
 | `staff/reports` | `subject?` | `{reports[]: question_id, subject_id, topic, stem, count, last_at, reasons[], notes[]}` | Yalnız müəllim/admin; açıq bildirişlər |
@@ -206,11 +206,33 @@ Sıra (`_shared/account.ts`): (1) `prepare_account_deletion` bir tranzaksiyada: 
 - `profiles.diagnostic_result` = `DiagnosticSummary`: `{ "total": number, "correct": number, "bySubject": [{ "subject": string, "correct": boolean }] }` (`bySubject` göndərilən cavabların sırası ilə, hər cavab bir element). `onboarding/complete` cavabındakı `diagnostic` ilə eynidir.
 - Hər ikisi atlanıbsa `null`; yalnız `complete_onboarding` RPC yazır.
 
+### Marşrut başına baza gedişləri (2026-12-22)
+
+Hər girişli sorğu: 1 GoTrue gedişi (`/auth/v1/user`; ADR 0007, qərar 3: yerli JWT yoxlaması YOXDUR, çünki çıxış, silinmə və qadağa dərhal işləməlidir) + aşağıdakı baza gedişləri (Edge → PostgREST → RPC). Konfiqurasiya 30 saniyə keşdədir (gediş saymır). `anon` açarı və ya istifadəçisiz token GoTrue-ya getmədən `401` alır.
+
+| Marşrut | Baza gedişi | Qeyd |
+| --- | --- | --- |
+| `progress`, `stats/today`, `settings/get`, `device/claim`, `social/summary`, `notifications/list`, `question/next`, `feed/list`, `profile/get` | 1 | bir RPC |
+| `session/start` | 2 ardıcıl | `candidates_json` / `mixed_candidates` → (TS-də yığma) → `create_session`; birləşdirilmir, çünki yığma alqoritmi `packages/core`-dadır |
+| `answer` (məşq) | 2 ardıcıl (əvvəl 3) | `submit_answer` ‖ `card_of` paralel, sonra `srs_apply`. Toqquşmada (nadir) + 2 |
+| `answer` (sınaq) | 1 (+ 1 paralel oxuma) | kart sonda yazılır |
+| `session/finish` (məşq) | 1 | |
+| `session/finish` (sınaq) | 4 ardıcıl | `finish_session` → `session_review` → `cards_of` → `srs_apply_batch` (sual sayından asılı deyil) |
+| `library/pdf` | 1 + Storage | `library_open` → fayl → su nişanı (pdf-lib yalnız burada yüklənir) |
+| `staff/library/add` (PDF) | 2 + Storage | `is_staff` → ilk 1 KB → `staff_library_add` |
+| `settings/avatar` | 1 + Storage | yükləmə → `set_avatar` → köhnə faylın silinməsi |
+| `account/delete` | 2 + Storage + LiveKit + GoTrue | nadir |
+| qalan marşrutlar | 1 | |
+
+Soyuq start: `api` funksiyasının statik import qrafı ≈ 0,3 MB mənbədir (ts-fsrs 63 KB daxil); pdf-lib (523 KB) qrafdan çıxarılıb və yalnız `library/pdf` çağırılanda yüklənir (`fourteen.test.ts` qrafı yoxlayır). LiveKit üçün SDK yoxdur (öz kiçik qatımız, `livekit.ts`). Yığılmış paketin ölçüsü ölçülməyib (bu kompüterdə Deno və Docker yoxdur).
+
+Cavab ölçüsü: bütün siyahılar hədlidir (bildiriş 30, lent 20, dostlar 50, audit 50, kodlar 300); cavab açarı yalnız cavabdan sonra (`answer`) və bitmiş testin baxışında (`session/review`) qayıdır. Mövcud sahələr çıxarılmayıb: telefonlarda köhnə APK işləyir.
+
 ### Hər sorğuda ümumi yoxlamalar (marşrutdan əvvəl)
 
 1. **Texniki iş rejimi** (`app_config.maintenance`): `503 maintenance` (+ `message`). İstisna: `admin/*`, `account/export`, `account/delete`.
 2. **Minimum versiya**: klient `x-app-version` başlığı göndərir (app.json `version`). `app_config.min_version`-dan köhnədirsə və ya başlıq yoxdursa `426 upgrade_required`. İstisna: `account/export`, `account/delete`, `public/lesson/redeem` (server-server).
-3. **JWT**: GoTrue `/auth/v1/user` (silinmiş, çıxış etmiş və ya **qadağan olunmuş** istifadəçi `401`).
+3. **JWT**: istifadəçisi (`sub`) olmayan və ya müddəti 60 saniyədən çox keçmiş token dərhal `401` (GoTrue-ya getmir: `anon` açarı da belədir); qalanı GoTrue `/auth/v1/user` (silinmiş, çıxış etmiş və ya **qadağan olunmuş** istifadəçi `401`).
 4. **MFA** (aal JWT claim-dən): `admin/*` həmişə `aal2`; `staff/*` və `live/create` — `app_config.staff_mfa_required` **defolt açıqdır** (fail-closed): istifadəçi TOTP qoşubsa və ya məcburiyyət açıqdırsa `aal2`. Yalnız admin açıq şəkildə söndürə bilər. `account/delete` (S5): TOTP qoşmuş hesab üçün `aal2`. Əks halda `403 mfa_required`.
 5. `public/*` marşrutları 1–2-dən sonra ayrılır: 3–4 onlara tətbiq olunmur, əvəzinə IP limiti var (yuxarıda; `public/lesson/redeem` istisnadır).
 6. Konfiqurasiya izolyatda 30 saniyə keşlənir; oxuna bilməsə son məlum dəyər saxlanılır, o da yoxdursa `staffMfaRequired: true` (fail-closed), qalan sahələr açıq defoltla.

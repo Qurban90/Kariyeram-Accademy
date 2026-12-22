@@ -202,7 +202,7 @@ revoke execute on function public._on_auth_user_created() from public, anon, aut
 -- 5. Seriya qoruyucusu: reklam serverdən söndürülübsə qazanılmır
 -- =====================================================================================================================
 -- Qoruyucu mükafatlı videoya baxmağın əvəzidir (ADR 0015). Server baxışı yoxlaya bilmir (reklam şəbəkəsinin imzalı
--- təsdiqi, SSV, hələ qurulmayıb: SECURITY.md R-33), ona görə hədd qalır: gündə 1, əldə ən çox 2. Amma reklam
+-- təsdiqi, SSV, hələ qurulmayıb: SECURITY.md R-34), ona görə hədd qalır: gündə 1, əldə ən çox 2. Amma reklam
 -- `app_config.ads_enabled = false` ilə söndürülübsə video ümumiyyətlə göstərilmir: marşrut da qoruyucu vermir.
 -- Gövdənin qalanı 20261219000002-dəki ilə eynidir.
 create or replace function public.streak_freeze_earn(p_user uuid) returns jsonb

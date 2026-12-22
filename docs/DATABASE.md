@@ -25,6 +25,7 @@ Migrasiyalar (`supabase/migrations`), ardıcıllıqla:
 | `20261220000002_srs_batch.sql` | D-205: `cards_of(p_student, p_questions uuid[])` və `srs_apply_batch(p_student, p_items jsonb)` — sınaq bitəndə kartlar 2 sorğu ilə oxunur/yazılır (CAS hər sətirdə, toqquşanlar qaytarılır); yalnız `service_role` |
 | `20261222000001_mixed_subjects.sql` | Çoxfənli qarışıq test: `test_sessions.subject_ids`, `mixed_candidates`; `candidates_json` (1000 sətir həddi); yeni versiyalar: `create_session`, `finish_session`, `finished_today`, `board_rows`, `export_my_data` |
 | `20261222000002_voiced_lessons.sql` | Səsli dərslər: `voiced_lessons` (15 dərs), `lesson_tickets` (birdəfəlik bilet, yalnız heş, klientə bağlı), `lesson_ticket_create`, `lesson_ticket_redeem`, `_lesson_access`, `_lesson_tickets_cleanup` (pg_cron); `_user_rate_keys` + `lesson_ticket`; `qanun` və `informatika` fənləri yoxdursa yaradılır |
+| `20261222000010_fourteen_holes.sql` | "14 açıq" yoxlaması: RLS köməkçiləri (`_my_*`, `_staff_aal_ok`) `private` sxeminə; `question_views.id` əsas açar; `redeem_code` (`redeemed_at` də işlənmiş sayılır); `suspension_holds` + `_identity_hash`, yeni `prepare_account_deletion` və qeydiyyat triggeri; `streak_freeze_earn` (reklam söndürülübsə vermir); `_user_rate_keys` + `pw_check` |
 
 ## Prinsiplər
 
@@ -193,6 +194,15 @@ Yol: `account/delete` → `prepare_account_deletion` (öz tranzaksiyası: gizlə
 - `lesson_ticket_create(p_user, p_lesson, p_hash)`: `_actor_ok` → limit → dərs → giriş → sətir (120 s) və audit `lesson_ticket`. Bileti Edge yaradır, bazaya yalnız heşi gəlir. Eyni parametrlərlə təkrar (Edge-in şəbəkə təkrarı) idempotentdir.
 - `lesson_ticket_redeem(p_hash)`: tək `update … where used_at is null and expires_at > now() returning` (paralel istifadədə biri keçir, DB testi 49), sonra `_actor_ok` və giriş yenidən yoxlanır; uğursuz olsa bilet yanır. Audit `lesson_open`.
 
+### "14 açıq" yoxlaması (migrasiya `20261222000010_fourteen_holes.sql`)
+
+- **`private` sxemi.** RLS siyasətlərinin işlətdiyi 7 köməkçi (`_my_is_staff`, `_my_live_is_host`, `_my_live_is_host_own`, `_my_live_is_participant`, `_my_live_can_access`, `_my_live_can_access_own`, `_staff_aal_ok`) `alter function … set schema private` ilə köçürülüb. OID dəyişmir, ona görə siyasətlərin ifadəsi eynidir (test 45 köhnə ifadə ilə müqayisə edir). Qayda: `public` sxemində `anon` və `authenticated` HEÇ BİR funksiyanı çağıra bilmir (test 45, 50 kataloqdan yoxlayır); yeni RPC yazanda `revoke execute … from public, anon, authenticated` unudulsa CI düşür. Geri qaytarma: `alter function private.<ad>(…) set schema public`.
+- **`question_views.id`** (`bigint`, identity, əsas açar). Cədvəlin təbii açarı yoxdur (eyni suala təkrar baxış ayrıca sətirdir). Sorğular sütunları adla göstərir, heç biri dəyişməyib.
+- **`redeem_code`**: kod `redeemed_by is not null or redeemed_at is not null` olanda işlənmiş sayılır (`redeemed_by` sahib silinəndə null olur).
+- **`suspension_holds (identity_hash, until, reason)`**: `prepare_account_deletion` dayandırma hələ qüvvədədirsə e-poçtun (kiçik hərflə) və telefonun (yalnız rəqəmlər) SHA-256 heşini yazır; `_on_auth_user_created` eyni heşli yeni hesabı həmin vaxta qədər dayandırır (`audit_events.kind = 'suspension_carried'`). Klientə tam bağlıdır.
+- **`streak_freeze_earn`**: `app_config.ads_enabled = false` → `ads_disabled`; dayandırılmış və ya mövcud olmayan hesab → `forbidden`.
+- **`_user_rate_keys`**: 13 bucket (`pw_check` əlavə olundu); yeni `_user_rate` bucket-i yazanda bu siyahıya da əlavə et, yoxsa sayğac hesab silinəndən sonra gün bitənə qədər qalar.
+
 ## Saxlama siyasəti
 
 | Məlumat | Müddət | Səbəb |
@@ -210,6 +220,7 @@ Yol: `account/delete` → `prepare_account_deletion` (öz tranzaksiyası: gizlə
 | `notifications` | oxunmuş: `read_at`-dan 90 gün; oxunmamış: `created_at`-dan 180 gün | Tətbiqdaxili tarixçə |
 | `content_reports` | bağlanmış: `resolved_at`-dan 180 gün (snapshot və `note` ilə; şikayətçi hesabını silibsə `note` silmə anında null olur); açıq: bağlanana qədər | Moderasiya sübutu |
 | `feed_comments` (moderasiya ilə gizlədilmiş) | `hidden_at`-dan 180 gün | Admin bərpası üçün pəncərə |
+| `suspension_holds` (dayandırılmış halda silinən hesabın e-poçt/telefon heşi) | dayandırma bitənə qədər; vaxtı keçən sətir növbəti `prepare_account_deletion`-da silinir | Dayandırmadan hesabı silib yenidən yaratmaqla çıxmaq olmasın |
 | `username_holds`, `username_released` (HMAC) | `until`-dən sonra (30 gün) | Təqlidin qarşısı |
 | `feed_events`, `feed_likes`, `feed_comments` (görünən), `user_stats`, `user_library_reads`, `user_blocks`, `friendships` `accepted` | Hesab silinənə qədər | Tələbənin öz tarixçəsi |
 | Yetim avatar faylları | 1 gündən sonra Edge süpürgəsi (`account/delete` sonunda ən çox 10, `admin/maintenance/avatars` ən çox 200); `maintenance_cleanup` yalnız sayır (`avatar_orphans`) | Cədvəldən birbaşa silmə Storage faylını silmir (Supabase) |
@@ -220,6 +231,7 @@ Silmə 20 000 sətirlik hissələrlə gedir (uzun kilid yoxdur). Əl ilə: `sele
 
 - Hər xarici açarın indeksi var (hesab silinməsi və admin dayandırması böyük cədvəlləri skan etmir). Yoxlama sorğusu: `docs/PERFORMANCE.md`.
 - Ən sürətli böyüyən cədvəllər: `answers`, `question_views`, `audit_events`. `answers` 50 milyon sətirə çatanda aylıq bölmələrə (partition) keçid planlaşdırılır (ADR-0007).
+- `question_views`-in əsas açarı (`id`) cədvəl boş ikən əlavə olunub (`20261222000010`); əsas açarsız cədvəl qalmayıb (test 50).
 - Bütün siyahı RPC-ləri limitlidir (20–500 sətir); audit açar-dəst səhifələmə ilə.
 
 ## Məzmun
