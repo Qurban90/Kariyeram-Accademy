@@ -14,7 +14,7 @@ Sahib krem-qızılı palitranı (ADR 0013) bəyənmədi: qəhvəyi-qara mətn v�
   - **Fənər və yol** (`home/Road.tsx`, həndəsə `src/lib/homeRoad.ts`): fənər təpədədir, şüası düz (qradiyentsiz) yarımşəffaf üçbucaqdır və "Sən buradasan" mövzusunun üstünə düşür. Yol xətti siyahı deyil: düyünlər növbə ilə solda və sağdadır, aralarında ilan kimi dönən SVG yol keçir; keçilən hissə qızılı, qalanı solğundur. Mövzu adı iki sətirdə oxunur. Fənn seçimi və "Fənnə keç" qalır.
   - **Tez keçidlər** (`home/QuickLinks.tsx`): Qarışıq test, Səsli dərslər, Səhvlərim, canlı dərs olanda Oxu zalı. Hər xanada real say və ya qısa izah; məlumatı olmayan keçid göstərilmir.
   - **Tək əsas əməl** altdakı `StepDock`-dur (məhsul qaydası 2); səhnədə düymə yoxdur.
-  - **Hərəkət:** şüa bir tətbiq işləməsində bir dəfə yanır (`enter.fade`, 220 ms; "Hərəkəti azalt"da yox). Düyün basanda yüngül yaylanır. Siyahı gecikməsi yoxdur.
+  - **Hərəkət:** şüa bir tətbiq işləməsində bir dəfə yanır (`enter.fade`, 140 ms; "Hərəkəti azalt"da yox). Düyün basanda yüngül yaylanır. Siyahı gecikməsi yoxdur.
 - **Yüngüllük:** əlavə server sorğusu yoxdur. Həftə və "Səhvlərim" yüklənmiş gündəlikdən (`src/lib/homeWeek.ts`), səsli dərs sayı yalnız keşdən oxunur. Yolda ən çox 6 düyün, SVG-də iki xətt.
 
 ## Nəticələr

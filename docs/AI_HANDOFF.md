@@ -2,6 +2,18 @@
 
 Son yeniləmə: 2026-12-22. Dəyişməyən qaydalar `CLAUDE.md`-dədir; burada yalnız vəziyyət, qərarlar və növbəti işlər var. İşi bitirəndə bu faylı yenilə, köhnəlmiş sətirləri sil.
 
+## Parol, 14 açıq, yeni Əsas səhifə, sürət (2026-12-22, `main`-də DEYİL, deploy olunmayıb)
+
+Budaq `karyeram/mixed-topics` (lokal). Sahibin 6 tapşırığı; dörd iş budağı (`karyeram/v3-parol`, `v3-esas`, `v3-server`, `v3-suret`) buraya birləşdirilib.
+- **Parol (ADR 0018):** qeydiyyatda razılıqdan sonra parol məcburidir (`app/set-password.tsx`, qərar `src/lib/passwordGate.ts`); köhnə hesabda "Sonra" (7 gün). Ən azı 10 simvol, hərf və rəqəm, şəxsi məlumat və məşhur parol yox; sızmış parol yoxlaması `account/password-check` (yalnız heşin 5 simvolu gedir). "Parolu unutmusan?" kodla giriş → yeni parol.
+- **14 açıq** (`docs/SECURITY.md`): migrasiya `20261222000010`. Tapılan və düzələn: silinmiş hesabın kodu yenidən işləyirdi; dayandırma hesabı silib-yaratmaqla itirdi; klient sınaq vaxtını 4 saata uzada bilirdi.
+- **Palitra və Əsas (ADR 0017):** ağa yaxın krem fon, loqonun tünd göyü (`btn`), sarı vurğu; Əsas `src/components/home/`.
+- **Sürət (ADR 0014, "Vaxt büdcəsi"):** pəncərə 304 → 145 ms (masaüstü Chrome), bağlanma dərhal; tab keçidində sorğu yalnız məlumat 30 saniyədən köhnədirsə (`useFocusRefresh`); test ekranı saniyədə bir çəkilmir; Android-də səhifə keçidi `fade`.
+- **Deploy sırası:** `deploy-backend` (migrasiya, Auth ayarı, Edge) → veb → APK. SMTP sirləri olmasa pulsuz planda Auth şablonları rədd oluna bilər. Deploydan sonra yoxla: `library/pdf` (pdf-lib indi dinamik yüklənir), canlı çat (Realtime RLS köməkçiləri `private` sxemindədir), qeydiyyat → parol → Əsas.
+- **Yoxlanmayıb:** Android/iOS cihazı, real GoTrue (parol, `reauthenticate()` SMS hesabında), `test:int`, `test:e2e` (Docker yoxdur).
+- **Sahibin qərarı gözlənilir:** məxfilik mətninə "dayandırılmış hesab silinəndə e-poçt/telefonun oxunmaz izi dayandırma bitənə qədər qalır" cümləsi (mətn dəyişsə yeni versiya və yenidən razılıq lazımdır); APK-nı kiçiltmək (yalnız arm64 −26 MB, pilotda R8).
+- **Dərs saytı (`Karyeram_Sayt/`, repoda deyil):** `TOKEN_SECRET`, sorğu həddi və ləğv olunmuş tələbə yoxlaması yazılıb, deploy olunmayıb; əvvəl `npx wrangler secret put TOKEN_SECRET` (`DEPLOY.md`).
+
 ## Müdirin rəyi: qarışıq test və səsli dərslər (2026-12-22)
 
 Budaq `karyeram/mixed-topics` (yayım auditinin düzəlişləri `karyeram/audit-fix-e` üstündə). Palitra sahibin qərarı ilə sonraya saxlanıb.
