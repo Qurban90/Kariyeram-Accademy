@@ -28,7 +28,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export const NAV_STATIC_SEGMENTS: ReadonlySet<string> = new Set([
   '(tabs)', 'index', 'exam', 'feed', 'me', 'pack', 'review', 'subjects',
   'account-delete', 'admin', 'board', 'diary', 'friends', 'find', 'requests', 'legal', 'lesson', 'library', 'live', 'new',
-  'mistakes', 'mix', 'notifications', 'onboarding', 'profile', 'qr', 'scan', 'result', 'room', 'search', 'settings',
+  'mistakes', 'mix', 'notifications', 'onboarding', 'profile', 'qr', 'scan', 'result', 'room', 'search', 'set-password', 'settings',
   'account', 'blocks', 'password', 'privacy', 'sign-in', 'teacher', 'test', 'u', 'welcome',
 ])
 

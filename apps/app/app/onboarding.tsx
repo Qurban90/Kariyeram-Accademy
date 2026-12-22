@@ -10,6 +10,7 @@ import { useAuth } from '../src/lib/auth'
 import { crumb } from '../src/lib/diag'
 import { errorMessage } from '../src/lib/errorMsg'
 import { finishOnboarding } from '../src/lib/guest'
+import { gateState, markPasswordPending } from '../src/lib/passwordGate'
 import { signOutEverywhere } from '../src/lib/settings'
 import { space } from '../src/theme'
 
@@ -21,6 +22,8 @@ export default function Onboarding() {
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const signingOutRef = useRef(false)
+  // Qeydiyyatı əvvəl bitirib, indi yalnız yenilənmiş şərtləri qəbul edir. `onboarded_at` serverdədir və yeni versiyada silinmir.
+  const [again] = useState(!!profile?.onboarded_at)
 
   // Çıxış: ayarlar ekranındakı kimi lokal məlumatları da təmizləyir; təkrar toxunuşa qarşı ref ilə qorunur.
   const handleSignOut = async () => {
@@ -48,6 +51,8 @@ export default function Onboarding() {
     if (!req.terms || !req.privacy || !req.age18) { setErr(t.onboarding.required); return }
     setBusy(true); setErr(null)
     try {
+      // Yeni hesab: razılıqdan sonra parol addımı gəlir. Qeyd əvvəl yazılır ki, tətbiq arada bağlansa da addım itməsin.
+      if (!again && profile && !gateState().has) await markPasswordPending(profile.id)
       const docs = ['terms', 'privacy', 'age18', ...(opt.marketing ? ['marketing'] : []), ...(opt.recording ? ['recording'] : [])]
       await api.consent(docs, n)
       crumb('consent_ok')
@@ -56,7 +61,7 @@ export default function Onboarding() {
       await Promise.race([finishOnboarding(), new Promise<null>((resolve) => setTimeout(() => resolve(null), 10_000))])
       await refreshProfile()
       crumb('nav_hall')
-      router.replace('/')
+      router.replace(gateState().pending ? '/set-password' : '/')
     } catch (e) {
       setErr(errorMessage(e))
     } finally {
@@ -66,8 +71,8 @@ export default function Onboarding() {
 
   return (
     <Screen keyboard>
-      <H>{t.onboarding.title}</H>
-      <P dim>{t.onboarding.lead}</P>
+      <H>{again ? t.onboarding.againTitle : t.onboarding.title}</H>
+      <P dim>{again ? t.onboarding.againLead : t.onboarding.lead}</P>
       <Field testID="name" label={t.onboarding.nameLabel} placeholder={t.onboarding.namePh} value={name} onChangeText={setName}
         autoComplete="name" textContentType="name" maxLength={80} />
       <View style={{ gap: space.xs }}>
@@ -80,7 +85,7 @@ export default function Onboarding() {
       <LegalLinks />
       <P dim small>{t.onboarding.minorNote}</P>
       <ErrorBox message={err} />
-      <Button testID="enter-school" label={t.onboarding.submit} onPress={submit} loading={busy} />
+      <Button testID="enter-school" label={again ? t.onboarding.againSubmit : t.onboarding.submit} onPress={submit} loading={busy} />
       <Button variant="quiet" label={t.profile.signOut} onPress={() => { void handleSignOut() }} />
     </Screen>
   )
