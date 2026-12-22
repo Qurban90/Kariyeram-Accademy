@@ -5,9 +5,9 @@
 
 /**
  * Bir dəfə təkrar edilə bilən (təkrar zərərsizdir): answer — cavab artıq yazılıbsa server out_of_order qaytarır,
- * klient növbəti suala keçir; session/start — yeni sessiya köhnəni bağlayır.
+ * klient növbəti suala keçir; session/start — yeni sessiya köhnəni bağlayır; lesson/ticket — itən bilet işlənmədən köhnəlir.
  */
-const RETRY_ONCE = new Set(['answer', 'session/start'])
+const RETRY_ONCE = new Set(['answer', 'session/start', 'lesson/ticket'])
 /**
  * 3 cəhd. `public/diagnostic/answer` bilərəkdən YOXDUR: hər cəhd IP limitindən (dəqiqədə 10) yeyir, cavab ekranı
  * xətada testi ötürür. `public/diagnostic` (bir dəfə, testin əvvəlində) qalır.

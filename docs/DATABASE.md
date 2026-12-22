@@ -23,6 +23,7 @@ Migrasiyalar (`supabase/migrations`), ardıcıllıqla:
 | `20261208000001_onboarding_diagnostic.sql` | Dalğa 2: `questions.diagnostic` (+ qismən indeks `questions_diagnostic`), `profiles.onboarding_done_at/study_prefs/diagnostic_result/tour_done_at`, `app_config.store_enabled`; razılıq vermiş mövcud istifadəçilərə `onboarding_done_at = onboarded_at`; `public_rate_hits` (mənbə başına gündə bir sətir, yalnız heş açar) və `public_rate_days` (gündəlik yeni mənbə sayğacı); ALTER-lər `lock_timeout = 5s` ilə; RPC-lər `public_rate_take`, `diagnostic_items`, `diagnostic_check`, `complete_onboarding`, `set_tour_done`, `staff_set_question_diagnostic`; `maintenance_cleanup` limit sayğaclarını da silir. Hamısı əlavədir və təkrar tətbiq oluna bilir (DB testi 17) |
 | `20261104000013_scale.sql` | Çatışmayan xarici açar indeksləri, `maintenance_cleanup` (saxlama siyasəti, pg_cron ilə gündəlik), `app_config` (minimum versiya, texniki iş), `admin_set_config` |
 | `20261220000002_srs_batch.sql` | D-205: `cards_of(p_student, p_questions uuid[])` və `srs_apply_batch(p_student, p_items jsonb)` — sınaq bitəndə kartlar 2 sorğu ilə oxunur/yazılır (CAS hər sətirdə, toqquşanlar qaytarılır); yalnız `service_role` |
+| `20261222000002_voiced_lessons.sql` | Səsli dərslər: `voiced_lessons` (15 dərs), `lesson_tickets` (birdəfəlik bilet, yalnız heş, klientə bağlı), `lesson_ticket_create`, `lesson_ticket_redeem`, `_lesson_access`, `_lesson_tickets_cleanup` (pg_cron); `_user_rate_keys` + `lesson_ticket`; `qanun` və `informatika` fənləri yoxdursa yaradılır |
 
 ## Prinsiplər
 
@@ -46,6 +47,7 @@ Migrasiyalar (`supabase/migrations`), ardıcıllıqla:
 | Dalğa 3 (S3) | `_user_by_no`, `_blocked`, `_friends`, `_relation`, `_card`, `_pair_key`, `_pair_lock`, `_friends_count`, `_friends_raw`, `_milestones_public`, `_notify`, `_block_cleanup`, `_unread_count`, `_friend_accept`, `profile_view` (yeni versiya), `profile_search`, `friend_request`, `friend_cancel`, `friend_respond`, `friend_remove`, `friends_list`, `block_set`, `blocks_list`, `notifications_list`, `notifications_read`, `social_summary` |
 | Dalğa 3 (S2) | `_ms_levels`, `_baku_today`, `_milestone`, `_stats_on_answer`, `_milestones_json`, `_session_milestones`, `_stats_json`, `_card_full`, `profile_view`; yeni versiyalar: `submit_answer`, `finish_session`, `library_open` |
 | Xidmət | `maintenance_cleanup` (pg_cron: `karyeram-cleanup`, hər gün 00:17 UTC) |
+| Səsli dərs | `lesson_ticket_create`, `lesson_ticket_redeem`, `_lesson_access`, `_lesson_tickets_cleanup` (hər yeni biletdə ≤ 500 sətir; pg_cron: `karyeram-lesson-tickets`, hər gün 00:27 UTC) |
 | Canlı | `live_create_session`, `live_join`, `live_leave`, `live_set_state`, `live_settings`, `live_raise_hand`, `live_lower_hand`, `live_hands_queue`, `live_set_role`, `live_ban`, `live_chat_post`, `live_webhook_event`, `live_attendance` |
 
 ### Öyrənmə dövrəsi (2026-12-01)
@@ -132,6 +134,7 @@ Yol: `account/delete` → `prepare_account_deletion` (öz tranzaksiyası: gizlə
 | `access_codes.created_by/redeemed_by`, `questions.author_id`, `library_items.created_by`, `venues.owner_id`, `live_sessions.host_id`, `diary_entries.created_by`, `app_config.updated_by`, `question_reports.resolved_by` | anonimləşir (müəssisənin məzmunu qalır) | FK `set null` | 02, 27 §4 |
 | `audit_events` | istifadəçi haqqında sətirlər: sərbəst mətn sahələri (`reason`, `context`, `note`, `device`, `text`, `body`, `name`, `title`, `email`, `phone`, `username`) `[silinib]`, sonra `student_id = null`; başqa sətirlərdə `detail.by` = silinən → `null`; `account_deleted` sətri `user_hash` = sha256(uuid) ilə (gündə bir) | `_scrub_identity` (prepare və trigger; indekslər `audit_student_kind`, `audit_events_by`); FK `set null` | 27 §2–3, 32 |
 | `user_stats`, `user_library_reads` | silinir | `_delete_social` + cascade | 27 §3 |
+| `lesson_tickets` | silinir | `profiles` → cascade | 48 §5 |
 | `feed_events` (onun) və onlara like/şərh/bildiriş | silinir | `_delete_social` + cascade | 27 §3, 28 |
 | `feed_likes`, `feed_comments` (onun başqalarının hadisələrində) | silinir; başqalarının `like_count`/`comment_count` trigger ilə azalır | `_delete_social` + cascade | 27 §3 (sayğac = sətir sayı) |
 | `notifications` (alan və ya aktor odur; onun hadisəsi/şərhi ilə bağlı) | silinir; birləşmiş oxunmamış like bildirişində aktor o idisə başqa bəyənənə keçir, say − 1 | `_delete_social` + cascade (`actor_id`, `event_id`, `comment_id`) | 27 §2–3 |
@@ -172,6 +175,13 @@ Yol: `account/delete` → `prepare_account_deletion` (öz tranzaksiyası: gizlə
 - `…11_name_link_filters`: `_name_allowed` (+ Azərbaycan kiril hərfləri), `_reserved_tokens`/`_reserved_joined` (rol sözlərində i → [il], sapport, helpdesk, help, offishl; skeletdə һ ү ә ө ҝ), `_reserved_name` (ҝ → к ilə ikinci transliterasiya), `_display_name_check` (Azərbaycan kirili kiril sayılır), `_username_check` (rəqəm/leet şəkilçili rəsmi sözlər), `_link_pre` (hərf qeydiyyatı saxlanan ilkin keçid forması) və `_text_ok` (struktur qayda `_link_form(_link_pre(...))` üzərində). DB testi 36.
 - `…12_app_config_columns`: `app_config` cədvəl icazəsi anon/authenticated-dən götürülüb; sütun icazəsi: hər ikisinə `min_version, maintenance, message, free_access, support_email, store_enabled`, yalnız authenticated-ə `staff_mfa_required`. `id, updated_at, updated_by` klientə bağlı; yeni sütun üçün ayrıca `grant select (sütun)` lazımdır. DB testi 37.
 
+### Səsli dərslər (migrasiya `20261222000002_voiced_lessons.sql`)
+
+- `voiced_lessons (id, subject_id, title, sub, mark, color, sort, free, published)`: siyahı saytın `LESSONS` massivi ilə eynidir (yeni dərs hər iki yerə yazılır). Girişli istifadəçi yalnız dərc olunmuşları oxuyur; anon oxumur, klient yazmır.
+- Giriş (`_lesson_access`): dərc olunub və (`free`, `app_config.free_access`, müəllim/admin və ya fənnə aktiv abunə).
+- `lesson_ticket_create(p_user, p_lesson, p_hash)`: `_actor_ok` → limit → dərs → giriş → sətir (120 s) və audit `lesson_ticket`. Bileti Edge yaradır, bazaya yalnız heşi gəlir. Eyni parametrlərlə təkrar (Edge-in şəbəkə təkrarı) idempotentdir.
+- `lesson_ticket_redeem(p_hash)`: tək `update … where used_at is null and expires_at > now() returning` (paralel istifadədə biri keçir, DB testi 49), sonra `_actor_ok` və giriş yenidən yoxlanır; uğursuz olsa bilet yanır. Audit `lesson_open`.
+
 ## Saxlama siyasəti
 
 | Məlumat | Müddət | Səbəb |
@@ -182,6 +192,7 @@ Yol: `account/delete` → `prepare_account_deletion` (öz tranzaksiyası: gizlə
 | `live_chat` | Dərs bitəndən 90 gün sonra | Mübahisə halları üçün kifayətdir |
 | `audit_events` | Klient siqnalları 180 gün, qalanı 400 gün | Bir illik təhlükəsizlik araşdırması |
 | `public_rate_hits`, `public_rate_days` (girişsiz marşrutların IP limiti, yalnız heş) | 2 UTC günü | Gündəlik pəncərə üçün kifayətdir; açar gündə dəyişir. Dəqiqə sayğacı ayrıca sətir deyil (gün sətrində yerində yenilənir), ona görə ayrıca qısa saxlama lazım deyil |
+| `lesson_tickets` (səsli dərs bileti, yalnız SHA-256 heşi) | 120 saniyə etibarlıdır; köhnəsi növbəti biletdə və ya gecə silinir | Birdəfəlik giriş; açılış tarixçəsi `audit_events`-dədir (`lesson_ticket`, `lesson_open`) |
 | Cavablar, gündəlik, FSRS kartları | Hesab silinənə qədər | Tələbənin öz tarixçəsi |
 | `friendships` `declined` (Dalğa 3) | `responded_at`-dan 30 gün | `request_cooldown` ilə eyni müddət |
 | `friendships` `pending` | `created_at`-dan 90 gün (alanın həmin sorğu bildirişi ilə) | Cavabsız sorğu yığılmasın |

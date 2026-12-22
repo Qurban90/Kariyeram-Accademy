@@ -111,6 +111,13 @@ export const errors: Record<string, string> = {
   last_admin: 'Sən yeganə adminsən. Hesabı silməzdən əvvəl başqa admin təyin et.',
   delete_unconfirmed: 'Hesabın silindiyini təsdiqləyə bilmədik: bağlantı kəsildi. Bir az sonra yenidən daxil ol: hesab hələ varsa, silməni təkrarla.',
   delete_mfa_required: 'Hesabı silmək üçün iki mərhələli qoruma ilə yenidən daxil ol.',
+  // Səsli dərslər
+  lesson_not_found: 'Bu dərs tapılmadı. Fənn otağından başqa dərs seç.',
+  ticket_invalid: 'Dərsə girişin vaxtı bitib. Yenidən cəhd et.',
+  lesson_load: 'Dərs açılmadı. Bir az sonra yenidən cəhd et.',
+  lesson_timeout: 'Dərs çox gec açılır. Bağlantını yoxlayıb yenidən cəhd et.',
+  lesson_popup: 'Brauzer yeni vərəqi açmadı. Bu sayt üçün yeni vərəqə icazə verib yenidən cəhd et.',
+  lesson_webview_old: 'Telefonundakı brauzer komponenti köhnədir, dərs açılmır. Android System WebView-u (iPhone-da iOS-u) yenilə.',
 }
 
 export function errorText(code: string | undefined | null): string {
@@ -379,6 +386,10 @@ export const t = {
     empty: 'Dərslər tezliklə əlavə olunacaq', emptySub: 'Hələlik testlə öyrənə bilərsən: hər cavabdan sonra izahı göstərilir.', emptySubSoon: 'Bu fənnin materialları hazırlanır. Hazır olan kimi burada görünəcək.', emptyBtn: 'Testə keç',
     topicProgress: (correct: number, seen: number) => `${seen} sual işləmisən · ${correct} düz`,
     help: 'Sualın var?', helpSub: 'Müəllimə zəng et və ya canlı dərsə qoşul.',
+  },
+  lesson: {
+    section: 'Səsli dərslər', title: 'Səsli dərs', opening: 'Dərs açılır…',
+    openTab: 'Dərsi yeni vərəqdə aç', webNote: 'Səsli dərs brauzerin yeni vərəqində açılır.',
   },
   legal: {
     /** Göstərilən mətnin versiyası. Bazadakı `legal_documents.version` (terms, privacy) ilə eyni olmalıdır (D-902, `legal.test.ts`). */

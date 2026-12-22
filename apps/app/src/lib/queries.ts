@@ -219,3 +219,20 @@ export const useLibrary = (subject?: string) => useQuery({
     return rows<LibraryItem[]>(q)
   },
 })
+
+export interface VoicedLesson { id: string; subject_id: string; title: string; sub: string; sort: number; free: boolean }
+
+/** Cədvəl hələ yoxdur (miqrasiyadan əvvəlki server): PostgREST `PGRST205`, Postgres `42P01`. */
+const NO_TABLE = new Set(['PGRST205', '42P01'])
+
+/** Fənnin səsli dərsləri (dərsin özü `lesson/ticket` ilə açılır). Köhnə serverdə boş siyahı. */
+export async function fetchVoicedLessons(subject: string): Promise<VoicedLesson[]> {
+  const r = await supabase.from('voiced_lessons').select('id, subject_id, title, sub, sort, free').eq('subject_id', subject).order('sort')
+  if (r.error && NO_TABLE.has(r.error.code)) { noteNet('ok'); return [] }
+  return rows<VoicedLesson[]>(Promise.resolve(r))
+}
+
+export const useVoicedLessons = (subject: string) => useQuery({
+  queryKey: ['voiced-lessons', subject],
+  queryFn: () => fetchVoicedLessons(subject),
+})

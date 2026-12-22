@@ -3,7 +3,7 @@
 Ünvan: `POST {SUPABASE_URL}/functions/v1/api/<marşrut>`
 
 - Başlıqlar: `Authorization: Bearer <istifadəçi JWT>`, `apikey: <anon açar>`, `Content-Type: application/json`, `x-app-version`.
-- İstisna: girişsiz `public/*` marşrutları (aşağıda). Orada `Authorization: Bearer <anon açar>` gedir (şlüz `verify_jwt = true` ilə JWT formasını yoxlayır); funksiya bu tokeni istifadəçi kimi yoxlamır və istifadəçi ID-si yoxdur.
+- İstisna: girişsiz `public/*` marşrutları (aşağıda; `public/lesson/redeem`: "Səsli dərslər"). Orada `Authorization: Bearer <anon açar>` gedir (şlüz `verify_jwt = true` ilə JWT formasını yoxlayır); funksiya bu tokeni istifadəçi kimi yoxlamır və istifadəçi ID-si yoxdur.
 - Gövdə: JSON obyekt, ən çox 64 KB (istisnalar: `staff/library/add` 900 KB, `settings/avatar` 400 KB; `http.ts` `bodyLimitFor`). İstifadəçi ID-si **heç vaxt** gövdədən götürülmür (tokendən gəlir).
 - Cavab: uğurda JSON; xətada `{ "error": "<kod>", "requestId": "<id>" }`. `x-request-id` başlığı loglarla əlaqə üçündür.
 - Klient: `apps/app/src/lib/api.ts`. Xəta kodlarının Azərbaycan mətni: `apps/app/src/i18n/az.ts`.
@@ -23,6 +23,7 @@
 | `account/tour` | `done: boolean` | `{tour_done_at: ISO \| null}` | `true`: ilk tarix saxlanır; `false`: sıfırlanır ("Təkrar izlə") |
 | `library/open` | `item` | mətn: `{kind, title, watermark, body}`; PDF: `{kind, title, watermark}` (fayl ünvanı yoxdur) | Pulsuz və ya abunə; audit; tələbəyə gündə 200 açılış |
 | `library/pdf` | `item` | **`application/pdf` baytları** (JSON deyil) | Server faylı oxuyur, hər səhifəyə və metadataya `Karyeram Accademy - Telebe No N - tarix` yazır; ≤ 15 MB; şifrəli/pozuq PDF `422 pdf_unreadable`; audit |
+| `lesson/ticket` | `lesson: 1..16 simvol` (məs. `hw`) | `{ticket, lesson, url, expires_in: 120}` | Səsli dərs üçün birdəfəlik bilet (aşağıda "Səsli dərslər"). Cihaz tələb etmir. `404 lesson_not_found` (yoxdur və ya dərc olunmayıb), `403 forbidden` (giriş yoxdur) / `suspended` / `consent_required`, `429 rate_limited` (dəqiqədə 10, gündə 200; rədd də sayılır), `400 bad_lesson` |
 | `staff/library/upload-url` | `subject` | `{path, token}` | Yol serverdə: `<fənn>/<uuid>.pdf`; birdəfəlik yükləmə tokeni |
 | `staff/library/add` | `subject, title, kind: text\|pdf, free, body? (≤200 000), path?, bytes?` | `{id}` | Bu marşrut üçün gövdə limiti 900 KB |
 | `staff/library/delete` | `item` | `{ok}` | Metadata, sonra fayl |
@@ -82,6 +83,34 @@ Qeydiyyatdan əvvəlki mini səviyyə testi üçün. Yalnız `questions.diagnost
 - **Variant sırası:** saxlanmış (kanonik) sıra, `correct_index = answer_index`. Sessiyalardakı gizli permutasiya burada yoxdur: hovuz bilərəkdən açıqdır və iki marşrut, eləcə də `onboarding/complete`, eyni indeksləri işlədir.
 - **IP limiti:** hər iki marşrut birlikdə mənbə üzrə dəqiqədə 10, gündə 100 (UTC sabit pəncərələri; rədd olunan sorğu da sayılır) → `429 rate_limited`. Mənbə: qlobal IPv4 ünvanı və ya qlobal IPv6-nın **/64** şəbəkəsi. Gündə 20 000-dən çox yeni mənbə görünsə yeniləri də `429 rate_limited` alır (cədvəlin sərt həddi; klient müqaviləsi bu halı ayırmır, ona görə ayrıca kod yoxdur; server jurnalında `rate_capacity`, admin audit jurnalında `public_rate_capacity`). Xam IP saxlanmır: açar `HMAC-SHA256(RATE_LIMIT_SALT, "YYYY-MM-DD|mənbə")` (sirr sabit, tarix dəyişir). `RATE_LIMIT_SALT` məcburidir: yoxdursa və ya 32 simvoldan qısadırsa `503 diagnostic_not_configured`. **IP mənbəyi** (konfiqurasiya ilə seçilən TƏK başlıq, kaskad yoxdur): `CLIENT_IP_HEADER` verilibsə yalnız o; əks halda `TRUSTED_PROXY_HOPS` = N > 0 verilibsə yalnız `x-forwarded-for`-un sağdan N-ci elementi (`cf-connecting-ip` nəzərə alınmır); defoltda yalnız `cf-connecting-ip`. Seçilmiş başlıq yoxdursa və ya dəyəri zədəli, siyahı və ya qlobal olmayan ünvandırsa (RFC 1918, loopback, link-local, CGNAT, unique-local, sənədləşdirmə, multicast) başqa başlığa keçilmir: `503 ip_unavailable`. `ip:port`, `[IPv6]:port`, IPv4-mapped IPv6 tanınır. Limit funksiyası xəta verərsə sorğu keçir və `rate_limiter_error` jurnala yazılır (fail-open).
 - **Ümumi yoxlamalar:** texniki iş (`503`) və minimum versiya (`426`) bu marşrutlara da tətbiq olunur; JWT və MFA yoxlamaları yoxdur. CORS eyni `APP_ORIGINS` siyahısıdır.
+
+### Səsli dərslər (`lesson/ticket`, `public/lesson/redeem`; 2026-12-22)
+
+Dərs faylları karyeram-ders saytındadır (Cloudflare); tətbiq onu WebView-da birdəfəlik biletlə açır. Tətbiqlə sayt arasında ortaq sirr yoxdur. Siyahı: `voiced_lessons` (birbaşa, RLS ilə). Mənbə: `_shared/lessons.ts`, RPC-lər `20261222000002_voiced_lessons.sql`.
+
+1. Tətbiq `lesson/ticket` çağırır. `ticket`: 32 təsadüfi bayt, base64url, 43 simvol. `url`: `<LESSON_SITE_URL>/app#t=<ticket>&l=<lesson>` (defolt `https://karyeram-ders.karyeram.workers.dev`).
+2. Saytın Worker-i (server-server) bileti istifadə edir:
+
+```
+POST {SUPABASE_URL}/functions/v1/api/public/lesson/redeem
+apikey: <anon JWT>
+Authorization: Bearer <anon JWT>
+Content-Type: application/json
+
+{"ticket":"<43 simvol>"}
+```
+
+| Status | Gövdə | Məna |
+| --- | --- | --- |
+| 200 | `{"lesson":"hw","student_no":17,"name":"…"}` | Bilet indi istifadə olundu. `student_no` ədəddir; `name` boş ola bilər |
+| 404 | `{"error":"ticket_invalid","requestId":"…"}` | Zədəli, tanınmayan, köhnə (> 120 s) və ya işlənmiş bilet; həmçinin bilet alınandan sonra hesab dayandırılıb, razılıq/giriş itib və ya dərs dərcdən çıxıb (səbəb bilərəkdən deyilmir) |
+| 429 | `rate_limited` | Bir izolyatda dəqiqədə 6000 uğursuz cəhd |
+| 503 | `maintenance` | Texniki iş |
+| 401, 400, 413, 5xx | | Anon açar JWT deyil (şlüz), zədəli JSON, > 4 KB, server xətası |
+
+- `Authorization` anon **JWT** olmalıdır (`eyJ…`): şlüz `verify_jwt = true` ilə işləyir. `x-app-version`, `Origin` və cihaz lazım deyil: minimum versiya yoxlaması bu marşruta tətbiq olunmur (onu `lesson/ticket` yoxlayıb).
+- IP limiti və `RATE_LIMIT_SALT` bu marşruta aid deyil: bütün sorğular Worker-in ünvanından gəlir, IP limiti hamını birlikdə bloklayardı.
+- Cavab yolda itərsə bilet artıq işlənib: təkrar sorğu 404 alır, tətbiq yeni bilet istəməlidir.
 
 ### Ayarlar (Dalğa 3, T9; CONTRACTS-WAVE-3 5.3)
 
@@ -179,10 +208,10 @@ Sıra (`_shared/account.ts`): (1) `prepare_account_deletion` bir tranzaksiyada: 
 ### Hər sorğuda ümumi yoxlamalar (marşrutdan əvvəl)
 
 1. **Texniki iş rejimi** (`app_config.maintenance`): `503 maintenance` (+ `message`). İstisna: `admin/*`, `account/export`, `account/delete`.
-2. **Minimum versiya**: klient `x-app-version` başlığı göndərir (app.json `version`). `app_config.min_version`-dan köhnədirsə və ya başlıq yoxdursa `426 upgrade_required`. İstisna: `account/export`, `account/delete`.
+2. **Minimum versiya**: klient `x-app-version` başlığı göndərir (app.json `version`). `app_config.min_version`-dan köhnədirsə və ya başlıq yoxdursa `426 upgrade_required`. İstisna: `account/export`, `account/delete`, `public/lesson/redeem` (server-server).
 3. **JWT**: GoTrue `/auth/v1/user` (silinmiş, çıxış etmiş və ya **qadağan olunmuş** istifadəçi `401`).
 4. **MFA** (aal JWT claim-dən): `admin/*` həmişə `aal2`; `staff/*` və `live/create` — `app_config.staff_mfa_required` **defolt açıqdır** (fail-closed): istifadəçi TOTP qoşubsa və ya məcburiyyət açıqdırsa `aal2`. Yalnız admin açıq şəkildə söndürə bilər. `account/delete` (S5): TOTP qoşmuş hesab üçün `aal2`. Əks halda `403 mfa_required`.
-5. `public/*` marşrutları 1–2-dən sonra ayrılır: 3–4 onlara tətbiq olunmur, əvəzinə IP limiti var (yuxarıda).
+5. `public/*` marşrutları 1–2-dən sonra ayrılır: 3–4 onlara tətbiq olunmur, əvəzinə IP limiti var (yuxarıda; `public/lesson/redeem` istisnadır).
 6. Konfiqurasiya izolyatda 30 saniyə keşlənir; oxuna bilməsə son məlum dəyər saxlanılır, o da yoxdursa `staffMfaRequired: true` (fail-closed), qalan sahələr açıq defoltla.
 
 ## Xəta kodları və HTTP statusu
@@ -192,7 +221,7 @@ Sıra (`_shared/account.ts`): (1) `prepare_account_deletion` bir tranzaksiyada: 
 | 400 | `bad_*` (Dalğa 2: `bad_hooks`, `bad_diagnostic`, `bad_chosen`, `bad_question`, `bad_done`, `bad_on`; Dalğa 3: `bad_username`, `bad_displayName`, `bad_image`, `bad_notify`), Dalğa 3: `username_reserved`, `name_reserved`, `content_blocked`, `link_not_allowed`, `self_target`, `bad_q`, `bad_cursor`, `bad_kind`, `bad_no`, `name_mixed_script`, `bad_chars`, `bad_clientId`, `bad_body`, `bad_name`, S5: `bad_target`, `bad_reason`, `bad_note`, `bad_status`, `bad_report`, `bad_action`, `invalid_code`, `not_viewed`, `not_finished`, `bad_json`, `confirm_required` və s. |
 | 401 | `unauthorized` (token yoxdur və ya etibarsızdır). Gate 3: GoTrue tokenin imzasını qəbul edib, amma istifadəçi yoxdursa (hesab silinib) cavabda əlavə `reason: "user_not_found"` (kod dəyişmir) |
 | 403 | `forbidden`, `suspended`, `device_not_active`, `banned`, `consent_required`, `self` (admin özünə), `mfa_required` |
-| 404 | `not_found`, `no_profile`, `no_questions`, `no_mistakes`, `no_venue` |
+| 404 | `not_found`, `no_profile`, `no_questions`, `no_mistakes`, `no_venue`, `lesson_not_found`, `ticket_invalid` |
 | 405 | `method` |
 | 409 | `session_closed`, `out_of_order`, `full`, `too_early`, `code_used`, `bad_transition`, `time_up`, `not_published`, `diagnostic_pool_full`, Dalğa 3: `username_taken`, `unblock_first`, `friend_limit`, S5: `last_admin` |
 | 426 | `upgrade_required` |
@@ -209,4 +238,4 @@ Sıra (`_shared/account.ts`): (1) `prepare_account_deletion` bir tranzaksiyada: 
 
 ## Birbaşa (RLS ilə) oxunan cədvəllər
 
-Tətbiq bunları Supabase klienti ilə oxuyur: `subjects`, `topics`, `profiles` (özü; Dalğa 2-dən `onboarding_done_at`, `tour_done_at`, `study_prefs`, `diagnostic_result` də), `app_config` (Gate 3-dən yalnız sütun icazəsi ilə: girişsiz də `min_version, maintenance, message, free_access, store_enabled, support_email` — veb `/account-delete` səhifəsi `support_email`-i girişsiz oxuyur; yalnız girişli `staff_mfa_required`; `updated_by`, `updated_at`, `select *` bağlıdır), `enrollments` (özü), `diary_entries` (özü), `consents` (özü), `legal_documents`, `venues`, `live_sessions` (icazəli olanlar), `live_participants`, `live_chat` (iştirakçılar), `live_hands` (özü və ya host), `test_sessions` (yalnız öz sətirləri və yalnız açıq sütunlar: `id, student_id, mode, subject_id, cursor, state, time_limit_s, started_at, finished_at, result, total`). Müəllim/admin TOTP-siz (aal1, `staff_mfa_required` açıq və ya faktor qoşulub) başqasının `profiles`, `diary_entries`, canlı dərs sətirlərini görmür (Gate 3, yalnız öz sətri; aal2 ilə hamısı). `questions` tələbə üçün bağlıdır; `answers` klientə tam bağlıdır (baxış yalnız `session/review` RPC ilə); `test_sessions.seed` və `question_ids` sütun-səviyyəli GRANT ilə bağlıdır — sessiya uzunluğu üçün `total` oxunur.
+Tətbiq bunları Supabase klienti ilə oxuyur: `subjects`, `topics`, `voiced_lessons` (yalnız dərc olunmuş: `id, subject_id, title, sub, mark, color, sort, free`), `profiles` (özü; Dalğa 2-dən `onboarding_done_at`, `tour_done_at`, `study_prefs`, `diagnostic_result` də), `app_config` (Gate 3-dən yalnız sütun icazəsi ilə: girişsiz də `min_version, maintenance, message, free_access, store_enabled, support_email` — veb `/account-delete` səhifəsi `support_email`-i girişsiz oxuyur; yalnız girişli `staff_mfa_required`; `updated_by`, `updated_at`, `select *` bağlıdır), `enrollments` (özü), `diary_entries` (özü), `consents` (özü), `legal_documents`, `venues`, `live_sessions` (icazəli olanlar), `live_participants`, `live_chat` (iştirakçılar), `live_hands` (özü və ya host), `test_sessions` (yalnız öz sətirləri və yalnız açıq sütunlar: `id, student_id, mode, subject_id, cursor, state, time_limit_s, started_at, finished_at, result, total`). Müəllim/admin TOTP-siz (aal1, `staff_mfa_required` açıq və ya faktor qoşulub) başqasının `profiles`, `diary_entries`, canlı dərs sətirlərini görmür (Gate 3, yalnız öz sətri; aal2 ilə hamısı). `questions` tələbə üçün bağlıdır; `answers` klientə tam bağlıdır (baxış yalnız `session/review` RPC ilə); `test_sessions.seed` və `question_ids` sütun-səviyyəli GRANT ilə bağlıdır — sessiya uzunluğu üçün `total` oxunur.

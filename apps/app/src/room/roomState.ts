@@ -28,3 +28,16 @@ export function learnEmpty(topicCount: number, topicsFailed: boolean): LearnEmpt
   if (topicCount > 0) return 'toCheck'
   return topicsFailed ? 'none' : 'toSubjects'
 }
+
+/** Otaq açılanda göstərilən bölmə: konspekt və ya səsli dərs varsa "Öyrən", yoxdursa "Özünü yoxla". */
+export function defaultTab(konspekts: number, voiced: number): 'learn' | 'check' {
+  return konspekts + voiced > 0 ? 'learn' : 'check'
+}
+
+export type LearnState = 'ready' | 'loading' | 'failed' | 'empty'
+
+/** "Öyrən" bölməsi: `count` = konspekt + səsli dərs. "Tezliklə əlavə olunacaq" yalnız ikisi də boş və xətasız olanda yazılır. */
+export function learnState(count: number, loading: boolean, hasError: boolean): LearnState {
+  if (count > 0) return 'ready'
+  return loading ? 'loading' : hasError ? 'failed' : 'empty'
+}
