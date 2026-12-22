@@ -11,6 +11,12 @@ Budaq `karyeram/mixed-topics` (yayım auditinin düzəlişləri `karyeram/audit-
 - **Şərtlər 2026-12-20-də yenilənib:** köhnə hesab ilk testdə və ya dərsdə razılıq ekranına düşür. Bu, gözlənilən davranışdır.
 - Yoxlanmayıb: `test:int` (Docker yoxdur). ElevenLabs səslərinin kommersiya hüququ və dərslərdəki 3 GPL/GFDL şəkil sahibdən cavab gözləyir.
 
+### Açılış videosu (2026-12-22, `8895785`)
+
+Telefonda hər soyuq açılışda 3,6 saniyəlik loqo videosu (ADR 0016, FR-115): qaydalar `apps/app/src/lib/intro.ts`, pleyer `src/components/IntroPlayer.tsx`.
+Yoxlanıb: vahid testlər; brauzerdə müvəqqəti yığımla oynama, birinci girişdə toxunuşun kəsməməsi, ikinci girişdə sona keçid, video açılmayanda davam.
+Yoxlanmayıb: telefon və emulyator (yeni native modul var, yeni APK lazımdır). Deploy və APK sahibin göstərişi ilə dayanıb: yeni tapşırıqlar bitməlidir.
+
 ## UI 2027, 2-ci mərhələ (2026-12-19)
 
 Budaq `karyeram/ui-2027` (push edilməyib, `main`-də deyil). Təfərrüat: `docs/vault/UI-2027/00-UI-2027-INDEX.md`, "Kodda 2-ci mərhələ". Yeni test/nəticə/səhvlər axını, sınaq paleti, konspekt oxu, imtahan tarixi və söz, basıb saxla təsdiqi, Şərtlər/Məxfilik səhifələri, 3D məktəb və `three`/`expo-gl` çıxarıldı. Lokal APK bu kompüterdə yığılır (`docs/vault/Android/`). Veb E2E (`tests/e2e/web.e2e.mjs`) köhnə UI-ya (3D, dörd tab) bağlıdır və yenilənməlidir; veb isə yenidən qurulacaq (sahibin qərarı).
