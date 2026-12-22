@@ -68,6 +68,8 @@ Prioritet: M (Must), S (Should), C (Could).
 | FR-030 | Kodla abunə aktivləşdirmə | M | Kod bir dəfəlik, hash | Server hazırdır (`code/redeem`, DB + API); tələbə üçün kod yazma ekranı **yoxdur** (Dalğa 2-də çıxarılıb: sahibin qərarı Q2, hökm H2). Tələbə tərəfində mağaza alışı ilə əvəz olunur (ADR 0010, alış hələ yazılmayıb) |
 | FR-031 | Konspekt kitabxanası (şkaf) | S | İcazəli PDF/mətn | Hazır (mətn: su nişanı ilə tətbiqdə; PDF: serverdə hər səhifəyə tələbə nömrəsi vurulur, tətbiq daxilində açılır; DB + API + UI, E2E; native PDF açılışı cihazda yoxlanmayıb) |
 | FR-032 | İmtahan zalı: vaxtlı DİM formatlı sınaq | S | Server vaxtı, sonda nəticə | Hazır (API + UI, taymer) |
+| FR-113 | Bir neçə fəndən seçilən mövzularla qarışıq test (`/mix`; müdirin rəyi, 2026-12-22) | M | Tələbə ən azı 1, ən çox 50 mövzu seçir; hər mövzuya sual düşür; nəticədə mövzunun fənni görünür | Hazır (DB testi 47, vahid testlər, mock E2E "mix"); real serverdə yoxlanmayıb |
+| FR-114 | Səsli dərslər tətbiqin içində (karyeram-ders saytı, birdəfəlik bilet) | M | Yalnız daxil olmuş və razılıq vermiş tələbə; bilet 120 s və bir dəfəlik | Hazır (DB testləri 48, 49; saytın lokal testləri); real serverdə və telefonda yoxlanmayıb |
 
 ### Oxu zalı (canlı)
 
