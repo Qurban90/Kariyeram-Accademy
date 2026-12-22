@@ -64,7 +64,8 @@ npm run db:test
 
 ## Naviqasiya (ADR 0013)
 
-- Tətbiq beş tabla açılır (`apps/app/app/(tabs)/`, ADR 0013): Əsas (mövzu yolu), Fənlər (bilik xəritəsi), Sınaq, Təkrar, Profil. Bülleten və Paket marşrutları qalır, Profildən açılır. Beşdən çox tab olmaz; hər tabda ikon və bir sözlük etiket var (`src/components/TabBar.tsx`, sürüşən fon lövhəsi). Profil həm beşinci tabdır, həm də tab ekranlarının yuxarı sol küncündəki profil şəklindən açılır (`Screen avatar`).
+- Tətbiq beş tabla açılır (`apps/app/app/(tabs)/`, ADR 0013): Əsas, Fənlər (bilik xəritəsi), Sınaq, Təkrar, Profil.
+- Əsas ekran (ADR 0017, `src/components/home/`): digər tablardan fərqli olaraq baş hissəsi tünd göy səhnədir (imtahana qalan gün, hazırlıq, seriya, son 7 gün; yalnız oxunur). Səhnədən ilan kimi dönən mövzu yolu davam edir, fənərin şüası "Sən buradasan" mövzusuna düşür; altında tez keçidlər (Qarışıq test, Səsli dərslər, Səhvlərim, Oxu zalı). Öz qabığı var (`HomeShell`), `Screen` işlənmir; əlavə server sorğusu yoxdur. Bülleten və Paket marşrutları qalır, Profildən açılır. Beşdən çox tab olmaz; hər tabda ikon və bir sözlük etiket var (`src/components/TabBar.tsx`, sürüşən fon lövhəsi). Profil həm beşinci tabdır, həm də tab ekranlarının yuxarı sol küncündəki profil şəklindən açılır (`Screen avatar`).
 - Hər ekranda bir əsas əməl var və o, altda sabit durur (`StepDock`, `Dock`). "Növbəti addım"ı saf funksiya seçir (`src/lib/learning.ts`); rəqəmlər `progress` marşrutundan gəlir.
 - Test axını: `test/[session]` (üstdə qızılı zolaq `Screen top`; məşqdə cavabdan sonra rəy paneli, sınaqda palet və bitirmə təsdiqi) → `result/[session]` (bayram/sınaq nəticəsi) → `mistakes/[session]` (səhvlərə baxış). "Konspektdə oxu" keçidi `src/lib/konspekt.ts` ilə tapılır.
 - Geri dönməyən əməl (sınağı bitir, hesabı sil, ilk açılışdakı söz) `HoldButton` ilə basıb saxlamaqla təsdiqlənir.
@@ -90,7 +91,7 @@ Bu qaydalar səthi, şablon ekranların qarşısını alır. Yeni ekran və ya k
 
 ## Dizayn sistemi (dəyişmə, genişləndir)
 
-- Mənbə: `apps/app/src/theme.ts`. Bir işıqlı palitra (ADR 0013, krem-qızılı): krem fon, ağımtıl kart, tünd qəhvəyi mətn, qızılı başlıq zolağı (`band`). Palitra bir obyektdir: `colors` (köhnə `roomColors` adı silinib). Əsas düymə həmişə tünddür (`btn`); qızılı yalnız zolaq, irəliləyiş və seçimdir. Fənn rəngi: `subjectColor`.
+- Mənbə: `apps/app/src/theme.ts`. Bir işıqlı palitra (ADR 0017, loqo palitrası): ağa yaxın krem fon, ağ kart, loqonun tünd göyü ilə mətn və əsas düymə (`ivory`, `btn`), yumşaq sarı başlıq zolağı (`band`) və vurğu (`accent`). Qəhvəyi-qara yoxdur. Palitra bir obyektdir: `colors` (köhnə `roomColors` adı silinib). Sarı fənər işığıdır: yalnız zolaq, irəliləyiş, seçim və vurğu. Tünd göy səhnə (`hero*`, `onHero*`) yalnız Əsas ekranın baş hissəsidir. Fənn rəngi: `subjectColor`.
 - Komponentlər yalnız `apps/app/src/components/ui.tsx`-dən: `Screen` (`tab`, `dock`), `Section`, `Card`, `Group`, `ListRow`, `SelectRow`, `Sheet` (modal), `Button`, `Chip`, `Segmented`, `Field`, `Badge`, `Stat`, `Bar`, `StepDock`, `Dock`, `Empty`. Kart içində kart qoyma.
 - Figma faylı (tokenlər, komponentlər, altı ekran; ünvan və vəziyyət `docs/AI_HANDOFF.md`-də) koddan sonra gəlir: mənbə həmişə `theme.ts` və `ui.tsx`-dir.
 - Rəng: komponent daxilində `usePalette()`, stil cədvəli `useSheet(makeStyles)`. Sabit hex yazma.

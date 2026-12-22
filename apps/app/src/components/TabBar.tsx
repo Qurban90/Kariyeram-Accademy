@@ -1,6 +1,7 @@
 /**
  * Alt naviqasiya (beş tab, ADR 0013): hər tabda ikon və bir sözlük etiket. Hündürlük 66 + təhlükəsiz sahə,
- * hər hədəf ən azı 48×48. Seçilmiş tab rənglə yanaşı fon lövhəsi və qalın yazı ilə fərqlənir.
+ * hər hədəf ən azı 48×48. Seçilmiş tab rənglə yanaşı fon lövhəsi və qalın yazı ilə fərqlənir (ADR 0017: loqodakı kimi
+ * yumşaq sarı lövhədə tünd göy ikon və yazı, 11:1).
  * Aktiv tab dəyişdikdə fon lövhəsi yaylı şəkildə sürüşür, seçilmiş ikon isə qısa böyüyüb qayıdır (Reanimated CSS keçid blokları,
  * `Motion.tsx`). Uzun siyahıda aşağı sürüşəndə yığcam olur (`src/lib/tabBarMode.ts`).
  * "Sınaq" və "Təkrar" tabına uzun basanda qısayollar açılır (`src/lib/shortcuts.ts`).
@@ -135,7 +136,7 @@ export function TabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
               onPress={onPress} style={s.item}>
               <View style={s.pill}>
                 <RA.View key={on ? 'on' : 'off'} style={on ? { animationName: POP, animationDuration: '260ms', animationTimingFunction: 'ease-out' } : undefined}>
-                  <Icon name={tab.icon} size={22} color={on ? colors.goldBright : colors.ivoryFaint} strokeWidth={on ? 2.1 : 1.75} />
+                  <Icon name={tab.icon} size={22} color={on ? colors.onBand : colors.ivoryFaint} strokeWidth={on ? 2.1 : 1.75} />
                 </RA.View>
                 {count ? <View style={s.count}><Text style={s.countTxt}>{count > 99 ? '99+' : count}</Text></View> : null}
               </View>
@@ -164,9 +165,9 @@ const makeS = (colors: Palette) => StyleSheet.create({
   inner: { flexDirection: 'row', height: 66, maxWidth: 760, width: '100%', alignSelf: 'center', paddingHorizontal: space.sm },
   item: { flex: 1, minWidth: 48, alignItems: 'center', justifyContent: 'center', gap: 4 },
   pill: { width: PILL_W, height: PILL_H, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
-  pillSlide: { position: 'absolute', top: PILL_TOP, left: space.sm, width: PILL_W, height: PILL_H, borderRadius: radius.pill, backgroundColor: colors.goldWash },
+  pillSlide: { position: 'absolute', top: PILL_TOP, left: space.sm, width: PILL_W, height: PILL_H, borderRadius: radius.pill, backgroundColor: colors.band },
   label: { color: colors.ivoryFaint, fontSize: font.tiny, fontWeight: '500' },
-  labelOn: { color: colors.goldBright, fontWeight: '700' },
+  labelOn: { color: colors.ivory, fontWeight: '700' },
   count: { position: 'absolute', top: -4, right: 6, minWidth: 18, height: 18, paddingHorizontal: 4, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bad },
-  countTxt: { color: '#FFFFFF', fontSize: 12, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  countTxt: { color: colors.onBtn, fontSize: 12, fontWeight: '700', fontVariant: ['tabular-nums'] },
 })

@@ -429,6 +429,10 @@ async function mainFlow(ctx) {
     expect((await tid('tab-index').getAttribute('aria-selected')) === 'true', '"Əsas" tabı seçili deyil')
     const examLabel = await tid('exam-date').getAttribute('aria-label')
     expect(examLabel === t.home.examIn(60), `qarşılamada yazılan imtahan tarixi Əsasda görünmür: "${examLabel}"`)
+    // Əsas ekran (ADR 0017): yolun fənn keçidi və tez keçidlər; yeni hesabda bitmiş test yoxdur, "Səhvlərim" göstərilmir.
+    await tid(`door-${topicA.subject_id}`).waitFor()
+    await tid('quick-mix').waitFor()
+    expect(await tid('quick-mistakes').count() === 0, 'bitmiş test olmadan "Səhvlərim" keçidi göstərildi')
     await tid('tab-subjects').click()
     await tid('subject-informatika').waitFor()
     await tid('subject-qanun').waitFor()
