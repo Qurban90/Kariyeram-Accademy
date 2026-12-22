@@ -3,7 +3,7 @@
  * həmin vaxt yüklənir, yəni video gözləmə müddətini uzatmır, onu doldurur. Səssizdir və başqa tətbiqin musiqisini dayandırmır.
  */
 import { useEffect, useState } from 'react'
-import { Pressable, StyleSheet } from 'react-native'
+import { Image, Pressable, StyleSheet } from 'react-native'
 import Animated from 'react-native-reanimated'
 import { t } from '../i18n/az'
 import { crumb } from '../lib/diag'
@@ -16,6 +16,7 @@ export function IntroPlayer({ video, onDone }: { video: VideoLib; onDone: () => 
   const { VideoView, useVideoPlayer } = video
   const [phase, setPhase] = useState<IntroPhase>('waiting')
   const [canSkip, setCanSkip] = useState(false)
+  const [started, setStarted] = useState(false)
   const player = useVideoPlayer(require('../../assets/intro.mp4') as number, (p) => {
     p.loop = false
     p.muted = true
@@ -31,7 +32,7 @@ export function IntroPlayer({ video, onDone }: { video: VideoLib; onDone: () => 
 
   useEffect(() => {
     const subs = [
-      player.addListener('playingChange', ({ isPlaying }) => { if (isPlaying) setPhase((p) => introNext(p, 'started', false)) }),
+      player.addListener('playingChange', ({ isPlaying }) => { if (isPlaying) { setStarted(true); setPhase((p) => introNext(p, 'started', false)) } }),
       player.addListener('playToEnd', () => setPhase((p) => introNext(p, 'ended', false))),
       player.addListener('statusChange', ({ status }) => { if (status === 'error') { crumb('intro_fail'); setPhase((p) => introNext(p, 'failed', false)) } }),
     ]
@@ -54,12 +55,18 @@ export function IntroPlayer({ video, onDone }: { video: VideoLib; onDone: () => 
   }, [phase, player, onDone])
 
   const leaving = phase === 'leaving'
+  const still = leaving && started
   return (
     <Animated.View testID="intro" accessibilityViewIsModal pointerEvents={leaving ? 'none' : 'auto'}
-      style={[st.root, { opacity: leaving ? 0 : 1, transitionProperty: 'opacity', transitionDuration: FADE_MS }]}>
-      {/* `textureView`: Android-in defolt səthi (SurfaceView) şəffaflaşmır, örtük kəsilərək yox olardı. */}
-      <VideoView player={player} style={st.fill} contentFit="cover" nativeControls={false} surfaceType="textureView"
-        useExoShutter={false} allowsPictureInPicture={false} />
+      style={[st.root, still && st.clear, { opacity: leaving ? 0 : 1, transitionProperty: 'opacity', transitionDuration: FADE_MS }]}>
+      {still ? null : (
+        <VideoView player={player} style={st.fill} contentFit="cover" nativeControls={false} surfaceType="textureView"
+          useExoShutter={false} allowsPictureInPicture={false} />
+      )}
+      {/* Android video səthini şəffaflaşdırmır, qaraldır (ağ loqo → qara ekran → tətbiq). Ona görə sonda videonun yerinə
+          onun son kadrının şəkli durur və şəffaflaşan odur. Şəkil əvvəldən, görünmədən yüklənir ki, keçiddə gecikməsin. */}
+      <Image source={require('../../assets/intro-last.png') as number} resizeMode="cover" fadeDuration={0}
+        style={[st.fill, { opacity: still ? 1 : 0 }]} accessibilityElementsHidden importantForAccessibility="no" />
       <Pressable testID="intro-skip" style={st.fill} onPress={() => send('tap')}
         accessibilityRole="button" accessibilityLabel={canSkip ? t.common.skip : t.brand} />
     </Animated.View>
@@ -71,4 +78,5 @@ const st = StyleSheet.create({
   fill: { ...StyleSheet.absoluteFill, width: '100%', height: '100%' },
   // Video hazır olana qədər sistem splash-ı ilə eyni rəng görünür.
   root: { ...StyleSheet.absoluteFill, backgroundColor: INTRO_BG },
+  clear: { backgroundColor: 'transparent' },
 })
