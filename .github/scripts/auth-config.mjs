@@ -10,6 +10,8 @@ const otp = readFileSync('supabase/templates/otp.html', 'utf8')
 const emailChange = readFileSync('supabase/templates/email_change.html', 'utf8')
 // Parol qoyma/dəyişmə (`supabase.auth.reauthenticate()`, app/settings/password.tsx): standart ingiliscə məktub getməsin (D-406).
 const reauth = readFileSync('supabase/templates/reauth.html', 'utf8')
+// Parol qoyulandan və ya dəyişəndən sonra xəbərdarlıq məktubu (ADR 0018): hesab sahibi başqasının dəyişikliyindən xəbər tutur.
+const passwordChanged = readFileSync('supabase/templates/password_changed.html', 'utf8')
 const body = {
   external_email_enabled: true,
   mailer_autoconfirm: false,
@@ -25,10 +27,20 @@ const body = {
   mailer_templates_reauthentication_content: reauth,
   mfa_totp_enroll_enabled: true,
   mfa_totp_verify_enabled: true,
-  // Dalğa 3 (H4, ADR 0012): ixtiyari parol. Açar adları Management API arayışından (v1-update-auth-service-config) götürülüb; real layihədə hələ yoxlanmayıb: deploydan sonra GET ilə müqayisə (docs/DEPLOYMENT.md).
-  password_min_length: 8,
+  // Parol (ADR 0012, 0018). Açar adları Management API-nin rəsmi OpenAPI sənədindəndir (api.supabase.com/api/v1-json, 2026-12-22).
+  // Minimum yalnız parol QOYANDA yoxlanır: köhnə 8 simvolluq parolla giriş işləyir. Klient qaydası: apps/app/src/lib/passwordPolicy.ts.
+  password_min_length: 10,
   password_required_characters: 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ:0123456789',
   security_update_password_require_reauthentication: true,
+  mailer_notifications_password_changed_enabled: true,
+  mailer_subjects_password_changed_notification: 'Karyeram Accademy: parolunuz dəyişdi',
+  mailer_templates_password_changed_notification_content: passwordChanged,
+  // IP üzrə həddlər (5 dəqiqədə), Supabase-in standart dəyərləri: paneldə artırılsa deploy geri qaytarır. Parolla giriş (`/token`)
+  // `rate_limit_token_refresh` həddinə düşür; o, token yeniləmə ilə ortaqdır və mobil operatorda çox abunəçi bir IP-dən çıxır,
+  // ona görə azaldılmır (azaltmaq hamını hesabdan çıxara bilər).
+  rate_limit_otp: 30,
+  rate_limit_verify: 30,
+  rate_limit_token_refresh: 150,
 }
 if (SITE_URL) body.site_url = SITE_URL
 if (SMTP_HOST && SMTP_USER && SMTP_PASS) {

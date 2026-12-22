@@ -1,12 +1,13 @@
 /**
  * Parolsuz giriş: telefon (SMS OTP) və ya e-poçt (6 rəqəmli kod). Hər ikisi Supabase Auth (GoTrue) ilə.
  * Yeni istifadəçi avtomatik yaradılır; profil DB trigger-i ilə qurulur.
- * Parolla giriş ikinci variantdır (H4); yeni hesab yalnız kodla açılır.
+ * Parolla giriş ikinci variantdır (H4); yeni hesab yalnız kodla açılır. "Parolu unutmusan?": kodla giriş, sonra /set-password.
+ * Yanlış paroldan sonra artan gözləmə (`passwordLock.ts`) UX qatıdır; xəta mətni hesabın olub-olmadığını bildirmir (ADR 0018).
  */
 import { LegalLinks } from '../src/components/LegalLinks'
 import { isEmail, normalizeAzPhone } from '@karyeram/core/src/phone.ts'
-import { useLocalSearchParams } from 'expo-router'
-import { useEffect, useRef, useState } from 'react'
+import { useFocusEffect, useLocalSearchParams } from 'expo-router'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { Logo } from '../src/components/Brand'
 import { Button, ErrorBox, Field, H, OtpInput, P, Screen, Segmented } from '../src/components/ui'
@@ -16,6 +17,8 @@ import { config } from '../src/config'
 import { ApiFailure, api } from '../src/lib/api'
 import { markWelcomeSeen } from '../src/lib/guest'
 import { readLastAuth, saveLastAuth } from '../src/lib/lastAuth'
+import { markPasswordSet, setPasswordReset } from '../src/lib/passwordGate'
+import { NO_LOCK, afterFailure, readLock, saveLock, secondsLeft, type LockState } from '../src/lib/passwordLock'
 import { passwordSignIn } from '../src/lib/settings'
 import { supabase } from '../src/lib/supabase'
 import { font, space } from '../src/theme'
@@ -51,6 +54,23 @@ export default function SignIn() {
   const timer = useRef<ReturnType<typeof setInterval> | null>(null)
   const [last, setLast] = useState<Method | null>(null)
   const touched = useRef(false)
+  const [forgot, setForgot] = useState(false)
+  const [lock, setLock] = useState<LockState>(NO_LOCK)
+  const [now, setNow] = useState(Date.now)
+  const wait = secondsLeft(lock, now)
+
+  useEffect(() => {
+    let alive = true
+    void readLock().then((l) => { if (alive) { setLock(l); setNow(Date.now()) } })
+    return () => { alive = false }
+  }, [])
+  useEffect(() => {
+    if (wait <= 0) return
+    const id = setTimeout(() => setNow(Date.now()), 1000)
+    return () => clearTimeout(id)
+  }, [wait, now])
+  // Ekrandan çıxanda parol yaddaşda qalmasın.
+  useFocusEffect(useCallback(() => () => setPassword(''), []))
 
   useEffect(() => () => { if (timer.current) clearInterval(timer.current) }, [])
   // Son giriş üsulu: nişan göstərilir və tələbə hələ seçməyibsə ekran o üsulla açılır.
@@ -103,8 +123,10 @@ export default function SignIn() {
       ? { phone: sentTo, token: clean, type: 'sms' as const }
       : { email: sentTo, token: clean, type: 'email' as const }
     crumb('otp_verify_start')
+    // Sessiya hadisəsi bu cavabdan tez gəlir: "parolu unutdum" niyyəti əvvəlcədən qeyd olunur.
+    setPasswordReset(forgot)
     const { error: e } = await supabase.auth.verifyOtp(params)
-    if (e) { crumb('otp_verify_fail', e.status ?? ''); setBusy(false); setError(authErrorText(e)); return }
+    if (e) { setPasswordReset(false); crumb('otp_verify_fail', e.status ?? ''); setBusy(false); setError(authErrorText(e)); return }
     crumb('otp_verify_ok')
     await saveLastAuth(method)
     // Mövcud hesab çıxış etdikdən sonra qarşılama axınına düşməsin.
@@ -116,16 +138,26 @@ export default function SignIn() {
   }
 
   const signInPw = async () => {
-    if (busy) return
+    if (busy || wait > 0) return
     const tg = target()
     if (!tg || password.length === 0) return
     setBusy(true); setError(null)
     crumb('pw_signin_start')
     try {
-      await passwordSignIn(tg, password)
+      const uid = await passwordSignIn(tg, password)
+      setPassword('')
+      setLock(NO_LOCK)
+      void saveLock(NO_LOCK)
+      // Bu hesabda parol var: Gate serverdən soruşmur.
+      if (uid) void markPasswordSet(uid)
     } catch (e) {
       if (e instanceof ApiFailure) {
         crumb('pw_signin_fail', e.status)
+        if (e.code === 'invalid_credentials') {
+          const l = afterFailure(lock, Date.now())
+          setLock(l); setNow(Date.now())
+          void saveLock(l)
+        }
         setError(e.code === 'invalid_credentials' ? e.message : authErrorText({ status: e.status, code: e.code, message: e.message }))
       } else {
         crumb('pw_signin_fail', '')
@@ -176,20 +208,22 @@ export default function SignIn() {
               )}
               {mode === 'code' ? (
                 <>
+                  {forgot ? <P testID="forgot-lead">{t.pw.forgotLead}</P> : null}
                   <ErrorBox message={error} />
                   <Button testID="send-code" label={t.auth.sendCode} onPress={send} loading={busy} />
-                  <Button small variant="quiet" testID="use-password" label={t.pw.useInstead} onPress={() => { setMode('password'); setError(null) }} />
+                  <Button small variant="quiet" testID="use-password" label={t.pw.useInstead} onPress={() => { setMode('password'); setForgot(false); setError(null) }} />
                   <LegalLinks lead={t.auth.privacyNote} />
                 </>
               ) : (
                 <>
                   <Field testID="password" label={t.pw.label} value={password} onChangeText={setPassword}
-                    secureTextEntry autoComplete="current-password" textContentType="password" autoCapitalize="none" autoCorrect={false}
+                    secureTextEntry autoComplete="current-password" textContentType="password" autoCapitalize="none" autoCorrect={false} spellCheck={false}
                     onSubmitEditing={signInPw} returnKeyType="go" />
-                  <ErrorBox message={error} />
-                  <Button testID="password-sign-in" label={t.pw.signIn} onPress={signInPw} loading={busy} disabled={password.length === 0} />
-                  <Button small variant="quiet" testID="use-code" label={t.pw.useCode} onPress={() => { setMode('code'); setError(null); setPassword('') }} />
-                  <P dim small>{t.pw.forgot}</P>
+                  <ErrorBox message={wait > 0 ? t.pw.locked : error} />
+                  <Button testID="password-sign-in" label={wait > 0 ? t.pw.wait(wait) : t.pw.signIn} onPress={signInPw} loading={busy} disabled={password.length === 0 || wait > 0} />
+                  <Button small={wait === 0} variant={wait > 0 ? 'ghost' : 'quiet'} testID="use-code" label={t.pw.useCode} onPress={() => { setMode('code'); setError(null); setPassword('') }} />
+                  <Button small variant="quiet" testID="forgot-password" label={t.pw.forgot} onPress={() => { setMode('code'); setForgot(true); setError(null); setPassword('') }} />
+                  <P dim small>{t.pw.newByCode}</P>
                 </>
               )}
             </>

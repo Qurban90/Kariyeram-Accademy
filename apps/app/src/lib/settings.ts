@@ -1,6 +1,6 @@
 /**
  * Ayarlar məlumat qatı (CONTRACTS-WAVE-3, bölmə 5.3 "T9", 6, 10): profil adı və istifadəçi adı, məxfilik, bildiriş
- * ayarları, avatar, hesab təhlükəsizliyi, ixtiyari parol (H4), lokal seriya xatırlatması, çıxış.
+ * ayarları, avatar, hesab təhlükəsizliyi, parol (ADR 0018), lokal seriya xatırlatması, çıxış.
  *
  * Native modullar (şəkil seçici, şəkil kiçiltmə, lokal bildiriş) çağırış anında və qorunaraq yüklənir (H6,
  * `haptics.ts` nümunəsi): modul binarda yoxdursa funksiya işləmir, tətbiq dayanmır. Düyməni göstərməzdən əvvəl
@@ -10,6 +10,8 @@ import { useQuery } from '@tanstack/react-query'
 import { Platform } from 'react-native'
 import { ApiFailure, call } from './api'
 import { DIAG_KEY, HOOKS_KEY } from './guest'
+import { isBreached } from './passwordBreach'
+import { checkPassword, type PersonalInfo } from './passwordPolicy'
 import { queryClient } from './queryClient'
 import type { NotifyPrefs, Settings, Stats } from './social'
 import { secureStorage } from './storage'
@@ -80,6 +82,8 @@ export const settingsApi = {
   removeAvatar: () => call<{ avatar_url: null }>('settings/avatar/remove', {}),
   /** E-poçt və telefon maskalıdır; `has_password` "Parol təyin et" və "Parolu dəyiş" arasında seçim üçündür. */
   security: () => call<AccountSecurity>('account/security', {}),
+  /** Sızmış parol yoxlaması: SHA-1 heşinin YALNIZ ilk 5 simvolu gedir (`passwordBreach.ts`). `null`: xidmət cavab vermədi. */
+  passwordRange: (prefix: string) => call<{ range: string | null }>('account/password-check', { prefix }),
 }
 
 export const settingsKey = ['settings'] as const
@@ -248,7 +252,7 @@ export async function cancelReminders(): Promise<void> {
   try { await load<NotifLib>('expo-notifications')?.cancelAllScheduledNotificationsAsync() } catch { /* mütləq deyil */ }
 }
 
-// ---- Parol (H4: Supabase Auth-un öz çağırışları, Edge marşrutu yoxdur) ----
+// ---- Parol (H4, ADR 0018: Supabase Auth-un öz çağırışları; qayda `passwordPolicy.ts`-dədir) ----
 
 type AuthErrorLike = { code?: string | null; status?: number | null; name?: string | null; message?: string | null }
 
@@ -259,42 +263,44 @@ export function authFailure(e: AuthErrorLike): ApiFailure {
   return new ApiFailure(typeof e.code === 'string' && e.code ? e.code : 'auth_error', status)
 }
 
-/** Parol qaydasının yeganə mənbəyi (Auth ayarı ilə eyni). Uzunluq kod nöqtəsi ilə sayılır. */
-export const PASSWORD_MIN_LENGTH = 8
-
-/**
- * Qaydaların hər biri ayrıca (UI siyahısı üçün: "8 simvol", "hərf", "rəqəm"). `checkPassword` də bundan qurulur,
- * ona görə UI regex-ləri təkrar yazmamalıdır.
- */
-export function passwordRules(pw: string): { length: boolean; letter: boolean; digit: boolean } {
-  return { length: [...pw].length >= PASSWORD_MIN_LENGTH, letter: /\p{L}/u.test(pw), digit: /\p{N}/u.test(pw) }
-}
-
-/** Klientdə ilkin yoxlama (Auth ayarı ilə eyni): ən azı 8 simvol, hərf və rəqəm. Uyğundursa null. */
-export function checkPassword(p: string): 'weak_password' | null {
-  const r = passwordRules(p)
-  return r.length && r.letter && r.digit ? null : 'weak_password'
-}
-
-/** Addım 1: e-poçta (və ya SMS) təsdiq kodu göndərilir. */
+/** E-poçta (və ya SMS) təsdiq kodu göndərilir (`nonce`). */
 export async function requestReauth(): Promise<void> {
   const { error } = await supabase.auth.reauthenticate()
   if (error) throw authFailure(error)
 }
 
-/** Addım 2: istifadəçinin yazdığı kod (`nonce`) ilə yeni parol. Zəif parol serverə getmir. */
-export async function setPassword(password: string, nonce: string): Promise<void> {
-  if (checkPassword(password)) throw new ApiFailure('weak_password', 422)
-  const { error } = await supabase.auth.updateUser({ password, nonce })
+/**
+ * Parol qoymaq və ya dəyişmək (ADR 0018). Sıra: lokal qaydalar (`weak_password`) → sızmış parol yoxlaması (`pwned_password`;
+ * serverə heşin yalnız 5 simvolu gedir, xidmət cavab verməsə keçir) → GoTrue → digər cihazların sessiyaları bağlanır.
+ * `nonce`: təsdiq kodu. Sessiya 24 saatdan təzədirsə server onu istəmir; köhnədirsə `reauthentication_needed` atılır.
+ * `othersSignedOut: false`: parol dəyişib, amma digər cihazlardan çıxış təsdiqlənməyib.
+ */
+export async function setPassword(password: string, nonce?: string, personal: PersonalInfo = {}): Promise<{ othersSignedOut: boolean }> {
+  if (checkPassword(password, personal)) throw new ApiFailure('weak_password', 422)
+  if (await isBreached(password, settingsApi.passwordRange)) throw new ApiFailure('pwned_password', 422)
+  const { error } = await supabase.auth.updateUser(nonce ? { password, nonce } : { password })
   if (error) throw authFailure(error)
+  // Parol artıq dəyişib: buradakı xəta onu uğursuz göstərməməlidir. (GoTrue özü də digər sessiyaları bağlayır; bu, təsdiqdir.)
+  const out = await supabase.auth.signOut({ scope: 'others' }).catch((e: unknown) => ({ error: e }))
+  return { othersSignedOut: !out.error }
 }
 
-/** Parolla giriş. Sonrakı axın OTP girişi ilə eynidir (Gate: `device/claim`, razılıq). Səhv → `invalid_credentials`. */
-export async function passwordSignIn(id: { email: string } | { phone: string }, password: string): Promise<void> {
-  const { error } = 'email' in id
+/** Parolla girişdə hesabın olub-olmadığını (və dayandırıldığını) bildirən kodlar: hamısı eyni `invalid_credentials` görünür. */
+const REVEALING = new Set(['user_banned', 'user_not_found', 'email_not_confirmed', 'phone_not_confirmed', 'validation_failed'])
+
+/**
+ * Parolla giriş; istifadəçi ID-sini qaytarır. Parol qaydası burada YOXLANMIR (köhnə 8 simvolluq parol işləyir). Sonrakı axın OTP
+ * girişi ilə eynidir (Gate: `device/claim`, razılıq). Səhv → `invalid_credentials`.
+ */
+export async function passwordSignIn(id: { email: string } | { phone: string }, password: string): Promise<string | null> {
+  const { data, error } = 'email' in id
     ? await supabase.auth.signInWithPassword({ email: id.email, password })
     : await supabase.auth.signInWithPassword({ phone: id.phone, password })
-  if (error) throw authFailure(error)
+  if (error) {
+    const f = authFailure(error)
+    throw REVEALING.has(f.code) ? new ApiFailure('invalid_credentials', 400) : f
+  }
+  return data.user?.id ?? null
 }
 
 // ---- Çıxış ----

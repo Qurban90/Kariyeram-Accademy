@@ -23,7 +23,7 @@ Onlayn hazırlıq kursları quru siyahılardan ibarətdir (video, fayl, test), t
 
 ## 3. Fərziyyələr (cavab gələnə qədər təhlükəsiz seçim)
 
-- A-1: Qeydiyyat parolsuzdur: e-poçt OTP və telefon SMS OTP. Dalğa 3-dən (H4, ADR 0012) Ayarlarda ixtiyari parol qoymaq və girişdə "kod və ya parol" seçmək olur; OTP qalır. Bir hesaba hər ikisi bağlana bilər. (Müdir: "həm telefon, həm e-poçt".)
+- A-1: Hesab parolsuz açılır: e-poçt OTP və telefon SMS OTP; razılıqdan sonra parol qoymaq məcburi addımdır (ADR 0018). Girişdə "kod və ya parol" seçilir; OTP qalır. Parolu olmayan köhnə hesaba təklif olunur ("Sonra", 7 gün). Bir hesaba hər ikisi bağlana bilər. (Müdir: "həm telefon, həm e-poçt".)
 - A-2: SMS provayderi Supabase Auth-un dəstəklədiyi provayderlərdən biri olacaq (Twilio/Vonage/MessageBird). Lokalda sabit test kodu.
 - A-3: Canlı video LiveKit (Cloud və ya öz server). Zoom/Meet SDK lisenziyası tələb olunmur.
 - A-4: İlk hədəf auditoriya 18+ (dövlət qulluğu, magistratura). Yetkinlik yaşına çatmayanlar üçün qeydiyyat bloklanır, valideyn rejimi sonra.
@@ -143,7 +143,7 @@ Prioritet: M (Must), S (Should), C (Could).
 | FR-096 | Avatar: şəkil seçimi, serverdə yoxlama və metadata silinməsi | S | JPEG ≤ 256 KB, 128..1024 px, kvadrata yaxın; EXIF/GPS/XMP/COM serverdə atılır; təsadüfi ad; ictimai ünvan; köhnə fayl silinir; dəqiqədə 2, gündə 10 | Server hazır (vahid testlər; real Storage-də yükləmə işə salınmayıb); UI və native modul (`expo-image-picker`) B/orkestrator |
 | FR-097 | Məxfilik: qapalı profil, nailiyyətlərin bülletendə görünməsi | M | Defolt açıq (Q4), mövcud hesablar da; dəyişiklik dərhal | Ayar serverdə hazır (S1); tətbiqi (görünmə matrisi) S3/S4-də |
 | FR-098 | Bildiriş ayarları serverdə (like, şərh, dostluq sorğusu, seriya xatırlatması, saat 0..23) | S | Naməlum açar atılır, tip yoxlanır, birləşdirmə | Server hazır (S1); lokal xatırlatma klientdədir (telefonda yoxlanmayıb) |
-| FR-099 | Hesab təhlükəsizliyi və ixtiyari parol (H4) | S | `account/security`: parol var/yox, maskalı e-poçt/telefon; parol min 8, hərf + rəqəm, dəyişmə təzə kodla (24 saatdan köhnə sessiyada server tələbi, R-20); qeydiyyat yalnız OTP | Server hazır (S1, lokal `config.toml`); istehsal Auth ayarı deploydan əvvəl (DEPLOYMENT.md); real Auth ilə inteqrasiya işə salınmayıb |
+| FR-099 | Hesab təhlükəsizliyi və parol (H4, ADR 0018) | S | Yeni hesabda parol addımı atlanmır, yarımçıq qalsa həmin yerə qayıdır; server cavab verməsə istifadəçi bloklanmır. Qayda: ≥ 10 simvol, ≤ 72 bayt, latın hərfi + rəqəm, şəxsi məlumat, ardıcıllıq və məşhur parol yox; sızmış parol yoxlaması (`account/password-check`, yalnız heşin 5 simvolu). Dəyişəndə digər sessiyalar bağlanır, məktub gedir. Girişdə 5 yanlış cəhddən sonra artan gözləmə, "Parolu unutmusan?" kodla. `account/security`: parol var/yox, maskalı e-poçt/telefon | Kod hazır; vitest və mock E2E (`password`). İstehsal: Edge və Auth ayarı deploy gözləyir; real Auth ilə inteqrasiya işə salınmayıb |
 
 ### Müəllim və admin
 

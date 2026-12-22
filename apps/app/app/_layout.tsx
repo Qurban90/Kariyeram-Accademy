@@ -21,7 +21,8 @@ import { OfflineBanner } from '../src/components/OfflineBanner'
 import { crumb, installCrashCapture, useCrash } from '../src/lib/diag'
 import { WELCOME_KEY, markWelcomeSeen } from '../src/lib/guest'
 import { setNavSegment } from '../src/lib/nav'
-import { signOutEverywhere } from '../src/lib/settings'
+import { attachPasswordGate, checkPasswordOnServer, gateMode, needsCheck, usePasswordGate } from '../src/lib/passwordGate'
+import { settingsApi, signOutEverywhere } from '../src/lib/settings'
 import { secureStorage } from '../src/lib/storage'
 import { colors } from '../src/theme'
 
@@ -32,6 +33,8 @@ crumb('app_start')
 const PUBLIC = new Set(['sign-in', 'welcome'])
 // Hər kəsə açıq səhifələr (girişli və girişsiz): Google Play tələbi ilə hesab silmə səhifəsi.
 const OPEN = new Set(['account-delete', 'legal'])
+// Məcburi parol addımında da açıq qalan bölmələr: addımın özü, yenilənmiş şərtlər və hesab silmə (Ayarlar).
+const PW_ALLOWED = new Set(['set-password', 'onboarding', 'settings'])
 // Kök naviqasiya yığınının ortaq parametrləri (başlıqsız, tünd fon, sağdan keçid).
 const STACK_OPTIONS = { headerShown: false, contentStyle: { backgroundColor: colors.board }, animation: 'slide_from_right' } as const
 
@@ -43,7 +46,7 @@ function GateLoading() {
   return <Screen><Loading /></Screen>
 }
 
-/** Marşrut qoruyucusu: sessiya → razılıq → məktəb. */
+/** Marşrut qoruyucusu: sessiya → razılıq → parol (ADR 0018) → məktəb. */
 function Gate() {
   const { ready, session, profile, profileError, refreshProfile, signOut } = useAuth()
   // Sessiya dəyişəndə (giriş, token yenilənməsi) MFA səviyyəsi yenidən yoxlanır.
@@ -83,11 +86,29 @@ function Gate() {
     setWelcomeSeen(true)
   }, [!!session, !!profile?.onboarded_at, welcomeSeen])
 
+  // Parol addımı: cihazdakı qeyd oxunur, lazımdırsa server arxa planda bir dəfə soruşulur (açılış onu gözləmir).
+  const pw = usePasswordGate()
+  const uid = session?.user.id ?? null
+  useEffect(() => { if (uid) void attachPasswordGate(uid) }, [uid])
+  const onboarded = !!profile?.onboarded_at
+  useEffect(() => {
+    if (uid && uid === pw.uid && onboarded && needsCheck(pw, Date.now())) void checkPasswordOnServer(() => settingsApi.security())
+  }, [uid, onboarded, pw])
+  const pwLoading = !!uid && (pw.uid !== uid || !pw.loaded)
+  const pwMode = onboarded && !pwLoading ? gateMode(pw, session?.user.created_at, Date.now()) : null
+  // Server cavabı gec gələ bilər: başlanmış test və ya dərs yarımçıq kəsilmir, addım tablara qayıdanda (və girişdən dərhal sonra)
+  // açılır. Bu cihazda qeydiyyatdan keçən hesabda (`pending`) isə cavab gözlənilmir: heç bir ekran addımdan əvvəl açılmır.
+  const pwEntry = first === '(tabs)' || PUBLIC.has(first)
+  const pwForced = pwMode === 'required' && (pw.pending || pwEntry) && !PW_ALLOWED.has(first)
+  const pwAsk = pwForced || (!!pwMode && pwEntry)
+
   useEffect(() => {
     if (!ready || OPEN.has(first)) return
     let want: string | null = null
     if (!session) { if (welcomeSeen !== null && !PUBLIC.has(first)) want = welcomeSeen ? '/sign-in' : '/welcome' }
     else if (profile && !profile.onboarded_at) { if (first !== 'onboarding') want = '/onboarding' }
+    else if (profile && pwLoading) return
+    else if (profile && pwAsk) want = '/set-password'
     else if (profile && PUBLIC.has(first)) want = '/'
     if (!want) return
     // Android-də react-native-screens fragment yarışının qarşısını almaq üçün replace render commit-indən sonra gedir.
@@ -96,7 +117,7 @@ function Gate() {
       try { router.replace(want!) } catch { /* naviqasiya xətası tətbiqi bağlamasın */ }
     }, 30)
     return () => clearTimeout(id)
-  }, [ready, session, profile, first, welcomeSeen])
+  }, [ready, session, profile, first, welcomeSeen, pwLoading, pwAsk])
 
   // Google Play: hesab silmə səhifəsi texniki iş, yeniləmə tələbi, MFA təsdiqi və profil yüklənməsindən asılı olmayaraq açılır; səhifə giriş tələb edən sorğu göndərmir.
   if (OPEN.has(first)) return <Stack screenOptions={STACK_OPTIONS} />
@@ -124,11 +145,12 @@ function Gate() {
     )
   }
   if (!session && welcomeSeen === null) return <GateLoading />
+  if (onboarded && pwLoading) return <GateLoading />
   // Marşrut hədəflə uyğun deyilsə Stack qurulmur: səhv ekranın bir anlıq açılıb bağlanması (və Android-də
   // screens fragment çöküşü) baş vermir. Yönləndirmə yuxarıdaki effect-dədir.
   const routeOk = !session
     ? PUBLIC.has(first)
-    : !!profile && (!profile.onboarded_at ? first === 'onboarding' : !PUBLIC.has(first))
+    : !!profile && (!profile.onboarded_at ? first === 'onboarding' : !PUBLIC.has(first) && !pwForced)
   if (!routeOk) return <GateLoading />
   return <Stack screenOptions={STACK_OPTIONS} />
 }

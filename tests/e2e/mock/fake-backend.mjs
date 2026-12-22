@@ -15,7 +15,8 @@
  *    süzgəclər (eq/neq/gt/gte/lt/lte/in/is) tətbiq olunur, naməlum operator/sütun xətadır, `.single()` (vnd.pgrst.object)
  *    0 və ya >1 sətirdə real PostgREST kimi 406 PGRST116 verir. postgrest-js 2.x `maybeSingle()` GET-də bu başlığı
  *    göndərmir (massivi klientdə yoxlayır), ona görə `maybeSingle` üçün xüsusi hal yoxdur.
- *  - GoTrue: OTP (sms/email), parol, refresh token rotasiyası, `logout` (scope: global/local/others) access VƏ refresh
+ *  - GoTrue: OTP (sms/email), parol (`PUT /user`: 10+ simvol, 72 bayt, hərf+rəqəm, `same_password`, 24 saatdan köhnə sessiyada
+ *    `reauthentication_needed`; dəyişəndə digər sessiyalar bağlanır), refresh token rotasiyası, `logout` (scope: global/local/others) access VƏ refresh
  *    tokenlərini ləğv edir. REST JWT-ni real PostgREST kimi yalnız imza/müddətə görə qəbul edir (sessiyanı bilmir).
  *  - CORS: Edge API real `http.ts` kimi sabit başlıq siyahısı və yalnız icazəli origin (statik serverin ünvanı) üçün ACAO;
  *    REST/Auth Supabase şlüzünün (Kong `cors` plugin-i, `headers` verilmədikdə sorğu başlıqlarını əks etdirir) davranışı.
@@ -23,8 +24,8 @@
  * Bu, real serveri, RLS-i, SQL funksiyalarını YOXLAMIR: yalnız klientin gözlədiyi cavab formalarını təqlid edir.
  * Formalar `apps/app/src/lib/api.ts`, `queries.ts`, `social.ts`, `settings.ts` tiplərindən götürülüb.
  */
-import { randomUUID } from 'node:crypto'
-import { DEMO_PASSWORD_USER, QUESTIONS, SUBJECTS, TOPICS } from './demo-data.mjs'
+import { createHash, randomUUID } from 'node:crypto'
+import { DEMO_OLD_USER, DEMO_PASSWORDS, DEMO_PASSWORD_USER, QUESTIONS, SUBJECTS, TOPICS } from './demo-data.mjs'
 
 export const FAKE_SUPABASE_URL = 'https://demo-e2e.supabase.invalid'
 /** Saxta anon açar (sir deyil; yalnız build zamanı EXPO_PUBLIC_SUPABASE_ANON_KEY kimi verilir). */
@@ -242,7 +243,13 @@ export class FakeBackend {
     this.broken = new Map()
     /** Edge API çağırışlarının jurnalı (ardıcıllıq yoxlamaları üçün). */
     this.calls = []
+    /** 24 saatdan köhnə sayılan sessiyalar (sid) və təsdiq kodu göndərilmiş istifadəçilər (`GET /reauthenticate`). */
+    this.staleSessions = new Set()
+    this.reauthSent = new Set()
+    /** `account/password-check`-ə gələn gövdələr OLDUĞU KİMİ (test: yalnız 5 hex simvol gedir). */
+    this.passwordChecks = []
     if (DEMO_PASSWORD_USER) this.seedPasswordUser(DEMO_PASSWORD_USER)
+    this.seedPasswordUser(DEMO_OLD_USER)
   }
 
   // ---- Xəta yolu üçün idarə ----
@@ -253,6 +260,10 @@ export class FakeBackend {
   /** Server tərəfində access tokenləri etibarsız edir (refresh qalır): klient 401 → yeniləmə → təkrar etməlidir. */
   expireAccessTokens(userId) {
     for (const [tok, s] of this.tokens) if (s.userId === userId) this.tokens.delete(tok)
+  }
+  /** İstifadəçinin bütün sessiyaları 24 saatdan köhnə sayılır: parol üçün təsdiq kodu lazımdır. */
+  ageSessions(userId) {
+    for (const s of this.tokens.values()) if (s.userId === userId) this.staleSessions.add(s.sid)
   }
   /** Bütün sessiyalar ləğv (access + refresh): klient yeniləyə bilmir → çıxış. */
   revokeAllSessions(userId) {
@@ -315,10 +326,11 @@ export class FakeBackend {
     return u
   }
 
-  /** Parollu demo hesab (e-poçt): razılıq verilib, tur bitib; parolla giriş yolunu yoxlamaq üçün. */
-  seedPasswordUser({ email, password, name }) {
+  /** Demo hesab (e-poçt): razılıq verilib, tur bitib. `password: null` = parolsuz, `since` = hesabın açılma vaxtı. */
+  seedPasswordUser({ email, password, name, since }) {
     const u = this.ensureUser(null, email)
-    u.password = password
+    if (password) u.password = password
+    if (since) u.created_at = since
     const p = this.profiles.get(u.id)
     p.display_name = name
     p.onboarded_at = iso(); p.onboarding_done_at = iso(); p.tour_done_at = iso()
@@ -373,6 +385,34 @@ export class FakeBackend {
     if (path === '/user' && method === 'GET') {
       const u = this.userFromAuth(headers)
       if (!u) return [401, { code: 401, error_code: 'bad_jwt', msg: 'invalid JWT' }]
+      const { password, ...pub } = u
+      return [200, pub]
+    }
+    if (path === '/reauthenticate' && method === 'GET') {
+      const u = this.userFromAuth(headers)
+      if (!u) return [401, { code: 401, error_code: 'bad_jwt', msg: 'invalid JWT' }]
+      this.reauthSent.add(u.id)
+      return [200, {}]
+    }
+    if (path === '/user' && method === 'PUT') {
+      const a = this.authUser(headers)
+      if (!a || a.gone) return [401, { code: 401, error_code: 'bad_jwt', msg: 'invalid JWT' }]
+      const { user: u, sid } = a
+      // GoTrue `UserUpdate` sırası: güc → sessiyanın yaşı/kod → eyni parol → yazılma və digər sessiyaların bağlanması.
+      const pw = body.password
+      if (typeof pw !== 'string') { this.unhandled.push(`PUT /user: parolsuz gövdə (${Object.keys(body).join(',')})`); return [400, { code: 400, error_code: 'validation_failed', msg: 'demo' }] }
+      if (Buffer.byteLength(pw) > 72) return [400, { code: 400, error_code: 'validation_failed', msg: 'Password cannot be longer than 72 characters' }]
+      if ([...pw].length < 10 || !/[A-Za-z]/.test(pw) || !/[0-9]/.test(pw)) return [422, { code: 422, error_code: 'weak_password', msg: 'Password is too weak', weak_password: { reasons: ['length'] } }]
+      if (this.staleSessions.has(sid)) {
+        if (!body.nonce) return [400, { code: 400, error_code: 'reauthentication_needed', msg: 'Password update requires reauthentication' }]
+        if (!this.reauthSent.has(u.id) || body.nonce !== FAKE_OTP) return [422, { code: 422, error_code: 'reauthentication_not_valid', msg: 'Nonce has expired or is invalid' }]
+      }
+      if (u.password === pw) return [422, { code: 422, error_code: 'same_password', msg: 'New password should be different from the old password.' }]
+      u.password = pw
+      u.updated_at = iso()
+      this.reauthSent.delete(u.id)
+      for (const [tok, s] of this.tokens) if (s.userId === u.id && s.sid !== sid) this.tokens.delete(tok)
+      for (const [tok, s] of this.refresh) if (s.userId === u.id && s.sid !== sid) this.refresh.delete(tok)
       const { password, ...pub } = u
       return [200, pub]
     }
@@ -649,6 +689,14 @@ export class FakeBackend {
       case 'social/summary': return { unread: 0, incoming: 0 }
       case 'settings/get': return this.settings(user)
       case 'account/security': return { has_password: !!user.password, email: user.email || null, phone: user.phone ? `+${user.phone}` : null }
+      case 'account/password-check': {
+        this.passwordChecks.push(b)
+        if (Object.keys(b).length !== 1 || typeof b.prefix !== 'string' || !/^[0-9A-Fa-f]{5}$/.test(b.prefix)) throw new ApiErr('bad_prefix')
+        const hash = createHash('sha1').update(DEMO_PASSWORDS.pwned).digest('hex').toUpperCase()
+        const rows = [`${'0'.repeat(35)}:4`, `${'F'.repeat(35)}:0`]
+        if (hash.startsWith(b.prefix.toUpperCase())) rows.push(`${hash.slice(5)}:12`)
+        return { range: rows.join('\r\n') }
+      }
       case 'stats/today': {
         const subject = v.str(b, 'subject', 1, 40)
         const today = iso().slice(0, 10)

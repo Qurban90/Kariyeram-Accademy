@@ -2,10 +2,10 @@
 import { useQuery } from '@tanstack/react-query'
 import { router } from 'expo-router'
 import { useRef, useState } from 'react'
-import { ActivityIndicator } from 'react-native'
+import { ActivityIndicator, View } from 'react-native'
 import { LinkIdentity } from '../../src/components/LinkIdentity'
 import { MfaSetup } from '../../src/components/Mfa'
-import { Button, ErrorBox, Field, Group, ListRow, P, Screen, Section, Sheet, usePalette, HoldButton } from '../../src/components/ui'
+import { Badge, Button, ErrorBox, Icon, Field, Group, ListRow, P, Screen, Section, Sheet, usePalette, HoldButton } from '../../src/components/ui'
 import { errorText, t } from '../../src/i18n/az'
 import { ApiFailure, api } from '../../src/lib/api'
 import { useAuth } from '../../src/lib/auth'
@@ -14,6 +14,7 @@ import { saveJson } from '../../src/lib/download'
 import { errorMessage } from '../../src/lib/errorMsg'
 import { useEnrollments } from '../../src/lib/queries'
 import { settingsApi, signOutEverywhere } from '../../src/lib/settings'
+import { space } from '../../src/theme'
 
 /** Hər klaviaturada İ hərfi olmaya bilər: "sil", "SIL", "SİL" eyni təsdiq sayılır, serverə dəqiq "SİL" gedir. */
 const isDeleteWord = (v: string) => /^s[iİıI]l$/i.test(v.trim())
@@ -119,6 +120,13 @@ export default function AccountSettings() {
               title={hasPassword ? t.pw.change : t.pw.set}
               sub={sec.data ? (hasPassword ? t.pw.hasSub : t.pw.noneSub) : t.common.loading}
               onPress={() => router.push('/settings/password')}
+              label={sec.data && !hasPassword ? `${t.pw.set}, ${t.pw.noneBadge}` : undefined}
+              right={sec.data && !hasPassword ? (
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+                  <Badge testID="password-missing" tone="warn" icon="alert" label={t.pw.noneBadge} />
+                  <Icon name="chevron" size={18} color={colors.ivoryFaint} />
+                </View>
+              ) : undefined}
             />
           </Group>
         </Section>

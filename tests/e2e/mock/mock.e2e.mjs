@@ -6,7 +6,7 @@
  * İşə salma: npm run test:e2e:mock
  *   SKIP_BUILD=1      hazır build-i işlət (tests/e2e/mock/.dist)
  *   E2E_VIEWPORTS     phone,desktop (defolt hər ikisi)
- *   E2E_SCENARIOS     main,failure,gates,email,mix (defolt hamısı)
+ *   E2E_SCENARIOS     main,failure,gates,email,password,mix (defolt hamısı)
  *   E2E_CHROMIUM      hazır Chromium-un yolu (Playwright-in öz brauzeri yoxdursa)
  *   E2E_HEADED=1      brauzeri görünən rejimdə aç
  *   E2E_CPU_THROTTLE  Chromium-un CPU-sunu N dəfə yavaşladır (defolt 1): yavaş CI maşınını təqlid edir, məs. 4 və ya 6
@@ -20,11 +20,12 @@
  * Mətn yoxlamaları əl ilə yazılmır: gözlənilən mətn `apps/app/src/i18n/az.ts`-dən (tətbiqin öz mənbəyi) idxal olunur.
  */
 import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { DEMO_PASSWORD_USER, QUESTIONS, SUBJECTS, TOPICS } from './demo-data.mjs'
+import { DEMO_OLD_USER, DEMO_PASSWORDS, DEMO_PASSWORD_USER, QUESTIONS, SUBJECTS, TOPICS } from './demo-data.mjs'
 import { FAKE_ANON_KEY, FAKE_OTP, FAKE_SUPABASE_URL, FakeBackend, installRoutes } from './fake-backend.mjs'
 import { startStaticServer } from './static-server.mjs'
 
@@ -287,12 +288,21 @@ async function signIn(ctx) {
   await ctx.tid('verify').click()
 }
 
-/** UI ilə razılıq (ad + üç məcburi bənd), Əsas ekranın yüklənməsi və turun bağlanması. */
+/** Parol addımı (/set-password): iki sahə doldurulur və yadda saxlanır. */
+async function fillPassword(ctx, pw) {
+  await ctx.tid('pw-new').fill(pw)
+  await ctx.tid('pw-repeat').fill(pw)
+  await ctx.tid('pw-save').click()
+}
+
+/** UI ilə razılıq (ad + üç məcburi bənd), məcburi parol addımı, Əsas ekranın yüklənməsi və turun bağlanması. */
 async function consent(ctx, key) {
   await waitPath(ctx, /\/onboarding$/)
   await ctx.tid('name').fill('Demo Tələbə')
   for (const c of ['c-terms', 'c-privacy', 'c-age']) await ctx.tid(c).click()
   await ctx.tid('enter-school').click()
+  await waitPath(ctx, /\/set-password$/)
+  await fillPassword(ctx, DEMO_PASSWORDS.fresh)
   await ctx.tid('readiness').waitFor({ timeout: 20_000 })
   await passTour(ctx, key)
 }
@@ -386,14 +396,15 @@ async function mainFlow(ctx) {
     await waitPath(ctx, /\/onboarding$/)
   })
 
-  await ctx.step('razılıq: məcburi bəndsiz keçmir; ad + bəndlərlə Əsas; qonaq cavabları serverə (onboarding/complete); tur', async () => {
+  await ctx.step('razılıq: məcburi bəndsiz keçmir; ad + bəndlərlə parol addımı; qonaq cavabları serverə (onboarding/complete); parolla Əsas; tur', async () => {
     await tid('name').fill('Demo Tələbə')
     await tid('enter-school').click()
     await expectAzError(ctx)
     expect(!fake.consents.some((c) => c.user === fake.userByKey(PHONE_KEY).id), 'razılıqsız consent göndərildi')
     for (const c of ['c-terms', 'c-privacy', 'c-age']) await tid(c).click()
     await tid('enter-school').click()
-    await tid('readiness').waitFor({ timeout: 20_000 })
+    await waitPath(ctx, /\/set-password$/)
+    await tid('pw-new').waitFor()
     const p = prof()
     expect(p.onboarded_at && p.display_name === 'Demo Tələbə', 'profil razılıq/ad saxlanmadı')
     expect(fake.consented(p.id), 'məcburi razılıqlar (terms, privacy, age18) cari versiya ilə yazılmadı')
@@ -404,6 +415,9 @@ async function mainFlow(ctx) {
     expect(call.diagnostic?.length === 1 && call.diagnostic[0].question === DIAG_Q.id && call.diagnostic[0].chosen === DIAG_Q.answer,
       `səviyyə testinin cavabı serverə düzgün getmədi: ${JSON.stringify(call.diagnostic)}`)
     expect(p.diagnostic_result?.correct === 1 && p.study_prefs?.goal === 'dq', 'onboarding nəticəsi profildə saxlanmadı')
+    await fillPassword(ctx, DEMO_PASSWORDS.fresh)
+    await tid('readiness').waitFor({ timeout: 20_000 })
+    expect(fake.userByKey(PHONE_KEY).password === DEMO_PASSWORDS.fresh, 'qeydiyyatda qoyulan parol serverə yazılmadı')
     await passTour(ctx, PHONE_KEY)
   })
 
@@ -805,6 +819,9 @@ async function gatesFlow(ctx) {
     await reloadAt(ctx, /^\/$/)
     await waitPath(ctx, /\/onboarding$/)
     release()
+    // Hesabı olan istifadəçiyə "Xoş gəldin, qeydiyyatı bitir" yox, "Şərtlər yeniləndi" deyilir.
+    await page.getByText(t.onboarding.againTitle, { exact: true }).filter({ visible: true }).waitFor()
+    expect(!(await page.locator('body').innerText()).includes(t.onboarding.title), 'köhnə hesaba yeni qeydiyyat mətni göstərilir')
     await tid('name').fill('Demo Tələbə')
     for (const c of ['c-terms', 'c-privacy', 'c-age']) await tid(c).click()
     await tid('enter-school').click()
@@ -916,6 +933,8 @@ async function emailFlow(ctx) {
     await expectAzError(ctx, { exact: errorText('invalid_credentials') })
     release()
     expect(pathIs(ctx, /\/sign-in$/) && fake.tokens.size === 0, 'səhv parolla sessiya verildi')
+    // Hesab ekranı (əvvəlki addım) bu marşrutu özü çağırır: yalnız girişdən sonrakı çağırışlar sayılır.
+    const asked = fake.calls.filter((c) => c === 'account/security').length
     await tid('password').fill(DEMO_PASSWORD_USER.password)
     await tid('password-sign-in').click()
     await tid('readiness').waitFor({ timeout: 20_000 })
@@ -923,6 +942,243 @@ async function emailFlow(ctx) {
     const u = fake.userByKey(DEMO_PASSWORD_USER.email)
     expect([...fake.tokens.values()].some((s) => s.userId === u.id), 'parol hesabına sessiya verilmədi')
     expect(fake.devices.has(u.id), 'parolla girişdən sonra cihaz aktiv edilmədi (device/claim)')
+    await page.waitForTimeout(1_500)
+    expect(fake.calls.filter((c) => c === 'account/security').length === asked, 'parolla girişdən sonra serverdən parolun olub-olmaması soruşuldu')
+  })
+}
+
+/** Parol (ADR 0018): məcburi addım, qaydalar, sızmış parol, digər cihazlar, artan gözləmə, "unutdum", köhnə hesab, server xətası. */
+async function passwordFlow(ctx) {
+  const { page, tid, fake } = ctx
+  const user = () => fake.userByKey(NEW_EMAIL)
+  const stored = (key) => page.evaluate((k) => localStorage.getItem(k), key)
+  const patchStored = (key, patch) => page.evaluate(([k, p]) => localStorage.setItem(k, JSON.stringify({ ...JSON.parse(localStorage.getItem(k)), ...p })), [key, patch])
+  const securityCalls = () => fake.calls.filter((c) => c === 'account/security').length
+  const ruleOk = async (key) => (await tid(`pw-rule-${key}`).getAttribute('aria-label')).endsWith(`, ${t.pw.ruleMet}`)
+  const codeSignIn = async (email) => {
+    await tid('tab-email').click()
+    await tid('email').fill(email)
+    await tid('send-code').click()
+    await tid('otp').waitFor()
+    await tid('otp').fill(FAKE_OTP)
+    await tid('verify').click()
+  }
+  const signOut = async () => {
+    await page.goto(`${ctx.origin}/settings/account`)
+    await tid('sign-out').click()
+    await tid('sign-out-sheet').waitFor()
+    await tid('sign-out-confirm').click()
+    await waitPath(ctx, /\/sign-in$/)
+  }
+  /** Brauzerdən çıxan bütün sorğular (ünvan + gövdə): parolun və heşin hara getdiyini yoxlamaq üçün. */
+  const wire = []
+  page.on('request', (r) => wire.push({ url: r.url(), method: r.method(), body: r.postData() ?? '' }))
+
+  await ctx.step('yeni hesab: razılıqdan sonra parol məcburidir; atlanmır, səhifə yenilənəndə və başqa ünvanda yenə açılır', async () => {
+    await page.goto(`${ctx.origin}/`)
+    await waitPath(ctx, /\/welcome$/)
+    await tid('welcome-have-account').click()
+    await waitPath(ctx, /\/sign-in$/)
+    await codeSignIn(NEW_EMAIL)
+    await waitPath(ctx, /\/onboarding$/)
+    await tid('name').fill('Demo Tələbə')
+    for (const c of ['c-terms', 'c-privacy', 'c-age']) await tid(c).click()
+    await tid('enter-school').click()
+    await waitPath(ctx, /\/set-password$/)
+    await tid('pw-new').waitFor()
+    expect(await tid('pw-later').count() === 0 && await tid('pw-continue').count() === 0, 'məcburi addımda keçid düyməsi var')
+    for (const path of ['/set-password', '/', '/review', `/room/${SUBJECTS[0].id}`]) {
+      await page.goto(`${ctx.origin}${path}`)
+      await tid('pw-new').waitFor({ timeout: 20_000 })
+      expect(pathIs(ctx, /\/set-password$/), `parol qoyulmadan açıldı: ${path}`)
+    }
+  })
+
+  await ctx.step('qaydalar canlı işarələnir; qısa, adlı, ardıcıl, məşhur və fərqli təkrarla düymə sönülüdür; göstər/gizlət', async () => {
+    for (const [pw, rule] of [['gemi yel2', 'length'], ['sari gemi ay', 'digit'], ['tələbə gemi 27', 'personal'], ['karyeram gemi 2', 'personal'], ['gemi 1234 yel', 'pattern'], ['Password2026', 'common']]) {
+      await tid('pw-new').fill(pw)
+      await tid('pw-repeat').fill(pw)
+      expect(!(await ruleOk(rule)), `qayda pozulub, amma ödənilmiş görünür: ${rule}`)
+      expect(await tid('pw-save').isDisabled(), `zəif parolla düymə aktivdir: ${rule}`)
+    }
+    await tid('pw-new').fill(DEMO_PASSWORDS.pwned)
+    for (const k of ['length', 'letter', 'digit', 'personal', 'pattern', 'common']) expect(await ruleOk(k), `düzgün parolda qayda ödənmədi: ${k}`)
+    expect((await tid('pw-strength').innerText()).includes(t.pw.strength('').trim()), 'parolun gücü mətnlə göstərilmədi')
+    await tid('pw-repeat').fill('basqa parol 2')
+    await page.getByText(t.pw.mismatch).filter({ visible: true }).waitFor()
+    expect(await tid('pw-save').isDisabled(), 'təkrar fərqlidir, düymə aktivdir')
+    const attrs = () => tid('pw-new').evaluate((e) => [e.type, e.autocomplete])
+    expect((await attrs()).join() === 'password,new-password', `sahənin növü: ${await attrs()}`)
+    await tid('pw-show').click()
+    expect((await attrs())[0] === 'text', '"Göstər" işləmir')
+    await tid('pw-show').click()
+  })
+
+  await ctx.step('sızmış parol rədd olunur: serverə yalnız SHA-1-in 5 simvolu gedir; digər cihazın sessiyası bağlanır → Əsas', async () => {
+    const other = fake.issueSession(user())
+    await fillPassword(ctx, DEMO_PASSWORDS.pwned)
+    await expectAzError(ctx, { exact: errorText('pwned_password') })
+    expect(!user().password, 'sızmış parol qoyuldu')
+    await fillPassword(ctx, DEMO_PASSWORDS.fresh)
+    await tid('readiness').waitFor({ timeout: 20_000 })
+    expect(user().password === DEMO_PASSWORDS.fresh, 'parol serverə yazılmadı')
+    expect(!fake.tokens.has(other.access_token) && !fake.refresh.has(other.refresh_token), 'digər cihazın sessiyası qaldı')
+    expect(fake.tokens.size > 0, 'bu cihazın sessiyası bağlandı')
+    const sha = (x) => createHash('sha1').update(x).digest('hex').toUpperCase()
+    expect(JSON.stringify(fake.passwordChecks) === JSON.stringify([DEMO_PASSWORDS.pwned, DEMO_PASSWORDS.fresh].map((x) => ({ prefix: sha(x).slice(0, 5) }))), `yoxlamaya artıq məlumat getdi: ${JSON.stringify(fake.passwordChecks)}`)
+    // Parol yalnız GoTrue-ya (PUT /user), tam heş heç yerə.
+    const bodies = wire.map((r) => ({ ...r, all: `${decodeURIComponent(r.url)} ${r.body}` }))
+    const leaks = bodies.filter((r) => [DEMO_PASSWORDS.pwned, DEMO_PASSWORDS.fresh].some((x) => r.all.includes(x) || r.all.toUpperCase().includes(sha(x).slice(5, 20))))
+    expect(leaks.length === 1 && leaks[0].method === 'PUT' && leaks[0].url.includes('/auth/v1/user'), `parol və ya heş başqa yerə getdi: ${leaks.map((r) => `${r.method} ${r.url}`).join(', ')}`)
+    const store = await page.evaluate(() => JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }) + location.href + JSON.stringify(history.state))
+    expect(!store.includes(DEMO_PASSWORDS.fresh) && !store.includes(DEMO_PASSWORDS.pwned), 'parol brauzerin yaddaşında və ya ünvanda qaldı')
+    await passTour(ctx, NEW_EMAIL)
+  })
+
+  await ctx.step('parol varsa növbəti açılışda serverdən soruşulmur; çıxışda cihazdakı qeyd silinir', async () => {
+    const n = securityCalls()
+    await reloadAt(ctx, /^\/$/)
+    await tid('readiness').waitFor({ timeout: 20_000 })
+    await page.waitForTimeout(1_500)
+    expect(securityCalls() === n, 'parol bilindiyi halda account/security çağırıldı')
+    expect(JSON.parse(await stored('karyeram.pw.state')).uid === user().id, 'vəziyyət hesab ID-si ilə saxlanmayıb')
+    await signOut()
+    expect(await stored('karyeram.pw.state') === null, 'çıxışdan sonra parol qeydi cihazda qaldı')
+  })
+
+  await ctx.step('5 yanlış cəhd: 30 s gözləmə (yeniləmə sıfırlamır), kodla giriş açıq qalır; mətn hesabın olub-olmadığını bildirmir', async () => {
+    await tid('tab-email').click()
+    await tid('use-password').click()
+    const release = ctx.expectFail('/auth/v1/token')
+    const texts = new Set()
+    for (let i = 0; i < 5; i++) {
+      // Növbə ilə: olan hesab və heç vaxt açılmamış hesab. Mətn eyni olmalıdır.
+      await tid('email').fill(i % 2 ? 'demo.yoxdur@karyeram-e2e.invalid' : NEW_EMAIL)
+      const before = JSON.parse((await stored('karyeram.pw.lock')) ?? '{"fails":0}').fails
+      await tid('password').fill('demo yanlis 1')
+      await tid('password-sign-in').click()
+      await page.waitForFunction(([k, n]) => (JSON.parse(localStorage.getItem(k) ?? '{"fails":0}').fails) === n + 1, ['karyeram.pw.lock', before])
+      if (i < 4) texts.add((await (await expectAzError(ctx, { exact: errorText('invalid_credentials') })).innerText()).trim())
+    }
+    expect(texts.size === 1, `xəta mətni hesaba görə dəyişir: ${[...texts].join(' | ')}`)
+    await expectAzError(ctx, { exact: t.pw.locked })
+    expect(await tid('password-sign-in').isDisabled() && /\d+/.test(await tid('password-sign-in').innerText()), 'gözləmə göstərilmir')
+    expect(Object.keys(JSON.parse(await stored('karyeram.pw.lock'))).sort().join() === 'at,fails,until', 'gözləmə qeydində artıq məlumat var')
+    release()
+    await reloadAt(ctx, /\/sign-in$/)
+    await tid('tab-email').click()
+    await tid('use-password').click()
+    await tid('email').fill(NEW_EMAIL)
+    await tid('password').fill(DEMO_PASSWORDS.fresh)
+    await page.getByText(t.pw.locked).filter({ visible: true }).waitFor()
+    expect(await tid('password-sign-in').isDisabled(), 'səhifə yenilənəndə gözləmə sıfırlandı')
+    expect(await tid('use-code').isEnabled(), 'gözləmədə kodla giriş bağlıdır')
+  })
+
+  await ctx.step('"Parolu unutmusan?": kodla giriş → yeni parol ekranı; köhnə parol qəbul olunmur; "Hazırdır" → Əsas; yeni parolla giriş', async () => {
+    await tid('forgot-password').click()
+    await tid('forgot-lead').waitFor()
+    await tid('send-code').click()
+    await tid('otp').waitFor()
+    await tid('otp').fill(FAKE_OTP)
+    await tid('verify').click()
+    await waitPath(ctx, /\/set-password$/)
+    await page.getByText(t.pw.resetTitle, { exact: true }).filter({ visible: true }).waitFor()
+    const release = ctx.expectFail('/auth/v1/user')
+    await fillPassword(ctx, DEMO_PASSWORDS.fresh)
+    await expectAzError(ctx, { exact: errorText('same_password') })
+    release()
+    await fillPassword(ctx, DEMO_PASSWORDS.next)
+    await tid('pw-others').filter({ hasText: t.pw.othersOut }).waitFor()
+    expect(user().password === DEMO_PASSWORDS.next, 'yeni parol serverə yazılmadı')
+    await tid('pw-done').click()
+    await tid('readiness').waitFor({ timeout: 20_000 })
+    await signOut()
+    await patchStored('karyeram.pw.lock', { until: 0 })
+    await reloadAt(ctx, /\/sign-in$/)
+    await tid('tab-email').click()
+    await tid('use-password').click()
+    await tid('email').fill(NEW_EMAIL)
+    await tid('password').fill(DEMO_PASSWORDS.next)
+    await tid('password-sign-in').click()
+    await tid('readiness').waitFor({ timeout: 20_000 })
+    expect(await stored('karyeram.pw.lock') === null, 'uğurlu girişdən sonra cəhd sayı qaldı')
+    await signOut()
+  })
+
+  await ctx.step('köhnə parolsuz hesab: bir dəfə təklif, "Sonra" 7 gün susdurur (sorğu da yoxdur), sonra yenidən', async () => {
+    await codeSignIn(DEMO_OLD_USER.email)
+    await waitPath(ctx, /\/set-password$/)
+    await tid('pw-later').click()
+    await tid('readiness').waitFor({ timeout: 20_000 })
+    const n = securityCalls()
+    await reloadAt(ctx, /^\/$/)
+    await tid('readiness').waitFor({ timeout: 20_000 })
+    await page.waitForTimeout(1_500)
+    expect(pathIs(ctx, /^\/$/) && securityCalls() === n, '"Sonra"dan sonra yenə soruşuldu')
+    const { snoozeUntil } = JSON.parse(await stored('karyeram.pw.state'))
+    expect(Math.abs(snoozeUntil - Date.now() - 7 * 86_400_000) < 120_000, `susma müddəti 7 gün deyil: ${snoozeUntil}`)
+    await patchStored('karyeram.pw.state', { snoozeUntil: Date.now() - 1_000 })
+    await page.reload()
+    await waitPath(ctx, /\/set-password$/)
+    await tid('pw-later').click()
+    await tid('readiness').waitFor({ timeout: 20_000 })
+  })
+
+  await ctx.step('Ayarlar: parolsuz hesabda nişan; köhnə sessiyada kod sahəsi açılır, səhv kod rədd, düz kodla qoyulur; nişan itir', async () => {
+    const old = fake.userByKey(DEMO_OLD_USER.email)
+    fake.ageSessions(old.id)
+    await tid('tab-me').click()
+    await tid('open-settings-row').click()
+    await tid('settings-account').click()
+    await tid('password-missing').waitFor()
+    await tid('password-open').click()
+    await waitPath(ctx, /^\/settings\/password$/)
+    expect(await tid('pw-code').count() === 0, 'kod lazım olmadan istənildi')
+    const release = ctx.expectFail('/auth/v1/user')
+    await fillPassword(ctx, DEMO_PASSWORDS.fresh)
+    await tid('pw-code').waitFor()
+    expect(fake.reauthSent.has(old.id) && !old.password, 'təsdiq kodu göndərilmədi')
+    expect(await tid('pw-new').inputValue() === DEMO_PASSWORDS.fresh, 'kod istəniləndə yazılmış parol itdi')
+    await tid('pw-code').fill('000000')
+    await tid('pw-save').click()
+    await tid('pw-code-error').filter({ hasText: errorText('reauthentication_not_valid') }).waitFor()
+    release()
+    await tid('pw-code').fill(FAKE_OTP)
+    await tid('pw-save').click()
+    await tid('pw-others').waitFor()
+    expect(old.password === DEMO_PASSWORDS.fresh, 'parol kodla qoyulmadı')
+    await tid('pw-done').click()
+    await waitPath(ctx, /^\/settings\/account$/)
+    await tid('password-missing').waitFor({ state: 'detached' })
+    await signOut()
+  })
+
+  await ctx.step('server xətası bloklamır: vəziyyət bilinməyəndə Əsas açılır; məcburi addımda "İndilik davam et", növbəti açılışda yenə addım', async () => {
+    // Yeni dövrün parolsuz hesabı, cihazda qeyd yoxdur (yeni telefon).
+    const u = user()
+    delete u.password
+    const sec = ctx.breakRoute('account/security', '/functions/v1/api/account/security', { status: 500 })
+    await codeSignIn(NEW_EMAIL)
+    await tid('readiness').waitFor({ timeout: 20_000 })
+    await until(() => securityCalls() > 0, 'account/security çağırılmadı')
+    await page.waitForTimeout(3_000)
+    expect(pathIs(ctx, /^\/$/), 'server cavab vermədiyi halda istifadəçi bloklandı')
+    sec.heal()
+    await page.reload()
+    await waitPath(ctx, /\/set-password$/)
+    expect(await tid('pw-later').count() === 0, 'yeni hesabda "Sonra" var')
+    const put = ctx.breakRoute('auth:/user', '/auth/v1/user', { status: 500 })
+    await fillPassword(ctx, DEMO_PASSWORDS.fresh)
+    await expectAzError(ctx)
+    await tid('pw-continue').click()
+    await tid('readiness').waitFor({ timeout: 20_000 })
+    put.heal()
+    await page.reload()
+    await waitPath(ctx, /\/set-password$/)
+    await fillPassword(ctx, DEMO_PASSWORDS.fresh)
+    await tid('readiness').waitFor({ timeout: 20_000 })
+    expect(user().password === DEMO_PASSWORDS.fresh, 'parol sonda qoyulmadı')
   })
 }
 
@@ -1000,7 +1256,7 @@ async function mixFlow(ctx) {
 }
 
 // ---- 5. İşə salma ----
-const SCENARIOS = { main: mainFlow, failure: failureFlow, gates: gatesFlow, email: emailFlow, mix: mixFlow }
+const SCENARIOS = { main: mainFlow, failure: failureFlow, gates: gatesFlow, email: emailFlow, password: passwordFlow, mix: mixFlow }
 const wanted = (process.env.E2E_VIEWPORTS || 'phone,desktop').split(',').map((s) => s.trim()).filter(Boolean)
 const scenarios = (process.env.E2E_SCENARIOS || Object.keys(SCENARIOS).join(',')).split(',').map((s) => s.trim()).filter(Boolean)
 for (const vp of wanted) if (!VIEWPORTS[vp]) { console.error(`naməlum ölçü: ${vp}`); process.exit(2) }

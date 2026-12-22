@@ -9,6 +9,7 @@ import { supabase } from './supabase'
 import { queryClient } from './queryClient'
 import { crumb } from './diag'
 import { connectivity, noteRead, onReconnect } from './online'
+import { clearPasswordGate } from './passwordGate'
 import { createProfileLoadGuard } from './profileLoadGuard'
 import { PROFILE_SELECTS, isMissingColumn, normalizeProfile, type Profile } from './profileRead'
 
@@ -94,7 +95,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // TOKEN_REFRESHED zamanı profili yenidən oxumağa ehtiyac yoxdur.
       if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'USER_UPDATED') void loadProfile(s).catch(() => {})
       // Çıxışda keşi təmizlə: növbəti istifadəçi əvvəlkinin gündəlik/nəticələrini görməsin.
-      if (event === 'SIGNED_OUT') { queryClient.clear(); setProfile(null); setProfileError(null) }
+      if (event === 'SIGNED_OUT') { queryClient.clear(); setProfile(null); setProfileError(null); void clearPasswordGate() }
     })
     return () => { alive = false; sub.subscription.unsubscribe() }
   }, [loadProfile, applySession, guard])

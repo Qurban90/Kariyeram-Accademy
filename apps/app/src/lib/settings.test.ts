@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 // api.ts, supabase.ts, queryClient.ts native/şəbəkə modulları yükləyir: testdə saxta modullar.
@@ -30,15 +31,17 @@ vi.mock('react-native', () => ({ Platform: { OS: 'android' } }))
 vi.mock('expo-crypto', () => ({ randomUUID: () => 'x' }))
 
 import {
-  AVATAR_MAX_BYTES, authFailure, avatarPayload, avatarUrl, canPickAvatar, cancelReminders, checkPassword, passwordRules, passwordSignIn, pickAvatar,
+  AVATAR_MAX_BYTES, authFailure, avatarPayload, avatarUrl, canPickAvatar, cancelReminders, passwordSignIn, pickAvatar,
   reminderTimes, requestReauth, scheduleStreakReminders, setNativeLoader, setPassword, settingsApi, settingsKey, signOutEverywhere, squareCrop,
 } from './settings'
+import { setCryptoLoader } from './passwordBreach'
 import type { NotifyPrefs, Stats } from './social'
 
 beforeEach(() => {
   m.call.mockReset(); m.order.length = 0
   m.signOut.mockClear(); m.updateUser.mockClear(); m.signInWithPassword.mockClear(); m.reauthenticate.mockClear()
   setNativeLoader(null)
+  setCryptoLoader(() => null)
 })
 
 describe('ayarlar: marşrut və gövdə (bölmə 5.3, T9)', () => {
@@ -142,52 +145,75 @@ describe('şəkil seçimi (saxta modullarla)', () => {
   })
 })
 
-describe('parol (H4, Supabase Auth)', () => {
-  it('ilkin yoxlama: ən azı 8 simvol, hərf və rəqəm', () => {
-    expect(checkPassword('abc12345')).toBeNull()
-    expect(checkPassword('Şifrə2026')).toBeNull()
-    expect(checkPassword('abc1234')).toBe('weak_password')
-    expect(checkPassword('abcdefgh')).toBe('weak_password')
-    expect(checkPassword('12345678')).toBe('weak_password')
-  })
-  it('qaydalar ayrı-ayrı (passwordRules): UI-nın siyahısı checkPassword ilə eyni mənbədən', () => {
-    expect(passwordRules('')).toEqual({ length: false, letter: false, digit: false })
-    expect(passwordRules('abc1234')).toEqual({ length: false, letter: true, digit: true })
-    expect(passwordRules('abcdefgh')).toEqual({ length: true, letter: true, digit: false })
-    expect(passwordRules('12345678')).toEqual({ length: true, letter: false, digit: true })
-    expect(passwordRules('Şifrə2026')).toEqual({ length: true, letter: true, digit: true })
-    // Uzunluq kod nöqtəsi ilə sayılır (emoji 2 UTF-16 vahidi olsa da 1 simvoldur).
-    expect(passwordRules('a1😀😀😀😀😀').length).toBe(false)
-    for (const p of ['', 'abc1234', 'abcdefgh', '12345678', 'Şifrə2026', 'a1😀😀😀😀😀😀']) {
-      const r = passwordRules(p)
-      expect(checkPassword(p) === null, p).toBe(r.length && r.letter && r.digit)
-    }
-  })
+describe('parol (H4, ADR 0018, Supabase Auth)', () => {
+  const PW = 'sari gemi 27'
+  /** SHA-1("sari gemi 27") node:crypto ilə; ilk 5 simvol serverə gedir. */
+  const HASH = createHash('sha1').update(PW).digest('hex').toUpperCase()
+  const crypto = () => ({ digestStringAsync: async (_a: string, d: string) => createHash('sha1').update(d).digest('hex') })
+
   it('Auth xətası ApiFailure-a çevrilir (kod saxlanır)', () => {
     expect(authFailure({ code: 'weak_password', status: 422, name: 'AuthApiError' })).toMatchObject({ code: 'weak_password', status: 422 })
     expect(authFailure({ code: 'reauthentication_not_valid', status: 400 })).toMatchObject({ code: 'reauthentication_not_valid', status: 400 })
     expect(authFailure({ name: 'AuthRetryableFetchError', status: 0 })).toMatchObject({ code: 'network', status: 0 })
     expect(authFailure({ message: 'x' })).toMatchObject({ code: 'auth_error', status: 400 })
   })
-  it('requestReauth, setPassword, passwordSignIn', async () => {
+  it('requestReauth; setPassword kodsuz (təzə sessiya) və kodla; sonra digər cihazların sessiyası bağlanır', async () => {
     await requestReauth()
     expect(m.reauthenticate).toHaveBeenCalledTimes(1)
-    await setPassword('abc12345', '123456')
-    expect(m.updateUser).toHaveBeenLastCalledWith({ password: 'abc12345', nonce: '123456' })
-    await passwordSignIn({ email: 'a@b.az' }, 'abc12345')
+    await expect(setPassword(PW)).resolves.toEqual({ othersSignedOut: true })
+    expect(m.updateUser).toHaveBeenLastCalledWith({ password: PW })
+    expect(m.signOut).toHaveBeenLastCalledWith({ scope: 'others' })
+    await setPassword(PW, '123456')
+    expect(m.updateUser).toHaveBeenLastCalledWith({ password: PW, nonce: '123456' })
+  })
+  it('digər cihazlardan çıxış alınmasa parol yenə qoyulmuş sayılır və bu bildirilir', async () => {
+    m.signOut.mockResolvedValueOnce({ error: { status: 500 } })
+    await expect(setPassword(PW)).resolves.toEqual({ othersSignedOut: false })
+    m.signOut.mockRejectedValueOnce(new Error('şəbəkə'))
+    await expect(setPassword(PW)).resolves.toEqual({ othersSignedOut: false })
+  })
+  it('server xətası atılır və digər sessiyalara toxunulmur', async () => {
+    for (const code of ['same_password', 'reauthentication_needed']) {
+      m.updateUser.mockResolvedValueOnce({ data: {}, error: { code, status: 422 } })
+      await expect(setPassword(PW)).rejects.toMatchObject({ code })
+    }
+    expect(m.signOut).not.toHaveBeenCalled()
+  })
+  it('zəif və şəxsi məlumatlı parol heç yerə getmir', async () => {
+    await expect(setPassword('short', '1')).rejects.toMatchObject({ code: 'weak_password' })
+    await expect(setPassword('nigar gemi 27', undefined, { name: 'Nigar Əliyeva' })).rejects.toMatchObject({ code: 'weak_password' })
+    expect(m.updateUser).not.toHaveBeenCalled()
+    expect(m.call).not.toHaveBeenCalled()
+  })
+  it('sızmış parol rədd olunur; serverə YALNIZ 5 hex simvol gedir', async () => {
+    setCryptoLoader(crypto)
+    m.call.mockResolvedValue({ range: `${HASH.slice(5)}:12` })
+    await expect(setPassword(PW)).rejects.toMatchObject({ code: 'pwned_password' })
+    expect(m.updateUser).not.toHaveBeenCalled()
+    expect(m.call.mock.calls).toEqual([['account/password-check', { prefix: HASH.slice(0, 5) }]])
+  })
+  it('yoxlama xidməti işləmirsə və ya limit dolubsa parol keçir (fail-open)', async () => {
+    setCryptoLoader(crypto)
+    m.call.mockRejectedValueOnce(new m.FakeFailure('rate_limited', 429))
+    await setPassword(PW)
+    m.call.mockResolvedValueOnce({ range: null })
+    await setPassword(PW)
+    expect(m.updateUser).toHaveBeenCalledTimes(2)
+  })
+  it('passwordSignIn: köhnə qısa parol serverə olduğu kimi gedir; hesabın ID-si qayıdır', async () => {
+    m.signInWithPassword.mockResolvedValueOnce({ data: { user: { id: 'u1' } }, error: null })
+    await expect(passwordSignIn({ email: 'a@b.az' }, 'abc12345')).resolves.toBe('u1')
     expect(m.signInWithPassword).toHaveBeenLastCalledWith({ email: 'a@b.az', password: 'abc12345' })
     await passwordSignIn({ phone: '+994500000001' }, 'abc12345')
     expect(m.signInWithPassword).toHaveBeenLastCalledWith({ phone: '+994500000001', password: 'abc12345' })
   })
-  it('xəta atılır', async () => {
-    m.updateUser.mockResolvedValueOnce({ data: {}, error: { code: 'same_password', status: 422 } })
-    await expect(setPassword('abc12345', '1')).rejects.toMatchObject({ code: 'same_password' })
-    m.signInWithPassword.mockResolvedValueOnce({ data: {}, error: { code: 'invalid_credentials', status: 400 } })
-    await expect(passwordSignIn({ email: 'a@b.az' }, 'x')).rejects.toMatchObject({ code: 'invalid_credentials' })
-  })
-  it('zəif parol serverə getmir', async () => {
-    await expect(setPassword('short', '1')).rejects.toMatchObject({ code: 'weak_password' })
-    expect(m.updateUser).not.toHaveBeenCalled()
+  it('giriş xətası hesabın olub-olmadığını bildirmir: hamısı invalid_credentials', async () => {
+    for (const code of ['invalid_credentials', 'user_banned', 'user_not_found', 'email_not_confirmed', 'phone_not_confirmed', 'validation_failed']) {
+      m.signInWithPassword.mockResolvedValueOnce({ data: {}, error: { code, status: 403 } })
+      await expect(passwordSignIn({ email: 'a@b.az' }, 'x'), code).rejects.toMatchObject({ code: 'invalid_credentials' })
+    }
+    m.signInWithPassword.mockResolvedValueOnce({ data: {}, error: { code: 'over_request_rate_limit', status: 429 } })
+    await expect(passwordSignIn({ email: 'a@b.az' }, 'x')).rejects.toMatchObject({ code: 'over_request_rate_limit', status: 429 })
   })
 })
 

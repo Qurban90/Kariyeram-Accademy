@@ -58,6 +58,8 @@ export const routes: Record<string, Handler> = {
   'account/tour': async (c, b) => unwrap(await c.db.rpc<Record<string, unknown>>('set_tour_done', { p_user: c.userId, p_done: bool(b, 'done')! })),
   // Dalğa 3 · ayarlar (T9). Qaydalar DB-də (settings_* RPC-ləri); avatar_path cavabda avatar_url-a çevrilir.
   'account/security': (c) => settings.security(c.db, c.userId),
+  // Sızmış parol (ADR 0018): gövdədə yalnız SHA-1-in ilk 5 hex simvolu; parol və tam heş qəbul olunmur.
+  'account/password-check': (c, b) => account.passwordRange(c.db, c.userId, b, c.log),
   'settings/get': (c) => settings.get(c.db, c.avatars, c.userId),
   // Dalğa 3 · profil (T8). S2: yalnız özü; `no` = student_no (UUID qəbul olunmur və qaytarılmır).
   'profile/get': (c, b) => social.profile(c.db, c.avatars, c.userId, int(b, 'no', 1, 9_999_999_999, true)),
