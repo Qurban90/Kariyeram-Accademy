@@ -2,10 +2,9 @@
  * Test və sessiya məntiqi (Deno-dan asılı deyil, vitest ilə test olunur).
  * Edge Function JWT-ni yoxlayır, sonra bu funksiyalar service_role ilə SQL RPC-ləri çağırır.
  */
-import {
-  assemble, expectedMs, fromJSON, gradeFromAnswer, review, toJSON,
-  type AssembleRequest, type Candidate, type SrsCardJSON,
-} from '../../../packages/core/src/index.ts'
+// Yalnız lazım olan modullar (index.ts-in hamısı yox): CSV idxalı, lövhə və s. hər soyuq startda yüklənməsin.
+import { assemble, type AssembleRequest, type Candidate } from '../../../packages/core/src/assemble.ts'
+import { expectedMs, fromJSON, gradeFromAnswer, review, toJSON, type SrsCardJSON } from '../../../packages/core/src/srs.ts'
 import { ApiError, unwrap } from './errors.ts'
 
 export { ApiError }
@@ -43,6 +42,18 @@ export function randomSeed(): number {
   const a = new Uint32Array(1)
   crypto.getRandomValues(a)
   return a[0]! & 0x7fffffff
+}
+
+/** Sınaqda bir suala düşən vaxt (saniyə). Klient vaxt göndərmir; köhnə kontraktdakı `timeLimitS` yalnız QISALDA bilər. */
+export const EXAM_SECONDS_PER_QUESTION = 72
+
+/**
+ * Sınağın vaxt həddi: sual sayı × 72 s. Klientin istədiyi dəyər bundan böyükdürsə kəsilir (xəta verilmir: köhnə klient
+ * sınmasın); kiçikdirsə qəbul olunur. Əks halda 10 suallıq sınağa 4 saat yazıb nəticəni lövhəyə və lentə çıxarmaq olardı.
+ */
+export function examSeconds(questions: number, asked?: number): number {
+  const cap = questions * EXAM_SECONDS_PER_QUESTION
+  return asked === undefined ? cap : Math.min(asked, cap)
 }
 
 export async function startSession(db: Db, student: string, b: StartBody, now = new Date(), seed = randomSeed()) {
@@ -83,7 +94,7 @@ export async function startSession(db: Db, student: string, b: StartBody, now = 
   if (!ids.length) throw new ApiError(b.mode === 'mistakes' ? 'no_mistakes' : 'no_questions', 404)
   return unwrap(await db.rpc<Record<string, unknown>>('create_session', {
     p_student: student, p_device: b.device, p_mode: b.mode, p_subject: b.subject ?? null,
-    p_question_ids: ids, p_seed: seed, p_time_limit_s: b.mode === 'exam' ? (b.timeLimitS ?? ids.length * 72) : null,
+    p_question_ids: ids, p_seed: seed, p_time_limit_s: b.mode === 'exam' ? examSeconds(ids.length, b.timeLimitS) : null,
   }))
 }
 
@@ -102,19 +113,26 @@ export interface AnswerBody {
 }
 
 export async function answer(db: Db, student: string, b: AnswerBody, now = new Date()) {
-  const r = unwrap(await db.rpc<Record<string, unknown>>('submit_answer', {
+  // Kartın oxunması (`card_of`) cavabdan asılı deyil və heç nə yazmır: `submit_answer` ilə PARALEL gedir, beləcə məşq
+  // cavabı 3 ardıcıl baza gedişi yox, 2 gediş çəkir (cavab ‖ kart, sonra `srs_apply`). Kart bu arada dəyişsə, `srs_apply`-ın
+  // köhnə dəyər yoxlaması (CAS) yazını rədd edir və `updateCard` yenidən oxuyur. Oxuma uğursuz olsa cavab yenə qəbul olunur.
+  const submitted = db.rpc<Record<string, unknown>>('submit_answer', {
     p_student: student, p_device: b.device, p_session: b.session, p_question: b.question, p_chosen: b.chosen, p_ms: Math.round(b.ms),
-  }))
+  })
+  const cardRead = db.rpc<CandidateRow[]>('card_of', { p_student: student, p_question: b.question }).then((rows) => rows ?? [], () => null)
+  const r = unwrap(await submitted)
   // İmtahan rejimində server "correct" qaytarmır; FSRS-i bitirəndə icmaldan yeniləyirik.
-  if (typeof r.correct === 'boolean') await updateCard(db, student, b.question, r.correct, b.ms, b.chars, now)
+  if (typeof r.correct === 'boolean') await updateCard(db, student, b.question, r.correct, b.ms, b.chars, now, await cardRead)
   return r
 }
 
-async function updateCard(db: Db, student: string, question: string, correct: boolean, ms: number, chars: number, now: Date) {
+async function updateCard(db: Db, student: string, question: string, correct: boolean, ms: number, chars: number, now: Date,
+  preread: CandidateRow[] | null = null) {
   // Atomik yeniləmə: kart oxunur, TS-də hesablanır və köhnə dəyərlə (CAS) yazılır.
   // Bu arada başqa yazı olubsa srs_apply false qaytarır → yenidən oxuyub təkrarlayırıq (itkinin qarşısı).
+  // `preread`: çağıranın artıq oxuduğu kart (yalnız birinci cəhddə işlənir).
   for (let attempt = 0; attempt < 3; attempt++) {
-    const rows = await db.rpc<CandidateRow[]>('card_of', { p_student: student, p_question: question })
+    const rows = attempt === 0 && preread ? preread : await db.rpc<CandidateRow[]>('card_of', { p_student: student, p_question: question })
     const prevJson = rows[0]?.card ?? null
     const prev = prevJson ? fromJSON(prevJson) : undefined
     const grade = gradeFromAnswer({ correct, ms, expectedMs: expectedMs(chars, 0) }, prev)

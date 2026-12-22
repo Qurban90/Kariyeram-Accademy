@@ -6,7 +6,7 @@
  * `a/<təsadüfi uuid>.jpg` yüklənir → `set_avatar` → köhnə fayl silinir. RPC rədd etsə (limit, dayandırma) və ya
  * çağırış uğursuz olsa, yeni yüklənmiş fayl silinir. Faylın silinməsi uğursuz olsa yalnız jurnal (yetim fayl qalır).
  */
-import { sanitizeJpeg } from '../../../packages/core/src/index.ts'
+import { sanitizeJpeg } from '../../../packages/core/src/jpeg.ts'
 import { ApiError, unwrap } from './errors.ts'
 import type { Db } from './handlers.ts'
 import { withAvatarUrls } from './social.ts'

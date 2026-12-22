@@ -97,6 +97,20 @@ export async function lookupUser(cfg: SupaConfig, jwt: string): Promise<{ user: 
   }
 }
 
+/**
+ * Token istifadəçi tokeninə OXŞAYIRMI (imza YOXLANMIR: bu, yalnız erkən RƏDD üçündür, heç vaxt qəbul üçün yox).
+ * `anon` açarı da etibarlı imzalı JWT-dir və şlüzdən keçir, amma istifadəçisi (`sub`) yoxdur: əvvəl hər belə sorğu GoTrue-ya
+ * bir şəbəkə gedişi edirdi (ictimai açarla GoTrue-nu yükləmək olurdu). `sub` UUID deyilsə və ya müddət 60 saniyədən çox
+ * əvvəl bitibsə, GoTrue onsuz da rədd edəcək: sorğu ora getmədən 401 alır. Qalan hər token GoTrue-da tam yoxlanır.
+ */
+export function plausibleUserJwt(jwt: string, nowSec = Math.floor(Date.now() / 1000)): boolean {
+  if (jwt.length > 8192 || jwt.split('.').length !== 3) return false
+  const c = jwtClaims(jwt)
+  if (typeof c.sub !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(c.sub)) return false
+  if (typeof c.exp === 'number' && Number.isFinite(c.exp) && c.exp + 60 < nowSec) return false
+  return true
+}
+
 /** Tətbiq konfiqurasiyası (tək sətir). */
 export async function getAppConfig(cfg: SupaConfig): Promise<{ minVersion: string; maintenance: boolean; message: string | null; staffMfaRequired: boolean }> {
   const r = await call(cfg, '/rest/v1/app_config?select=min_version,maintenance,message,staff_mfa_required&limit=1', { method: 'GET' })

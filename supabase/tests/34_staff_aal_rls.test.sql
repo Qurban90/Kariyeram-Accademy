@@ -118,8 +118,8 @@ begin
   end loop;
   -- 20261220000010 (D-105): siyasətlər ID-ni auth.uid()-dən götürən `_my_live_is_host_own(session)`-ı işlədir;
   -- başqasının ID-si ilə çağırılan `_live_is_host_own(uuid,uuid)` klientə bağlıdır (test 45).
-  perform tests.ok(not has_function_privilege('anon', 'public._my_live_is_host_own(uuid)', 'execute')
-                   and has_function_privilege('authenticated', 'public._my_live_is_host_own(uuid)', 'execute')
+  perform tests.ok(not has_function_privilege('anon', 'private._my_live_is_host_own(uuid)', 'execute')
+                   and has_function_privilege('authenticated', 'private._my_live_is_host_own(uuid)', 'execute')
                    and not has_function_privilege('authenticated', 'public._live_is_host_own(uuid,uuid)', 'execute'),
                    '_my_live_is_host_own: anon yox, authenticated (RLS) var; _live_is_host_own klientə bağlı');
 end $$;

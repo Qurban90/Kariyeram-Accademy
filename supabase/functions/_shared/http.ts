@@ -86,3 +86,14 @@ export async function readBody(req: Request, limit: number): Promise<string | nu
   for (const c of chunks) { buf.set(c, off); off += c.byteLength }
   return new TextDecoder().decode(buf)
 }
+/** Webhook gövdəsi (LiveKit hadisəsi bir neçə KB-dır). İmza yoxlamasından ƏVVƏL oxunur, ona görə həddi olmalıdır. */
+export const MAX_BODY_WEBHOOK = 64 * 1024
+
+/**
+ * Sorğu ID-si: klientin göndərdiyi `x-request-id` yalnız təhlükəsiz əlifbadadırsa (hərf, rəqəm, `-`, `_`, `.`; ≤ 64) qəbul
+ * olunur, əks halda server özü yaradır. Dəyər cavab başlığına və jurnala yazılır: ixtiyari mətn (boşluq, dırnaq, idarəedici
+ * simvol, başqa sorğunun ID-sinə oxşadılmış uzun sətir) ora düşməsin.
+ */
+export function requestId(given: string | null, make: () => string = () => crypto.randomUUID()): string {
+  return given && /^[A-Za-z0-9._-]{1,64}$/.test(given) ? given : make()
+}

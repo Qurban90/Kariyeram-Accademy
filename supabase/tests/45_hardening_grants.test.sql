@@ -138,13 +138,18 @@ begin
   perform tests.ok(pg_temp.denied('anon', null, $q$select public._mask_email('a@b.az')$q$) and pg_temp.denied('authenticated', x, $q$select public._mask_phone('994501234567')$q$),
                    '45 D-108: _mask_email/_mask_phone klient → 42501');
 
-  -- Klientin çağıra bildiyi funksiyalar dəqiq bu siyahıdır (heç biri istifadəçi ID-si qəbul etmir).
+  -- Klientin çağıra bildiyi funksiyalar dəqiq bu siyahıdır (heç biri istifadəçi ID-si qəbul etmir). 20261222000010-dan
+  -- onlar `private` sxemindədir (PostgREST-ə açıq deyil); `public` sxemində klientə açıq funksiya QALMIR.
   -- Sıra `collate "C"` ilədir: bazanın dil ayarından asılı olmasın (en_US-də "_" və "(" nəzərə alınmır, sıra dəyişir).
-  perform tests.ok((select coalesce(array_agg(fn order by fn collate "C"), '{}') from (select p.oid::regprocedure::text fn from pg_proc p
-                     where p.pronamespace = 'public'::regnamespace and has_function_privilege('authenticated', p.oid, 'execute')) x)
-                   = array['_my_is_staff()', '_my_live_can_access(live_sessions)', '_my_live_can_access_own(live_sessions)',
-                           '_my_live_is_host(uuid)', '_my_live_is_host_own(uuid)', '_my_live_is_participant(uuid)', '_staff_aal_ok()'],
-                   '45 D-105: authenticated yalnız parametrsiz/öz ID-li köməkçiləri çağırır');
+  perform tests.ok((select coalesce(array_agg(fn order by fn collate "C"), '{}') from (select p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' fn from pg_proc p
+                     where p.pronamespace = 'private'::regnamespace and has_function_privilege('authenticated', p.oid, 'execute')) x)
+                   = array['_my_is_staff()', '_my_live_can_access(s live_sessions)', '_my_live_can_access_own(s live_sessions)',
+                           '_my_live_is_host(p_session uuid)', '_my_live_is_host_own(p_session uuid)', '_my_live_is_participant(p_session uuid)', '_staff_aal_ok()'],
+                   '45 D-105: authenticated yalnız parametrsiz/öz ID-li köməkçiləri çağırır (private sxemi)');
+  perform tests.ok(not exists (select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and has_function_privilege('authenticated', p.oid, 'execute')),
+                   '45 D-105: authenticated public sxemində heç bir funksiya çağırmır');
+  perform tests.ok(not exists (select 1 from pg_proc p where p.pronamespace = 'private'::regnamespace and has_function_privilege('anon', p.oid, 'execute')),
+                   '45 D-105: anon private sxemində heç bir funksiya çağırmır');
   perform tests.ok(not exists (select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and has_function_privilege('anon', p.oid, 'execute')),
                    '45 D-105: anon public sxemində heç bir funksiya çağırmır');
   perform tests.ok(not exists (select 1 from pg_depend d where d.refclassid = 'pg_proc'::regclass and d.classid in ('pg_policy'::regclass, 'pg_rewrite'::regclass)
@@ -161,22 +166,22 @@ declare s1 text := '''45000000-0000-0000-0000-0000000000e1''::uuid'; s3 text := 
         -- Uydurma sətir (cədvələ müraciət etmədən): abunəçilər üçün sb45 sessiyası.
         fake text := $f$jsonb_populate_record(null::public.live_sessions, '{"id":"45000000-0000-0000-0000-0000000000e9","access":"enrolled","subject_id":"sb45"}')$f$;
 begin
-  perform tests.ok(pg_temp.as_user(pg_temp.u('f2'), 'public._my_is_staff()') = 'true' and pg_temp.as_user(pg_temp.u('e1'), 'public._my_is_staff()') = 'false'
-                   and pg_temp.as_user(pg_temp.u('a1'), 'public._my_is_staff()') = 'true', '45 _my_is_staff: müəllim/admin true, tələbə false');
-  perform tests.ok(pg_temp.as_user(pg_temp.u('c1'), 'public._my_live_is_host(' || s1 || ')') = 'true'
-                   and pg_temp.as_user(pg_temp.u('b2'), 'public._my_live_is_host(' || s1 || ')') = 'false'
-                   and pg_temp.as_user(pg_temp.u('a1'), 'public._my_live_is_host(' || s1 || ')') = 'true', '45 _my_live_is_host: köməkçi və admin true, kənar false');
-  perform tests.ok(pg_temp.as_user(pg_temp.u('a1'), 'public._my_live_is_host_own(' || s1 || ')') = 'false'
-                   and pg_temp.as_user(pg_temp.u('f1'), 'public._my_live_is_host_own(' || s1 || ')') = 'true', '45 _my_live_is_host_own: admin qolu yoxdur, host true');
-  perform tests.ok(pg_temp.as_user(pg_temp.u('d1'), 'public._my_live_is_participant(' || s1 || ')') = 'true'
-                   and pg_temp.as_user(pg_temp.u('b1'), 'public._my_live_is_participant(' || s1 || ')') = 'false'
-                   and pg_temp.as_user(pg_temp.u('e2'), 'public._my_live_is_participant(' || s1 || ')') = 'false', '45 _my_live_is_participant: bloklu və çıxan false');
+  perform tests.ok(pg_temp.as_user(pg_temp.u('f2'), 'private._my_is_staff()') = 'true' and pg_temp.as_user(pg_temp.u('e1'), 'private._my_is_staff()') = 'false'
+                   and pg_temp.as_user(pg_temp.u('a1'), 'private._my_is_staff()') = 'true', '45 _my_is_staff: müəllim/admin true, tələbə false');
+  perform tests.ok(pg_temp.as_user(pg_temp.u('c1'), 'private._my_live_is_host(' || s1 || ')') = 'true'
+                   and pg_temp.as_user(pg_temp.u('b2'), 'private._my_live_is_host(' || s1 || ')') = 'false'
+                   and pg_temp.as_user(pg_temp.u('a1'), 'private._my_live_is_host(' || s1 || ')') = 'true', '45 _my_live_is_host: köməkçi və admin true, kənar false');
+  perform tests.ok(pg_temp.as_user(pg_temp.u('a1'), 'private._my_live_is_host_own(' || s1 || ')') = 'false'
+                   and pg_temp.as_user(pg_temp.u('f1'), 'private._my_live_is_host_own(' || s1 || ')') = 'true', '45 _my_live_is_host_own: admin qolu yoxdur, host true');
+  perform tests.ok(pg_temp.as_user(pg_temp.u('d1'), 'private._my_live_is_participant(' || s1 || ')') = 'true'
+                   and pg_temp.as_user(pg_temp.u('b1'), 'private._my_live_is_participant(' || s1 || ')') = 'false'
+                   and pg_temp.as_user(pg_temp.u('e2'), 'private._my_live_is_participant(' || s1 || ')') = 'false', '45 _my_live_is_participant: bloklu və çıxan false');
   -- Uydurma/başqa sətirlə soruşmaq yalnız SORĞU EDƏNİN girişini göstərir (e1 abunəçidir, x1 deyil).
-  perform tests.ok(pg_temp.as_user(pg_temp.u('e1'), 'public._my_live_can_access(' || fake || ')') = 'true'
-                   and pg_temp.as_user(pg_temp.u('b2'), 'public._my_live_can_access(' || fake || ')') = 'false'
-                   and pg_temp.as_user(pg_temp.u('b2'), 'public._my_live_can_access_own(' || fake || ')') = 'false',
+  perform tests.ok(pg_temp.as_user(pg_temp.u('e1'), 'private._my_live_can_access(' || fake || ')') = 'true'
+                   and pg_temp.as_user(pg_temp.u('b2'), 'private._my_live_can_access(' || fake || ')') = 'false'
+                   and pg_temp.as_user(pg_temp.u('b2'), 'private._my_live_can_access_own(' || fake || ')') = 'false',
                    '45 _my_live_can_access: başqasının abunəsini göstərmir');
-  perform tests.ok(pg_temp.as_user(pg_temp.u('e1'), 'public._my_live_is_participant(' || s3 || ')') = 'true', '45 _my_live_is_participant: S3 iştirakçısı');
+  perform tests.ok(pg_temp.as_user(pg_temp.u('e1'), 'private._my_live_is_participant(' || s3 || ')') = 'true', '45 _my_live_is_participant: S3 iştirakçısı');
 end $$;
 
 -- Edge yolu: service_role köhnə köməkçini və onu işlədən SECURITY DEFINER RPC-ləri çağırır.
@@ -198,21 +203,21 @@ declare
                         pg_temp.u('e2'), pg_temp.u('a2'), pg_temp.u('e1'), pg_temp.u('b2')];
   -- cədvəl | açar | from | köhnə ifadə (20261104…–20261209000009 siyasətləri; icazə verənlər OR, məhdudlaşdırıcılar AND)
   cases text[][] := array[
-    ['profiles', 'id', 'public.profiles', '(id = U or public.is_staff(U)) and (id = U or public._staff_aal_ok())'],
-    ['diary_entries', 'id', 'public.diary_entries', '(student_id = U or public.is_staff(U)) and (student_id = U or public._staff_aal_ok())'],
+    ['profiles', 'id', 'public.profiles', '(id = U or public.is_staff(U)) and (id = U or private._staff_aal_ok())'],
+    ['diary_entries', 'id', 'public.diary_entries', '(student_id = U or public.is_staff(U)) and (student_id = U or private._staff_aal_ok())'],
     ['enrollments', 'student_id::text || subject_id', 'public.enrollments', 'student_id = U'],
     ['test_sessions', 'id', 'public.test_sessions', 'student_id = U'],
     ['srs_cards', 'student_id::text || question_id::text', 'public.srs_cards', 'student_id = U'],
     ['consents', 'user_id::text || doc || version', 'public.consents', 'user_id = U'],
-    ['question_reports', 'id', 'public.question_reports', 'student_id = U or (public.is_staff(U) and public._staff_aal_ok())'],
-    ['questions', 'id', 'public.questions', 'public.is_staff(U) and public._staff_aal_ok()'],
-    ['live_sessions', 'id', 'public.live_sessions t', 'public._live_can_access(U, t) and (public._live_can_access_own(U, t) or public._staff_aal_ok())'],
+    ['question_reports', 'id', 'public.question_reports', 'student_id = U or (public.is_staff(U) and private._staff_aal_ok())'],
+    ['questions', 'id', 'public.questions', 'public.is_staff(U) and private._staff_aal_ok()'],
+    ['live_sessions', 'id', 'public.live_sessions t', 'public._live_can_access(U, t) and (public._live_can_access_own(U, t) or private._staff_aal_ok())'],
     ['live_participants', 'session_id::text || user_id::text', 'public.live_participants',
-     '(public._live_is_participant(U, session_id) or public._live_is_host(U, session_id)) and (public._live_is_participant(U, session_id) or public._live_is_host_own(U, session_id) or public._staff_aal_ok())'],
+     '(public._live_is_participant(U, session_id) or public._live_is_host(U, session_id)) and (public._live_is_participant(U, session_id) or public._live_is_host_own(U, session_id) or private._staff_aal_ok())'],
     ['live_chat', 'id', 'public.live_chat',
-     'deleted_at is null and (public._live_is_participant(U, session_id) or public._live_is_host(U, session_id)) and (public._live_is_participant(U, session_id) or public._live_is_host_own(U, session_id) or public._staff_aal_ok())'],
+     'deleted_at is null and (public._live_is_participant(U, session_id) or public._live_is_host(U, session_id)) and (public._live_is_participant(U, session_id) or public._live_is_host_own(U, session_id) or private._staff_aal_ok())'],
     ['live_hands', 'id', 'public.live_hands',
-     '(user_id = U or public._live_is_host(U, session_id)) and (user_id = U or public._live_is_host_own(U, session_id) or public._staff_aal_ok())']];
+     '(user_id = U or public._live_is_host(U, session_id)) and (user_id = U or public._live_is_host_own(U, session_id) or private._staff_aal_ok())']];
   i int; usr uuid; aal text; req boolean; o text; n text; bad text; nonempty int;
 begin
   for i in 1 .. array_length(cases, 1) loop

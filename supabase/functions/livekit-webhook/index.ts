@@ -1,7 +1,7 @@
 // LiveKit webhook: imza + gövdə hash + köhnəlmə yoxlanır, hadisə ID-si ilə idempotent işlənir.
 import { verifyWebhook } from '../_shared/livekit.ts'
 import { restDb } from '../_shared/supabase.ts'
-import { SECURITY_HEADERS } from '../_shared/http.ts'
+import { MAX_BODY_WEBHOOK, readBody, SECURITY_HEADERS } from '../_shared/http.ts'
 
 const env = (k: string) => Deno.env.get(k) ?? ''
 const db = restDb({ url: env('SUPABASE_URL'), serviceKey: env('SUPABASE_SERVICE_ROLE_KEY') })
@@ -12,7 +12,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return new Response('method', { status: 405, headers })
-  const raw = await req.text()
+  // İmza yoxlamasından əvvəl gövdə həddi: funksiya girişsizdir (verify_jwt = false), hər kəs sorğu göndərə bilər.
+  const raw = await readBody(req, MAX_BODY_WEBHOOK)
+  if (raw === null) return new Response('too large', { status: 413, headers })
   let ev
   try {
     ev = await verifyWebhook(cfg, raw, req.headers.get('authorization'))

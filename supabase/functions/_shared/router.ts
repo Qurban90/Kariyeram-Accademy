@@ -12,7 +12,6 @@ import * as lessons from './lessons.ts'
 import * as library from './library.ts'
 import * as settings from './settings.ts'
 import * as social from './social.ts'
-import { stampPdf, stampText } from './stamp.ts'
 import type { AvatarStore, StorageDeps } from './supabase.ts'
 import type { LiveDeps } from './live.ts'
 import { bool, device, int, obj, oneOf, str, uuid, uuids } from './validate.ts'
@@ -111,7 +110,12 @@ export const routes: Record<string, Handler> = {
 
   // Konspekt şkafı
   'library/open': (c, b) => library.open(c.db, c.storage, c.userId, uuid(b, 'item')),
-  'library/pdf': (c, b) => library.pdf(c.db, c.storage, c.userId, uuid(b, 'item'), stampPdf, (no) => stampText(String(no), new Date())),
+  // pdf-lib (≈ 520 KB) yalnız bu marşrutda yüklənir: hər soyuq startda oxunmasın (modul bir dəfə yüklənib keşlənir).
+  'library/pdf': async (c, b) => {
+    const item = uuid(b, 'item')
+    const { stampPdf, stampText } = await import('./stamp.ts')
+    return library.pdf(c.db, c.storage, c.userId, item, stampPdf, (no) => stampText(String(no), new Date()))
+  },
   'staff/library/upload-url': (c, b) => library.uploadUrl(c.db, c.storage, c.userId, str(b, 'subject', 1, 40)!),
   'staff/library/add': (c, b) => {
     const kind = oneOf(b, 'kind', ['text', 'pdf'])!

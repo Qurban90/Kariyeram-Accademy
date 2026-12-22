@@ -9,8 +9,8 @@ import { dispatch, type Ctx } from '../_shared/router.ts'
 import { suspendedGate } from '../_shared/admin.ts'
 import { cachedConfig, configGate } from '../_shared/config.ts'
 import { mfaGate } from '../_shared/mfa.ts'
-import { deleteAuthUser, getAppConfig, lookupUser, restAvatars, restDb, restStorage, setAuthBan } from '../_shared/supabase.ts'
-import { apiHeaders, bodyLimitFor, fileHeaders, readBody } from '../_shared/http.ts'
+import { deleteAuthUser, getAppConfig, lookupUser, plausibleUserJwt, restAvatars, restDb, restStorage, setAuthBan } from '../_shared/supabase.ts'
+import { apiHeaders, bodyLimitFor, fileHeaders, readBody, requestId } from '../_shared/http.ts'
 import { describeError } from '../_shared/logsafe.ts'
 import { handlePublic, isPublicRoute, MAX_BODY_PUBLIC } from '../_shared/public.ts'
 
@@ -44,7 +44,7 @@ const routeOf = (req: Request) => new URL(req.url).pathname.split('/api/')[1] ??
 type Reply = (body: unknown, status?: number) => Response
 
 Deno.serve(async (req) => {
-  const rid = req.headers.get('x-request-id')?.slice(0, 64) || crypto.randomUUID()
+  const rid = requestId(req.headers.get('x-request-id'))
   const headers = apiHeaders(req.headers.get('origin') ?? '', origins, rid)
   const reply: Reply = (body, status = 200) => new Response(JSON.stringify(body), { status, headers })
   try {
@@ -96,7 +96,8 @@ async function handle(req: Request, rid: string, headers: Record<string, string>
   }
 
   const jwt = req.headers.get('authorization')?.replace(/^Bearer /, '')
-  if (!jwt) return reply({ error: 'unauthorized' }, 401)
+  // anon açarı, müddəti bitmiş və ya istifadəçisiz token: GoTrue-ya getmədən rədd (supabase.ts plausibleUserJwt).
+  if (!jwt || !plausibleUserJwt(jwt)) return reply({ error: 'unauthorized' }, 401)
   const { user, gone } = await lookupUser(supa, jwt)
   // `reason: user_not_found`: imza düzgündür, istifadəçi yoxdur (hesab silinib). Klient yalnız hesab silmənin itən cavabını
   // təsdiqləmək üçün işlədir; kod (`unauthorized`) dəyişmir.
