@@ -255,8 +255,8 @@ function Ctl({ icon, label, on, onPress, danger, testID, badge }: { icon: IconNa
   return (
     <Pressable testID={testID} onPress={onPress} accessibilityRole="button" accessibilityLabel={label} aria-selected={!!on}
       style={({ pressed }) => [st.ctl, on && st.ctlOn, danger && st.ctlDanger, pressed && { opacity: 0.8 }]}>
-      <Icon name={icon} size={22} color={danger ? '#FFFFFF' : on ? colors.goldBright : colors.ivory} />
-      <Text style={[st.ctlTxt, on && { color: colors.goldBright }, danger && { color: '#FFFFFF' }]} numberOfLines={1}>{label}</Text>
+      <Icon name={icon} size={22} color={danger ? colors.onBtn : on ? colors.goldBright : colors.ivory} />
+      <Text style={[st.ctlTxt, on && { color: colors.goldBright }, danger && { color: colors.onBtn }]} numberOfLines={1}>{label}</Text>
       {badge ? <View style={st.badge}><Text style={{ color: colors.ink, fontSize: 11, fontWeight: '900' }}>{badge}</Text></View> : null}
     </Pressable>
   )
@@ -440,8 +440,8 @@ const st = StyleSheet.create({
   hostTag: { flexDirection: 'row', alignItems: 'center', gap: 6, position: 'absolute', left: 8, bottom: 8, backgroundColor: colors.overlay, borderRadius: radius.pill, paddingHorizontal: space.md, paddingVertical: 4, borderWidth: 2, borderColor: 'transparent' },
   hostTagTxt: { color: colors.chalk, fontSize: font.tiny, fontWeight: '700' },
   liveDot: { flexDirection: 'row', alignItems: 'center', gap: 6, position: 'absolute', left: 8, top: 8, backgroundColor: colors.badSolid, borderRadius: radius.pill, paddingHorizontal: space.md, paddingVertical: 3 },
-  liveDotMark: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#FFFFFF' },
-  liveDotTxt: { color: '#FFFFFF', fontSize: font.tiny, fontWeight: '700' },
+  liveDotMark: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.onBtn },
+  liveDotTxt: { color: colors.onBtn, fontSize: font.tiny, fontWeight: '700' },
   floor: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, borderRadius: radius.lg, padding: space.md, maxWidth: 1100, width: '100%', alignSelf: 'center' },
   desks: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: space.md },
   desk: { width: 72, alignItems: 'center', gap: 2 },

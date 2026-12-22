@@ -294,7 +294,7 @@ export function ListRow({ icon, title, sub, onPress, right, testID, label }: {
   const s = useSheet(makeS)
   const inner = (
     <>
-      {icon ? <View style={s.rowIcon}><Icon name={icon} size={20} color={colors.goldBright} /></View> : null}
+      {icon ? <View style={s.rowIcon}><Icon name={icon} size={20} color={colors.onBand} /></View> : null}
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={s.rowTitle}>{title}</Text>
         {sub ? <Text style={s.rowSub}>{sub}</Text> : null}
@@ -434,7 +434,7 @@ export function Button({ label, onPress, variant = 'primary', disabled, loading,
   const colors = usePalette()
   const s = useSheet(makeS)
   const off = disabled || loading
-  const fg = variant === 'primary' ? colors.onBtn : variant === 'danger' ? '#FFFFFF' : colors.ivory
+  const fg = variant === 'primary' || variant === 'danger' ? colors.onBtn : colors.ivory
   return (
     <Pressable
       testID={testID} accessibilityRole="button" accessibilityLabel={label} aria-disabled={!!off} aria-busy={!!loading} disabled={!!off}
@@ -472,7 +472,7 @@ export function HoldButton({ label, hint, onConfirm, variant = 'primary', disabl
     return () => { alive = false }
   }, [])
   const off = !!(disabled || loading)
-  const fg = variant === 'primary' ? colors.onBtn : '#FFFFFF'
+  const fg = colors.onBtn
   const start = () => {
     if (off || reader) return
     setHolding(true)
@@ -686,7 +686,7 @@ const toneOf = (colors: Palette): Record<Tone, { fg: string; bg: string; line: s
   bad: { fg: colors.bad, bg: colors.badWash, line: 'rgba(166,52,38,0.35)' },
   warn: { fg: colors.warn, bg: 'rgba(154,85,22,0.08)', line: 'rgba(154,85,22,0.35)' },
   trap: { fg: colors.trap, bg: 'rgba(110,68,166,0.08)', line: 'rgba(110,68,166,0.35)' },
-  live: { fg: '#FFFFFF', bg: colors.badSolid, line: colors.live },
+  live: { fg: colors.onBtn, bg: colors.badSolid, line: colors.live },
 })
 
 export function Badge({ label, tone = 'neutral', icon, dot, testID }: { label: string; tone?: Tone; icon?: IconName; dot?: boolean; testID?: string }) {
@@ -765,7 +765,7 @@ export function Empty({ icon, title, sub, action, onAction, testID, headingLevel
   const s = useSheet(makeS)
   return (
     <View style={s.empty} testID={testID}>
-      <View style={s.rowIcon}><Icon name={icon} size={20} color={colors.goldBright} /></View>
+      <View style={s.rowIcon}><Icon name={icon} size={20} color={colors.onBand} /></View>
       <View style={{ gap: 4 }}>
         <H level={level} look={3}>{title}</H>
         {sub ? <P dim small>{sub}</P> : null}
@@ -797,7 +797,7 @@ const makeS = (colors: Palette) => {
   group: { backgroundColor: colors.surface, boxShadow: f.cardShadow, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.line, overflow: 'hidden' },
   groupLine: { height: 1, backgroundColor: colors.line, marginLeft: space.lg },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.md + 2, minHeight: touch + 16 },
-  rowIcon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.goldWash },
+  rowIcon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.band },
   rowTitle: { color: colors.ivory, fontSize: font.body, fontWeight: '600' },
   rowSub: { color: colors.ivoryDim, fontSize: font.small, lineHeight: 19 },
   toggleTrack: { width: 44, height: 26, borderRadius: 13, padding: 3, justifyContent: 'center', flexShrink: 0 },
@@ -828,7 +828,7 @@ const makeS = (colors: Palette) => {
   btnPressed: { opacity: 0.86, transform: [{ scale: 0.985 }] },
   btnTxt: { fontSize: font.body, fontWeight: '700', letterSpacing: 0.1 },
 
-  chip: { flexDirection: 'row', gap: space.sm, minHeight: touch, minWidth: touch, paddingHorizontal: space.lg, paddingVertical: space.sm, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.lineStrong, alignItems: 'center', justifyContent: 'center' },
+  chip: { flexDirection: 'row', gap: space.sm, minHeight: touch, minWidth: touch, paddingHorizontal: space.lg, paddingVertical: space.sm, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
   chipOn: { backgroundColor: colors.btn, borderColor: colors.btn },
   seg: { flexDirection: 'row', padding: 4, gap: 4, borderRadius: radius.pill, backgroundColor: colors.nightDeep, borderWidth: 1, borderColor: colors.line },
   segItem: { flex: 1, flexDirection: 'row', gap: space.sm, minHeight: touch, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'transparent' },

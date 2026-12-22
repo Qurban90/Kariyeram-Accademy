@@ -63,7 +63,7 @@ export const PathSection = memo(function PathSection(p: PathSectionProps) {
   const target = current >= 0 ? layout.points[current] : undefined
   return (
     <View style={s.section} onLayout={onBox}>
-      {box && roadY !== null ? <Beam width={box.w} top={-box.y} tx={target?.x} ty={target ? roadY + target.y : undefined} /> : null}
+      {box && roadY !== null ? <Beam width={box.w} bleed={Math.max(space.lg, (win.width - box.w) / 2)} top={-box.y} tx={target?.x} ty={target ? roadY + target.y : undefined} /> : null}
       <View style={s.head}>
         <Text accessibilityRole="header" {...H2} style={s.title} numberOfLines={1}>{t.path.title(p.subjectName)}</Text>
         <Pressable testID={`door-${p.subjectId}`} accessibilityRole="link" accessibilityLabel={t.path.openRoom} style={({ pressed }) => [s.door, pressed && { opacity: 0.7 }]}
@@ -102,7 +102,7 @@ const RoadLine = memo(function RoadLine({ width, height, all, passed }: { width:
  * Fənər və şüası. `top`: səhnənin alt kənarının bu bölmədəki koordinatı (mənfi). Hədəf yoxdursa (yol boşdur və ya hamısı
  * mənimsənib) yalnız fənər çəkilir. Bəzəkdir: toxunmanı tutmur, ekran oxuyucusundan gizlidir.
  */
-const Beam = memo(function Beam({ width, top, tx, ty }: { width: number; top: number; tx?: number; ty?: number }) {
+const Beam = memo(function Beam({ width, bleed, top, tx, ty }: { width: number; /** Sütunun solunda qalan yer: geniş ekranda şüa sütunun kənarında kəsilmir. */ bleed: number; top: number; tx?: number; ty?: number }) {
   const colors = usePalette()
   const first = !beamLit
   useEffect(() => { beamLit = true }, [])
@@ -111,12 +111,12 @@ const Beam = memo(function Beam({ width, top, tx, ty }: { width: number; top: nu
   const y0 = ay - 14
   const lit = tx !== undefined && ty !== undefined
   const h = (lit ? ty + 90 : top) - y0
-  const X = (x: number) => x + pad
+  const X = (x: number) => x + bleed
   const Y = (y: number) => y - y0
   const pts = lit ? beamPoints(X(ax), Y(ay), X(tx), Y(ty)) : ''
   return (
-    <RA.View pointerEvents="none" entering={first ? enter.fade() : undefined} style={{ position: 'absolute', left: -pad, top: y0, width: width + pad * 2, height: h }} {...HIDE}>
-      <Svg width={width + pad * 2} height={h}>
+    <RA.View pointerEvents="none" entering={first ? enter.fade() : undefined} style={{ position: 'absolute', left: -bleed, top: y0, width: width + bleed + pad, height: h }} {...HIDE}>
+      <Svg width={width + bleed + pad} height={h}>
         {pts ? <Polygon points={pts} fill={colors.accent} fillOpacity={0.22} /> : null}
         <Path d={`M${X(ax)} ${Y(ay)}V${Y(top - GROUND)}`} stroke={colors.onHeroDim} strokeWidth={2} strokeLinecap="round" />
         <Circle cx={X(ax)} cy={Y(ay)} r={11} fill={colors.accent} fillOpacity={0.3} />

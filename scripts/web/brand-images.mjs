@@ -18,8 +18,8 @@ const b64 = (p) => readFileSync(resolve(ROOT, p)).toString('base64')
 const icon = `data:image/png;base64,${b64('apps/app/assets/icon.png')}`
 const font = (w) => `data:font/ttf;base64,${b64(`node_modules/@expo-google-fonts/hanken-grotesk/${w}/HankenGrotesk_${w}.ttf`)}`
 
-// Rənglər apps/app/src/theme.ts-dəndir: krem fon (night), əsas mətn (ivory), qızılı mətn (goldBright), zolaq (band).
-const C = { bg: '#F8F1E3', ink: '#2B1F0A', goldText: '#8F6410', band: '#E3B04B' }
+// Rənglər apps/app/src/theme.ts-dəndir: krem fon (night), əsas mətn (ivory), qızılı mətn (goldBright), xətt (gold).
+const C = { bg: '#FDFBF6', ink: '#0D2140', goldText: '#80590F', band: '#E0AF4F' }
 
 const og = `<!doctype html><html lang="az"><head><meta charset="utf-8"><style>
 @font-face{font-family:H;font-weight:700;src:url(${font('700Bold')})}

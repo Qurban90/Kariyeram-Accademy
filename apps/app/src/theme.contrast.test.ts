@@ -55,7 +55,7 @@ const TEXT: [string, string, string][] = [
   ['səhnə lövhəsində ikinci dərəcəli mətn', colors.onHeroDim, colors.heroHi],
   ['səhnə lövhəsində qızılı', colors.accent, colors.heroHi],
   ['qızılı nişan rəqəmi', colors.onGold, colors.gold],
-  ['təhlükəli düymə', '#FFFFFF', colors.badSolid],
+  ['təhlükəli düymə', colors.onBtn, colors.badSolid],
   ['uğur nişanı', colors.ok, colors.okWash],
   ['xəta nişanı', colors.bad, colors.badWash],
   ['xəbərdarlıq nişanı', colors.warn, over('rgba(154,85,22,0.08)', colors.surface)],
@@ -71,7 +71,7 @@ const GRAPHIC: [string, string, string][] = [
   ['qızılı ikon / fon', iconColor(colors.gold, colors), colors.night],
   ['qızılı ikon / kart', iconColor(colors.gold, colors), colors.surface],
   ['qızılı ikon / basılmış sətir', iconColor(colors.gold, colors), colors.surfaceHi],
-  ['qızılı ikon / sətir ikonunun fonu', colors.goldBright, washOnCard],
+  ['sətir ikonu / sarı dairə', colors.onBand, colors.band],
   ['işarə qutusu çərçivəsi / kart', colors.ivoryFaint, colors.surface],
   ...['qanun', 'az-dili', 'informatika', 'mentiq', 'dunyagorusu', undefined].map(
     (id): [string, string, string] => [`ağ ikon / fənn rəngi ${id ?? 'neytral'}`, '#FFFFFF', subjectColor(id)],
