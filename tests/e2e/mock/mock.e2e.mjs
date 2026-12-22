@@ -965,7 +965,11 @@ async function mixFlow(ctx) {
     await tid('test-close').click()
     await tid('leave-sheet').waitFor()
     await tid('leave-go').click()
+    // Çıxış /mix-ə qaytarır: keçid bitməmiş `goto` etsək, tətbiq ünvanı yenidən /mix edir.
+    await waitPath(ctx, /^\/mix$/)
+    await tid('mix-start').waitFor()
     await page.goto(`${ctx.origin}/`)
+    await waitPath(ctx, /^\/$/)
     // testID yalnız düymədədir; testin adı onun üstündəki sətirdir.
     await tid('resume-test').waitFor({ timeout: 20_000 })
     await page.getByText(t.home.resumeSub(t.mix.resume(names), 0, 6)).filter({ visible: true }).waitFor()
