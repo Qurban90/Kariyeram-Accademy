@@ -44,3 +44,7 @@ export const QUESTIONS = TOPICS.flatMap((tp, ti) =>
  * həddi 3.5) onu sir saymasın.
  */
 export const DEMO_PASSWORD_USER = { email: 'demo.parol@karyeram-e2e.invalid', password: 'demo-demo-2026', name: '[DEMO] Parol Tələbə' }
+/** Parolu olmayan, parol addımından əvvəl açılmış demo hesab (`created_at` = `since`): könüllü təklif və köhnə sessiya yolu. */
+export const DEMO_OLD_USER = { email: 'demo.kohne@karyeram-e2e.invalid', password: null, name: '[DEMO] Köhnə Tələbə', since: '2026-11-20T10:00:00.000Z' }
+/** Yeni qoyulan demo parollar (qaydalara uyğun, aşağı entropiyalı). `pwned` saxta "sızmış" siyahıdadır. */
+export const DEMO_PASSWORDS = { fresh: 'mavi gemi 27', next: 'mavi gemi 83', pwned: 'sari gemi 27' }
