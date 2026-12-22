@@ -16,6 +16,7 @@ import { configError } from '../src/config'
 import { AuthProvider, useAuth } from '../src/lib/auth'
 import { checkAppConfig, useAppStatus } from '../src/lib/appStatus'
 import { MfaChallenge, useMfaState } from '../src/components/Mfa'
+import { IntroVideo } from '../src/components/IntroVideo'
 import { OfflineBanner } from '../src/components/OfflineBanner'
 import { crumb, installCrashCapture, useCrash } from '../src/lib/diag'
 import { WELCOME_KEY, markWelcomeSeen } from '../src/lib/guest'
@@ -151,7 +152,17 @@ export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
   )
 }
 
+/** Açılış videosu tətbiqin üstündədir: sessiya, şrift və ilk ekran onun arxasında yüklənir (ADR 0016). */
 export default function RootLayout() {
+  return (
+    <View style={{ flex: 1 }}>
+      <App />
+      <IntroVideo />
+    </View>
+  )
+}
+
+function App() {
   // Brend şrifti: yalnız Hanken Grotesk (ADR 0013). Yüklənməsə sistem şrifti ilə davam edirik.
   const [fontsLoaded, fontError] = useFonts({
     HankenGrotesk_400Regular, HankenGrotesk_500Medium, HankenGrotesk_600SemiBold, HankenGrotesk_700Bold,

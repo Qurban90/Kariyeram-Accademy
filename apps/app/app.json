@@ -7,11 +7,6 @@
     "orientation": "default",
     "userInterfaceStyle": "light",
     "icon": "./assets/icon.png",
-    "splash": {
-      "image": "./assets/splash-icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#F8F1E3"
-    },
     "ios": {
       "bundleIdentifier": "az.karyeram.accademy",
       "supportsTablet": true,
@@ -47,6 +42,14 @@
       "./plugins/withCmakeVersion",
       "expo-secure-store",
       "expo-font",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-empty.png",
+          "imageWidth": 100,
+          "backgroundColor": "#0C0A08"
+        }
+      ],
       "expo-sharing",
       "@livekit/react-native-expo-plugin",
       "@config-plugins/react-native-webrtc",
