@@ -1,6 +1,16 @@
 # AI təhvil sənədi
 
-Son yeniləmə: 2026-12-22. Dəyişməyən qaydalar `CLAUDE.md`-dədir; burada yalnız vəziyyət, qərarlar və növbəti işlər var. İşi bitirəndə bu faylı yenilə, köhnəlmiş sətirləri sil.
+Son yeniləmə: 2026-12-23. Dəyişməyən qaydalar `CLAUDE.md`-dədir; burada yalnız vəziyyət, qərarlar və növbəti işlər var. İşi bitirəndə bu faylı yenilə, köhnəlmiş sətirləri sil.
+
+## Sadə Əsas, qeydiyyat, 40 bəndlik siyahı (2026-12-23, yalnız lokal)
+
+Budaq `karyeram/mixed-topics`. **Push və deploy olunmayıb**, sahibin ayrıca icazəsi lazımdır. Qərarlar: ADR 0019 (Əsas, nəticələr, qeydiyyat, motivasiya), ADR 0020 (adsız sayğaclar).
+- **Deploy sırası:** server (migrasiya `20261223000001`, yeni marşrutlar) → veb → APK (versionCode 23). Yeni klient köhnə serverlə də işləyir: motivasiya ümumi mətnə düşür, sayğaclar göndərilmir.
+- **Yoxlanıb:** typecheck, vahid testlər (1115), mock E2E (7 ssenari, telefon və masaüstü), DB testi 52 PGlite-da.
+- **Yoxlanmayıb:** real telefon; real e-poçtla qeydiyyat; `test:int`; `test:e2e` (yeni axına uyğunlaşdırılıb, Docker olmadığı üçün işə salınmayıb).
+- **PGlite məhdudiyyəti:** 13 DB testi orada işləmir (9-u `dblink` istəyir, 16, 17, 19, 20 isə mühitə görə düşür və bu migrasiyasız da düşür). Tam yoxlama CI-dədir.
+- **Sahiblə birlikdə sona saxlanıb:** domen və poçt yazıları (SPF, DKIM, DMARC); yedəyin parolu (`BACKUP_PASSPHRASE` sirri; `SUPABASE_POOLER_HOST` dəyişəni də yoxdur, **gecəlik yedək hələ heç vaxt işləməyib**); kənar yoxlayıcı (UptimeRobot, `docs/BACKUP.md`); sınaq mühiti (`docs/DEPLOYMENT.md`).
+- **Mağazadan əvvəl:** Google və Apple girişi ya qoşulmalı, ya `EXPO_PUBLIC_SOCIAL_LOGIN=off`.
 
 ## Parol, 14 açıq, yeni Əsas səhifə, sürət (2026-12-22, yayımlanıb)
 

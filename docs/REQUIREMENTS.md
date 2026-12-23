@@ -71,6 +71,11 @@ Prioritet: M (Must), S (Should), C (Could).
 | FR-113 | Bir neçə fəndən seçilən mövzularla qarışıq test (`/mix`; müdirin rəyi, 2026-12-22) | M | Tələbə ən azı 1, ən çox 50 mövzu seçir; hər mövzuya sual düşür; nəticədə mövzunun fənni görünür | Hazır (DB testi 47, vahid testlər, mock E2E "mix"); real serverdə yoxlanmayıb |
 | FR-114 | Səsli dərslər tətbiqin içində (karyeram-ders saytı, birdəfəlik bilet) | M | Yalnız daxil olmuş və razılıq vermiş tələbə; bilet 120 s və bir dəfəlik | Hazır (DB testləri 48, 49; saytın lokal testləri); real serverdə və telefonda yoxlanmayıb |
 | FR-115 | Açılış videosu (loqo, 4 s, səssiz) | S | Hər soyuq açılışda; ilk dəfə tam, ikincidən toxunanda sona keçir; video açılmasa tətbiq gözləmir | Hazır (qaydalar vahid testlə); telefonda yoxlanmayıb |
+| FR-116 | Sadə Əsas ekran: fənn adı, yol, bir düymə; bütün rəqəmlər yalnız Profil → "Nəticələrim" (ADR 0019) | M | Əsasda faiz, gün və seriya yoxdur; heç bir funksiya itmir | Hazır (mock E2E, vahid testlər) |
+| FR-117 | Qeydiyyat bir ekranda (ad, e-poçt, parol, razılıq), kod bir dəfə; sonra e-poçt və parol | M | Mövcud e-poçtun adı və parolu dəyişmir; hesabın varlığı açılmır | Hazır (mock E2E); real e-poçtla yoxlanmayıb |
+| FR-118 | Google və Apple ilə giriş | S | Düymələr görünür, "Tezliklə"; mağaza yığımından əvvəl qoşulur və ya gizlədilir | Yalnız düymə |
+| FR-119 | Gündəlik motivasiya pəncərəsi və dəyişən bildiriş mətni | S | Gündə ən çox 1; real say; ad yalnız razılıqla; ayarda söndürülür | Hazır (DB testi 52, mock E2E) |
+| FR-120 | Adsız xəta, sürət və istifadə sayğacları, gündəlik xəta xəbərdarlığı (ADR 0020) | M | Şəxsi məlumat yoxdur; 90 gün | Hazır (DB testi 52, vahid testlər); canlıda işə salınmayıb |
 
 ### Oxu zalı (canlı)
 

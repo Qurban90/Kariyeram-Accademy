@@ -26,6 +26,7 @@ Migrasiyalar (`supabase/migrations`), ardıcıllıqla:
 | `20261222000001_mixed_subjects.sql` | Çoxfənli qarışıq test: `test_sessions.subject_ids`, `mixed_candidates`; `candidates_json` (1000 sətir həddi); yeni versiyalar: `create_session`, `finish_session`, `finished_today`, `board_rows`, `export_my_data` |
 | `20261222000002_voiced_lessons.sql` | Səsli dərslər: `voiced_lessons` (15 dərs), `lesson_tickets` (birdəfəlik bilet, yalnız heş, klientə bağlı), `lesson_ticket_create`, `lesson_ticket_redeem`, `_lesson_access`, `_lesson_tickets_cleanup` (pg_cron); `_user_rate_keys` + `lesson_ticket`; `qanun` və `informatika` fənləri yoxdursa yaradılır |
 | `20261222000010_fourteen_holes.sql` | "14 açıq" yoxlaması: RLS köməkçiləri (`_my_*`, `_staff_aal_ok`) `private` sxeminə; `question_views.id` əsas açar; `redeem_code` (`redeemed_at` də işlənmiş sayılır); `suspension_holds` + `_identity_hash`, yeni `prepare_account_deletion` və qeydiyyat triggeri; `streak_freeze_earn` (reklam söndürülübsə vermir); `_user_rate_keys` + `pw_check` |
+| `20261223000001_motivation_metrics.sql` | `motivation_today`; `app_metrics` (adsız gündəlik sayğac), `record_app_metrics`, `admin_app_metrics`, `_app_metrics_cleanup` (pg_cron `karyeram-app-metrics`) |
 
 ## Prinsiplər
 
@@ -50,6 +51,7 @@ Migrasiyalar (`supabase/migrations`), ardıcıllıqla:
 | Dalğa 3 (S2) | `_ms_levels`, `_baku_today`, `_milestone`, `_stats_on_answer`, `_milestones_json`, `_session_milestones`, `_stats_json`, `_card_full`, `profile_view`; yeni versiyalar: `submit_answer`, `finish_session`, `library_open` |
 | Xidmət | `maintenance_cleanup` (pg_cron: `karyeram-cleanup`, hər gün 00:17 UTC) |
 | Səsli dərs | `lesson_ticket_create`, `lesson_ticket_redeem`, `_lesson_access`, `_lesson_tickets_cleanup` (hər yeni biletdə ≤ 500 sətir; pg_cron: `karyeram-lesson-tickets`, hər gün 00:27 UTC) |
+| Motivasiya və statistika | `motivation_today`, `record_app_metrics` (qəsdən `p_actor` yoxdur, ADR 0020), `admin_app_metrics`, `_app_metrics_cleanup`; hamısı yalnız `service_role` |
 | Canlı | `live_create_session`, `live_join`, `live_leave`, `live_set_state`, `live_settings`, `live_raise_hand`, `live_lower_hand`, `live_hands_queue`, `live_set_role`, `live_ban`, `live_chat_post`, `live_webhook_event`, `live_attendance` |
 
 ### Öyrənmə dövrəsi (2026-12-01)
@@ -214,6 +216,7 @@ Yol: `account/delete` → `prepare_account_deletion` (öz tranzaksiyası: gizlə
 | `audit_events` | Klient siqnalları 180 gün, qalanı 400 gün | Bir illik təhlükəsizlik araşdırması |
 | `public_rate_hits`, `public_rate_days` (girişsiz marşrutların IP limiti, yalnız heş) | 2 UTC günü | Gündəlik pəncərə üçün kifayətdir; açar gündə dəyişir. Dəqiqə sayğacı ayrıca sətir deyil (gün sətrində yerində yenilənir), ona görə ayrıca qısa saxlama lazım deyil |
 | `lesson_tickets` (səsli dərs bileti, yalnız SHA-256 heşi) | 120 saniyə etibarlıdır; köhnəsi növbəti biletdə və ya gecə silinir | Birdəfəlik giriş; açılış tarixçəsi `audit_events`-dədir (`lesson_ticket`, `lesson_open`) |
+| `app_metrics` (adsız sayğaclar) | 90 gün, gündə ≤ 2000 sətir | Şəxsi məlumat yoxdur; hesab silinəndə silinəcək sətir də yoxdur |
 | Cavablar, gündəlik, FSRS kartları | Hesab silinənə qədər | Tələbənin öz tarixçəsi |
 | `friendships` `declined` (Dalğa 3) | `responded_at`-dan 30 gün | `request_cooldown` ilə eyni müddət |
 | `friendships` `pending` | `created_at`-dan 90 gün (alanın həmin sorğu bildirişi ilə) | Cavabsız sorğu yığılmasın |

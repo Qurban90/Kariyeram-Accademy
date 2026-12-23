@@ -251,3 +251,9 @@ S2 isti yolu (`_stats_on_answer`) DB səviyyəsində ölçülüb (DATABASE.md: R
 - DB: migrasiyalar irəli yazılır; geri qaytarmaq üçün yeni düzəliş migrasiyası (eyni obyekti əvvəlki vəziyyətinə qaytaran `create or replace` / `alter`; tətbiq olunmuş faylı dəyişmək olmaz). Pulsuz planda PITR yoxdur.
 - **Riskli migrasiyadan əvvəl (D-405):** Actions → **Baza yedəyi** → Run workflow; yaşıl olandan sonra Server deploy. Məlumat itərsə bu yedəkdən cədvəl-cədvəl bərpa: `docs/BACKUP.md`, "Bərpa".
 - Hər riskli migrasiyanın geri qaytarma SQL-i: `docs/ROLLBACK.md` (ilk: `20261220000010`, D-105/106/108/207).
+
+## Sınaq mühiti (staging), domen və poçt: hələ yoxdur (2026-12-23)
+
+- **Sınaq mühiti:** indi dəyişiklik lokal testlərdən və mock E2E-dən sonra birbaşa canlı bazaya gedir. Təklif: ayrıca ikinci Supabase layihəsi, `deploy-backend` və `deploy-web` axınlarına mühit seçimi. Yeni layihə və sirlər sahibin işidir; mağaza yayımından əvvəl edilməlidir.
+- **Domen (.az və ya .com):** sahiblə birlikdə alınacaq. Sonra dəyişən yerlər: `SITE_URL` (veb yığımı canonical, sitemap və llms.txt-ni bundan yazır), Supabase Auth "Site URL" və icazəli ünvanlar, `public/index.html` şablonu.
+- **SPF, DKIM, DMARC:** yalnız öz domeni olanda mümkündür. Domen alınandan sonra poçt xidmətinin verdiyi üç DNS yazısı əlavə olunur, `DMARC` əvvəl `p=none` ilə başlayır.

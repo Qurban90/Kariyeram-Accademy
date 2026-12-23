@@ -268,3 +268,7 @@ Hüquqi əsas: Azərbaycan Respublikasının "Fərdi məlumatlar haqqında" Qanu
 | 5. Düzəliş və qeyd | 7 gün ərzində | Texniki köməkçi | Səbəb düzəldilir, test yazılır; bu fayla və `docs/AI_HANDOFF.md`-yə qısa hadisə qeydi (tarix, səbəb, təsir, düzəliş) |
 
 Əlaqə siyahısı (sahib, texniki köməkçi, hüquqşünas) repoya yazılmır (repo açıqdır): sahibin özündə saxlanır.
+
+## Asılılıqların zəiflikləri (`npm audit`, 2026-12-23)
+
+Kritik 2 zəiflik düzəlib (`cross-spawn`, `ws`, `vite`, `node-forge`, `terser` yeniləndi). Qalan 21 (15 yüksək, 6 orta) `css-what`, `domutils`, `glob`, `minimatch` və `plist` paketlərindədir. Bunlar yığım alətləridir, tətbiqin içinə düşmür; düzəliş Expo SDK-nın böyük versiyasını tələb edir. `npm audit fix` işlətməyin: metro və expo alətlərini uyğunsuz versiyaya keçirir. Növbəti SDK yenilənməsində təkrar yoxlayın.

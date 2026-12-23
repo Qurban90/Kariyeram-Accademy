@@ -37,6 +37,7 @@
 | `staff/question/status` | `question, status: draft\|review\|published\|retired` | `{id, status, changed}` | Yalnız müəllim/admin; audit |
 | `staff/question/diagnostic` | `question, on: boolean` | `{id, diagnostic, changed}` | Diaqnostika hovuzu. Yalnız müəllim/admin (MFA qaydası digər `staff/*` kimi); yalnız dərc olunmuş sual (`409 not_published`); fənn başına ən çox 20 (`409 diagnostic_pool_full`); işarəni götürmək həmişə olur; audit `question_diagnostic` |
 | `client/event` | `kind: screenshot\|screen_recording`, `context?` | `{ok, recorded}` | Gündə 50; siqnaldır, sübut deyil |
+| `client/metrics` | `platform`, `version`, `items[{kind, name, n, ms, max, detail?}]` (≤ 60) | `{recorded}` | Adsız sayğac (ADR 0020): istifadəçi ID-si bazaya ötürülmür |
 | `device/claim` | `device` | `{replaced}` | Köhnə cihaz bağlanır, audit |
 | `code/redeem` | `code` | `{subject_id, access_until}` | Saatda 10 yanlış cəhd |
 | `session/start` | `device, subject, mode: topic\|mixed\|mistakes\|exam, topicIds?, size?: 10\|20\|30\|50\|100` | `{session_id, total, subjects: [fənn]}` | Bir aktiv sessiya. Sınağın vaxtı serverdədir: sual sayı × 72 s; köhnə `timeLimitS` sahəsi yalnız qısalda bilər, böyük dəyər kəsilir (2026-12-22) |
@@ -46,6 +47,8 @@
 | `session/finish` | `session` | nəticə (`already: true` təkrar çağırışda) + Dalğa 3: `milestones: Milestone[]` | İdempotent. `by_topic[mövzu].subject` = mövzunun fənn id-si (2026-12-22-dən; əvvəl bitmiş sessiyalarda yoxdur). `milestones` = bu sessiya ərzində qazanılan nailiyyətlər (`created_at` sessiyanın başlanğıcı ilə bitməsi arasında, `backfill = false`), təkrar çağırışda da; köhnə klient sahəni nəzərə almır. Gündəliyə və `test_sessions.result`-a yazılmır |
 | `session/review` | `session` | `{watermark, items[]}` | Yalnız bitmiş sessiya, görülmüş suallar. Hər sualda `others: {n, pct} \| null` (digər tələbələrin cavabları, 20-dən az olanda null) |
 | `stats/today` | `subject` | `{finishers}` | Bu gün bu fəndən test bitirən digər tələbələrin sayı (çoxfənli test hər fənnində sayılır); 3-dən azdırsa 0 |
+| `stats/motivation` | yoxdur | `{solved, name}` | Bu gün ən çox cavab verən başqa tələbə (≥ 10); ad yalnız Şərəf lövhəsinə razılıqla |
+| `admin/metrics` | `days?` | sayğacların cəmi | Yalnız admin, `aal2` |
 | `streak/freeze` | — | `{freeze_left}` | Mükafatlı videodan sonra seriya qoruyucusu: gündə 1, əldə ən çox 2. Xəta: `freeze_today`, `freeze_full`; reklam serverdən söndürülübsə `403 ads_disabled` (2026-12-22) |
 | `progress` | yoxdur | `{topics[]: topic_id, subject_id, open, total, seen, correct, due}` | Yalnız saylar; tələbə tokendən götürülür |
 | `question/report` | `question, reason: wrong_answer\|typo\|unclear\|outdated\|other, note?` | `{ok}` | Yalnız tələbəyə göstərilmiş sual; gündə 30; təkrar göndəriş əvvəlkini yeniləyir |
