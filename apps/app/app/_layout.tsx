@@ -18,6 +18,7 @@ import { checkAppConfig, useAppStatus } from '../src/lib/appStatus'
 import { MfaChallenge, useMfaState } from '../src/components/Mfa'
 import { IntroVideo } from '../src/components/IntroVideo'
 import { OfflineBanner } from '../src/components/OfflineBanner'
+import { initCrashReport, reportCrash } from '../src/lib/crashReport'
 import { crumb, installCrashCapture, useCrash } from '../src/lib/diag'
 import { trackError, trackScreen } from '../src/lib/metrics'
 import { installMetrics } from '../src/lib/metricsSync'
@@ -29,6 +30,8 @@ import { useSigningUp } from '../src/lib/signUp'
 import { secureStorage } from '../src/lib/storage'
 import { colors } from '../src/theme'
 
+// Çökmə hesabatı ən əvvəl: sonrakı sətirlərdəki xəta da düşsün (DSN yoxdursa heç nə etmir).
+initCrashReport()
 // Tutulmayan JS xətası tətbiqi bağlamasın: qeydə alınır və xəta ekranı göstərilir (yalnız native).
 installCrashCapture()
 installMetrics()
@@ -169,7 +172,7 @@ function Gate() {
  * Xətanın mətni istifadəçiyə göstərilmir (daxili detallar), yalnız "yenidən cəhd" və məktəbə qayıdış.
  */
 export function ErrorBoundary({ retry, error }: ErrorBoundaryProps) {
-  useEffect(() => { trackError('render', error.message) }, [error])
+  useEffect(() => { trackError('render', error.message); reportCrash(error, 'render') }, [error])
   return (
     <SafeAreaProvider>
       <View style={{ flex: 1, backgroundColor: colors.board }}>

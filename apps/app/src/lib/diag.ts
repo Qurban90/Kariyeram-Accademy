@@ -10,6 +10,7 @@
 import { useEffect, useState } from 'react'
 import { Platform } from 'react-native'
 import { config, configError } from '../config'
+import { reportCrash } from './crashReport'
 import { trackError } from './metrics'
 import { secureStorage } from './storage'
 
@@ -111,6 +112,7 @@ export function installCrashCapture() {
     const err = e as { message?: unknown; stack?: unknown } | null
     const c: Crash = { message: String(err?.message ?? e).slice(0, 400), stack: String(err?.stack ?? '').split('\n').slice(0, 8).join('\n') }
     trackError(`js:${typeof (err as { name?: unknown } | null)?.name === 'string' ? (err as { name: string }).name : 'Error'}`, c.message)
+    reportCrash(e, fatal ? 'js_fatal' : 'js_error')
     if (crumb(fatal ? 'js_fatal' : 'js_error', c.message)) crumb('js_stack', c.stack.replace(/\n/g, ' / '))
     if (fatal && !__DEV__) { crash = c; crashSubs.forEach((f) => f(c)); return }
     prev?.(e, fatal)

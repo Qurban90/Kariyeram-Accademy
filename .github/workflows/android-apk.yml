@@ -39,6 +39,8 @@ jobs:
       EXPO_PUBLIC_AUTH_METHODS: ${{ vars.AUTH_METHODS || 'email' }}
       # Diaqnostika izlərində yığımı tanımaq üçün (sirr deyil).
       EXPO_PUBLIC_BUILD: ${{ github.sha }}
+      # Çökmə hesabatı (ADR 0021). Boşdursa Sentry işə düşmür. Məxfilik mətni yenilənmədən verməyin.
+      EXPO_PUBLIC_SENTRY_DSN: ${{ vars.SENTRY_DSN }}
       # Play hər yükləmədə daha böyük versionCode istəyir; run_number hər işə salmada artır.
       ANDROID_VERSION_CODE: ${{ github.run_number }}
       # Reklam (AdMob). ID-lər sirr deyil (Settings → Secrets and variables → Actions → Variables).
