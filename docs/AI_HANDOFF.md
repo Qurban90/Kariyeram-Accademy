@@ -33,6 +33,7 @@ Budaq `karyeram/mixed-topics` (yayım auditinin düzəlişləri `karyeram/audit-
 - **Çoxfənli qarışıq test:** `/mix` (Təkrar və fənn otağından). `session/start` `subject`-siz və `mode: mixed` ilə; migrasiya `20261222000001`. Eyni migrasiya PostgREST-in 1000 sətir həddini də aradan qaldırır: bütöv Qanunvericilik (2181) və İnformatika (1199) testində sualların bir hissəsi heç vaxt düşmürdü (`candidates_json`).
 - **Səsli dərslər:** 15 dərs (`voiced_lessons`) karyeram-ders saytından WebView-da açılır; birdəfəlik bilet `lesson/ticket` → sayt `public/lesson/redeem`; migrasiya `20261222000002`. Saytın kodu repoda deyil: `KARYERAM ACC/Karyeram_Sayt/` (`worker.js`, `/api/app-enter`), `npx wrangler deploy` ilə.
 - **Deploy sırası:** server (`deploy-backend`) → dərs saytı → veb → APK. Əks sırada dərs "server xətası" verir.
+- **Şərtlərin yeni versiyası 2026-12-24 yazılıb, yayımlanmayıb** (migrasiya `20261224000001`): server və veb birlikdə deploy olunmalıdır. `SENTRY_DSN` yalnız bundan sonra təyin edilir. PostHog, Honeybadger və Google/Apple girişi mətndə yoxdur: qoşulsa, yeni versiya lazımdır.
 - **Şərtlər 2026-12-20-də yenilənib:** köhnə hesab ilk testdə və ya dərsdə razılıq ekranına düşür. Bu, gözlənilən davranışdır.
 - Yoxlanmayıb: `test:int` (Docker yoxdur). ElevenLabs səslərinin kommersiya hüququ və dərslərdəki 3 GPL/GFDL şəkil sahibdən cavab gözləyir.
 

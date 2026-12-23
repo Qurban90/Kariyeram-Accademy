@@ -58,6 +58,17 @@ describe('mətn kodla uyğundur (D-901, D-903, D-904)', () => {
     expect(terms).toContain(`ən azı ${COOLDOWN_MS / 60_000} dəqiqə`)
     expect(allText('privacy')).toContain('Google AdMob')
   })
+  it('məlumat gedən hər xidmət məxfilik mətnində adla yazılıb (ADR 0018, 0020, 0021)', () => {
+    const p = allText('privacy')
+    for (const name of ['Supabase', 'Cloudflare', 'GitHub', 'Resend', 'Gmail', 'Sentry', 'Have I Been Pwned', 'LiveKit', 'Google AdMob']) expect(p, name).toContain(name)
+    // Səsli dərs saytına ad və tələbə nömrəsi gedir (su nişanı): `public/lesson/redeem`.
+    expect(p).toMatch(/adınız və tələbə nömrəniz dərsin üzərində su nişanı/)
+  })
+  it('adsız sayların müddəti təmizləmə funksiyası ilə eynidir (ADR 0020)', () => {
+    const sql = readFileSync(join(migrations, '20261223000001_motivation_metrics.sql'), 'utf8')
+    const days = /delete from public\.app_metrics where day < [^;]*- (\d+);/.exec(sql)?.[1]
+    expect(allText('privacy')).toContain(`Adsız gündəlik saylar ${days} gün`)
+  })
   it('operator və e-poçt hər iki sənəddə var', () => {
     for (const doc of ['terms', 'privacy'] as const) {
       expect(allText(doc)).toContain('Qurban Huseynzada')

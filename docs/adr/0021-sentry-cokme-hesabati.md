@@ -18,6 +18,6 @@ ADR 0020-dəki öz sayğaclarımız JS xətasının növünü və sayını göst
 
 ## Yandırmazdan əvvəl (məcburi)
 1. Sentry layihəsi Avropa bölgəsində (EU) açılır, IP saxlanması söndürülür.
-2. Məxfilik mətninin yeni versiyası Sentry-ni adla göstərir. Hostinq və poçt da dəyişir: hamısı **bir** versiyada yazılır ki, tələbədən bir dəfə razılıq istənsin.
+2. Məxfilik mətninin yeni versiyası Sentry-ni adla göstərir. Hostinq və poçt da dəyişir: hamısı **bir** versiyada yazılır ki, tələbədən bir dəfə razılıq istənsin. (2026-12-24: mətn yazılıb, `docs/legal/privacy-2026-12-24.md`; yayımlanmayıb.)
 3. Play Console "Data safety": Crash logs və Diagnostics.
 4. Real telefonda sınaq çökməsi göndərilib Sentry-də görünür.
