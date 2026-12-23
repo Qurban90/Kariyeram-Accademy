@@ -10,6 +10,7 @@ import { board } from './board.ts'
 import { parseDiagnostic, parseHooks } from './onboarding.ts'
 import * as lessons from './lessons.ts'
 import * as library from './library.ts'
+import { recordMetrics } from './metrics.ts'
 import * as settings from './settings.ts'
 import * as social from './social.ts'
 import type { AvatarStore, StorageDeps } from './supabase.ts'
@@ -108,6 +109,9 @@ export const routes: Record<string, Handler> = {
     p_user: c.userId, p_kind: oneOf(b, 'kind', ['screenshot', 'screen_recording'])!, p_context: str(b, 'context', 0, 64, true) ?? null,
   })),
 
+  // Adsız yekun saylar (ekran, vaxt, xəta; ADR 0020). İstifadəçi ID-si bazaya ötürülmür.
+  'client/metrics': (c, b) => recordMetrics(c.db, b),
+
   // Konspekt şkafı
   'library/open': (c, b) => library.open(c.db, c.storage, c.userId, uuid(b, 'item')),
   // pdf-lib (≈ 520 KB) yalnız bu marşrutda yüklənir: hər soyuq startda oxunmasın (modul bir dəfə yüklənib keşlənir).
@@ -175,6 +179,7 @@ export const routes: Record<string, Handler> = {
   'admin/moderation/act': (c, b) => adminOps.moderationAct(c.db, c.avatars, c.userId, id(b, 'report'), oneOf(b, 'action', adminOps.MODERATION_ACTIONS)!, c.log),
   // Kontraktdan əlavə: yetim avatar fayllarının əl ilə süpürülməsi (account/delete sonunda da avtomatik, ən çox 10).
   'admin/maintenance/avatars': (c) => adminOps.sweepAvatars(c.db, c.avatars, c.userId, c.log),
+  'admin/metrics': async (c, b) => unwrap(await c.db.rpc<Record<string, unknown>>('admin_app_metrics', { p_admin: c.userId, p_days: int(b, 'days', 1, 90, true) ?? 7 })),
   'admin/audit': (c, b) => adminOps.audit(c.db, c.userId, {
     kind: str(b, 'kind', 1, 40, true), target: b.user ? uuid(b, 'user') : undefined, before: int(b, 'before', 1, Number.MAX_SAFE_INTEGER, true),
   }),
@@ -206,6 +211,8 @@ export const routes: Record<string, Handler> = {
   'session/review': (c, b) => reviewSession(c.db, c.userId, { session: uuid(b, 'session') }),
   // Yarıda çıxma pəncərəsi: bu gün bu fəndən test bitirən digər tələbələrin sayı (3-dən azdırsa 0).
   'stats/today': async (c, b) => ({ finishers: await c.db.rpc<number>('finished_today', { p_student: c.userId, p_subject: str(b, 'subject', 1, 40)! }) }),
+  // Gündəlik motivasiya pəncərəsi: bu gün ən çox sual işləyən başqa tələbənin real sayı; ad yalnız lövhəyə razılıq verəndə.
+  'stats/motivation': (c) => c.db.rpc<Record<string, unknown>>('motivation_today', { p_student: c.userId }),
   // Seriya qoruyucusu: mükafatlı video bitəndə (gündə 1, əldə ən çox 2; ADR 0015).
   'streak/freeze': async (c) => unwrap(await c.db.rpc<Record<string, unknown>>('streak_freeze_earn', { p_user: c.userId })),
 

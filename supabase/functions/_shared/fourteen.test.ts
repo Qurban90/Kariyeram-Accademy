@@ -57,6 +57,7 @@ const OVERRIDE: Record<string, Record<string, unknown>> = {
   'friends/list': { kind: 'friends' },
   'report': { kind: 'comment', target: 7 },
   'client/event': { kind: 'screenshot' },
+  'client/metrics': { platform: 'web', version: '0.1.0', items: [{ kind: 'screen', name: 'x', n: 1 }] },
   'staff/library/add': { kind: 'text' },
   'staff/diary': { kind: 'note' },
   'question/report': { reason: 'typo' },
@@ -92,7 +93,8 @@ describe('bənd 2 · linkdəki ID: aktor həmişə tokendəndir', () => {
     for (const { fn, args } of calls) {
       for (const k of ACTOR_KEYS) if (k in args) expect(args[k], `${fn}.${k}`).toBe(ME)
       // Hər yazan/oxuyan RPC aktoru tanımalıdır; istisnalar aktorsuz köməkçilərdir.
-      if (!['avatar_orphans'].includes(fn)) expect(ACTOR_KEYS.some((k) => args[k] === ME), `${fn}: aktor parametri yoxdur`).toBe(true)
+      // `record_app_metrics`: qəsdən adsızdır (ADR 0020), istifadəçi ID-si bazaya ötürülmür.
+      if (!['avatar_orphans', 'record_app_metrics'].includes(fn)) expect(ACTOR_KEYS.some((k) => args[k] === ME), `${fn}: aktor parametri yoxdur`).toBe(true)
       expect(JSON.stringify(args)).not.toContain(EVIL)
     }
   })
