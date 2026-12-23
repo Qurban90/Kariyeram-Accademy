@@ -104,6 +104,11 @@ describe('finalize (yığımdan sonra)', () => {
     ])
     expect(readFileSync(join(d, 'robots.txt'), 'utf8')).toContain(`Sitemap: ${TEMPLATE_SITE}sitemap.xml`)
     expect(existsSync(join(d, '.nojekyll'))).toBe(true)
+    const llms = readFileSync(join(d, 'llms.txt'), 'utf8')
+    expect(llms).toMatch(/^# Karyeram Accademy\n\n> /)
+    expect(llms).toContain(`(${TEMPLATE_SITE}legal/privacy/)`)
+    const ld = JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(index)[1])
+    expect(ld['@graph'].map((x) => x['@type'])).toEqual(['EducationalOrganization', 'WebApplication'])
   })
 
   it('başqa sayt ünvanı və kök baza; ikinci dəfə işləmir; Supabase ünvanı məcburidir', () => {

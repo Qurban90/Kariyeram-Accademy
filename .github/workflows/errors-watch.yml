@@ -1,0 +1,19 @@
+name: Xəta yoxlaması
+# ADR 0020: gündə bir dəfə dünənki xəta sayı (adsız sayğaclar) yoxlanır. Həddi keçsə axın qırmızı olur və GitHub sahibə e-poçt göndərir.
+on:
+  schedule:
+    - cron: '20 5 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+      MAX_ERRORS: ${{ vars.MAX_ERRORS || '20' }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: node .github/scripts/errors-watch.mjs

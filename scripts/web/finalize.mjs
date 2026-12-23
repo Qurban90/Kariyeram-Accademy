@@ -5,7 +5,7 @@
 //      (EXPO_BASE_URL, məs. /Kariyeram-Accademy) əlavə edir; mütləq ünvanları SITE_URL ilə əvəzləyir.
 //   3. Açıq səhifələr üçün index.html-in nüsxələri (öz başlığı və canonical-ı ilə): birbaşa açılanda 200 verir.
 //   4. 404.html: qalan bütün ünvanlar (girişli ekranlar) tətbiqi yükləyir, amma status 404 və `noindex`-dir.
-//   5. robots.txt, sitemap.xml, .nojekyll.
+//   5. robots.txt, sitemap.xml, llms.txt (süni intellekt axtarışı üçün qısa təsvir), .nojekyll.
 // İşə salma: node scripts/web/finalize.mjs [dist qovluğu]   (standart: apps/app/dist)
 // Mühit: EXPO_PUBLIC_SUPABASE_URL (məcburi), EXPO_BASE_URL, SITE_URL, CSP_LIVEKIT_HOST (məcburi deyil).
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -80,6 +80,13 @@ export function sitemapXml(site) {
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${escapeAttr(site + u)}</loc></url>`).join('\n')}\n</urlset>\n`
 }
 
+/** Süni intellekt axtarış sistemləri üçün qısa, faktlara əsaslanan təsvir (https://llmstxt.org). */
+export function llmsTxt(site) {
+  return `# ${BRAND}\n\n> Azərbaycanda dövlət qulluğu və magistratura imtahanlarına hazırlıq tətbiqi. Azərbaycan dilindədir, telefonda və brauzerdə işləyir, hazırda pulsuzdur.\n\n`
+    + 'Mövzu üzrə testlər, hər cavabdan sonra izah, səhvlərin təkrarı, vaxtlı sınaq və səsli dərslər. Başlamaq üçün qeydiyyatsız qısa test var.\n\n'
+    + `## Səhifələr\n\n- [Tətbiq](${site})\n${PUBLIC_ROUTES.filter((r) => r.sitemap).map((r) => `- [${r.title}](${site}${r.path}/)`).join('\n')}\n`
+}
+
 function readJs(dist) {
   const dir = join(dist, '_expo/static/js/web')
   if (!existsSync(dir)) return ''
@@ -119,6 +126,7 @@ export function finalize({ dist, supabaseUrl, baseUrl, siteUrl, livekitHost }) {
   for (const r of PUBLIC_ROUTES) write(`${r.path}/index.html`, routeVariant(html, { title: r.title, url: `${site}${r.path}/` }))
   write('robots.txt', robotsTxt(site))
   write('sitemap.xml', sitemapXml(site))
+  write('llms.txt', llmsTxt(site))
   write('.nojekyll', '')
   return { csp, files, scriptHashes }
 }
