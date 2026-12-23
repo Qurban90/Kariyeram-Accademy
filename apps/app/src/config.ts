@@ -14,6 +14,8 @@ export const config = {
   brand: 'Karyeram Accademy',
   authPhone: methods.includes('phone'),
   authEmail: methods.includes('email') || !methods.includes('phone'),
+  /** Google/Apple düymələri: hələ yalnız "tezliklə" deyir. Mağaza yığımında "off" (işləməyən düymə rədd səbəbidir). */
+  socialLogin: process.env.EXPO_PUBLIC_SOCIAL_LOGIN !== 'off',
   /** app.json "version": serverə x-app-version başlığı ilə gedir (minimum versiya yoxlaması). */
   appVersion: Constants.expoConfig?.version ?? '0.0.0',
   /** Sorğu vaxt limiti (ms). */

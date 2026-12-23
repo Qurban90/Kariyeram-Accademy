@@ -12,14 +12,17 @@ import { errorMessage } from '../src/lib/errorMsg'
 import { finishOnboarding } from '../src/lib/guest'
 import { gateState, markPasswordPending } from '../src/lib/passwordGate'
 import { signOutEverywhere } from '../src/lib/settings'
+import { takeSignUpIssue } from '../src/lib/signUp'
 import { space } from '../src/theme'
 
 export default function Onboarding() {
   const { profile, refreshProfile, signOut } = useAuth()
-  const [name, setName] = useState(profile?.display_name ?? '')
+  // Qeydiyyat ekranında bitməyibsə (şəbəkə, ad qəbul olunmayıb) yazılmış ad və səbəb burada görünür.
+  const [issue] = useState(takeSignUpIssue)
+  const [name, setName] = useState(issue?.name || (profile?.display_name ?? ''))
   const [req, setReq] = useState({ terms: false, privacy: false, age18: false })
   const [opt, setOpt] = useState({ marketing: false, recording: false })
-  const [err, setErr] = useState<string | null>(null)
+  const [err, setErr] = useState<string | null>(issue?.message ?? null)
   const [busy, setBusy] = useState(false)
   const signingOutRef = useRef(false)
   // Qeydiyyatı əvvəl bitirib, indi yalnız yenilənmiş şərtləri qəbul edir. `onboarded_at` serverdədir və yeni versiyada silinmir.

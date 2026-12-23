@@ -6,7 +6,7 @@
  * İşə salma: npm run test:e2e:mock
  *   SKIP_BUILD=1      hazır build-i işlət (tests/e2e/mock/.dist)
  *   E2E_VIEWPORTS     phone,desktop (defolt hər ikisi)
- *   E2E_SCENARIOS     main,failure,gates,email,password,mix (defolt hamısı)
+ *   E2E_SCENARIOS     main,failure,gates,email,password,mix,slow (defolt hamısı)
  *   E2E_CHROMIUM      hazır Chromium-un yolu (Playwright-in öz brauzeri yoxdursa)
  *   E2E_HEADED=1      brauzeri görünən rejimdə aç
  *   E2E_CPU_THROTTLE  Chromium-un CPU-sunu N dəfə yavaşladır (defolt 1): yavaş CI maşınını təqlid edir, məs. 4 və ya 6
@@ -279,8 +279,14 @@ async function passTour(ctx, key) {
   await until(() => !!profileOf(ctx.fake, key)?.tour_done_at, 'turun bitməsi serverə yazılmadı (account/tour)')
 }
 
+/** Əsas ekran yüklənib: başlıqda fənnin adı (seçim düyməsi) var. */
+const atHome = (ctx) => ctx.tid('subject-pick').waitFor({ timeout: 20_000 })
+/** Bu gün üçün Bakı tarixi (YYYY-MM-DD). */
+const bakuToday = () => new Date(Date.now() + 4 * 3_600_000).toISOString().slice(0, 10)
+
 /** UI ilə giriş: telefon → saxta OTP. Yeni hesab razılıq ekranına, köhnə hesab birbaşa Əsasa gedir. */
 async function signIn(ctx) {
+  await ctx.tid('use-code').click()
   await ctx.tid('phone').fill(PHONE)
   await ctx.tid('send-code').click()
   await ctx.tid('otp').waitFor()
@@ -303,7 +309,7 @@ async function consent(ctx, key) {
   await ctx.tid('enter-school').click()
   await waitPath(ctx, /\/set-password$/)
   await fillPassword(ctx, DEMO_PASSWORDS.fresh)
-  await ctx.tid('readiness').waitFor({ timeout: 20_000 })
+  await atHome(ctx)
   await passTour(ctx, key)
 }
 
@@ -349,40 +355,52 @@ async function mainFlow(ctx) {
   const { page, tid, fake } = ctx
   const prof = () => profileOf(fake, PHONE_KEY)
 
-  await ctx.step('ilk açılış: 5 addımlı qarşılama (hədəf → tarix → vaxt → səviyyə → söz) → səviyyə testi → nəticə → giriş', async () => {
+  await ctx.step('ilk açılış birbaşa mini testdir: qarşılama sualı yoxdur → rəy və izah → nəticə → qeydiyyat', async () => {
     await page.goto(`${ctx.origin}/`)
-    await waitPath(ctx, /\/welcome$/)
-    await tid('welcome-goal-dq').click()
-    await tid('welcome-date').fill(bakuDatePlus(60))
-    await tid('welcome-date-next').click()
-    await tid('welcome-time-20').click()
-    await tid('welcome-level-some').click()
-    await tid('welcome-promise').waitFor()
-    // Söz HoldButton-dur: qısa basış keçirmir.
-    await hold(ctx, tid('welcome-promise'), 250)
-    await page.waitForTimeout(800)
-    expect(pathIs(ctx, /\/welcome$/), 'qısa basış "söz ver" addımını keçdi (HoldButton saxlamağı tələb etməlidir)')
-    await hold(ctx, tid('welcome-promise'), () => waitPath(ctx, /\/welcome\/test$/))
+    await waitPath(ctx, /\/welcome\/test$/)
     await tid('diag-stem').waitFor()
+    await tid('welcome-have-account').waitFor()
     expect((await tid('diag-stem').innerText()).trim() === DIAG_Q.stem, 'səviyyə testinin ilk sualı serverin sualı deyil')
     // Düzgün variant (public/diagnostic variantları qarışdırmır): rəy "düz" olmalı və izah serverdən gəlməlidir.
     await tid(`diag-opt-${DIAG_Q.answer}`).click()
     await tid('diag-confirm').click()
     await tid('diag-feedback').waitFor()
     expect((await tid('diag-feedback').innerText()).includes(DIAG_Q.explanation), 'səviyyə testinin rəyində serverin izahı yoxdur')
-    await tid('diag-skip').click()
+    await tid('diag-next').click()
+    await tid('diag-blank').click()
+    await tid('diag-feedback').waitFor()
+    await tid('diag-next').click()
     await waitPath(ctx, /\/welcome\/result$/)
     await tid('guest-score').waitFor()
-    expect((await tid('guest-score').innerText()).includes('1/1'), `qonaq nəticəsi 1/1 deyil: ${await tid('guest-score').innerText()}`)
+    expect((await tid('guest-score').innerText()).includes('1/2'), `qonaq nəticəsi 1/2 deyil: ${await tid('guest-score').innerText()}`)
     await tid(`guest-subject-${DIAG_Q.subject_id}`).waitFor()
     await tid('guest-save').click()
     await waitPath(ctx, /\/sign-in$/)
-    await tid('phone').waitFor()
+    await tid('sign-up').waitFor()
+    expect(await tid('password-sign-in').count() === 0, 'nəticədən sonra qeydiyyat yox, giriş açıldı')
   })
 
-  await ctx.step('giriş: səhv kod rədd olunur, düzgün kodla razılıq ekranı açılır', async () => {
+  await ctx.step('qeydiyyat: boş ad, zəif parol və razılıqsız kod göndərilmir; Google/Apple "tezliklə" deyir', async () => {
+    await tid('sign-up').click()
+    await page.getByText(t.auth.nameBad).filter({ visible: true }).waitFor()
+    await tid('name').fill('Demo Tələbə')
     await tid('phone').fill(PHONE)
-    await tid('send-code').click()
+    await tid('password').fill('12345678')
+    await tid('sign-up').click()
+    await page.getByText(t.auth.pwBad).filter({ visible: true }).waitFor()
+    await tid('password').fill(DEMO_PASSWORDS.fresh)
+    await tid('sign-up').click()
+    await expectAzError(ctx, { exact: t.onboarding.required })
+    expect(!fake.userByKey(PHONE_KEY), 'razılıqsız kod göndərildi')
+    await tid('google-sign-in').click()
+    await tid('social-soon').waitFor()
+    await tid('apple-sign-in').waitFor()
+  })
+
+  await ctx.step('qeydiyyat: kod bir dəfə; səhv kod rədd olunur; düz kodla ad, razılıq, parol və qonaq cavabları yazılır → birbaşa Əsas; tur', async () => {
+    for (const c of ['c-terms', 'c-privacy', 'c-age']) await tid(c).click()
+    await tid('sign-up').click()
+    await tid('otp').waitFor()
     // GoTrue səhv kodu 403 ilə rədd edir: brauzerin "Failed to load resource" qeydi yalnız bu hissədə gözləniləndir.
     const release = ctx.expectFail('/auth/v1/verify')
     await tid('otp').fill('000000')
@@ -391,48 +409,50 @@ async function mainFlow(ctx) {
     release()
     expect(pathIs(ctx, /\/sign-in$/), 'səhv kodla girişdən sonra sign-in səhifəsindən çıxdı')
     expect(fake.tokens.size === 0, 'səhv kodla sessiya verildi')
+    const seen = []
+    const onNav = (f) => { if (f === page.mainFrame()) seen.push(new URL(f.url()).pathname) }
+    page.on('framenavigated', onNav)
     await tid('otp').fill(FAKE_OTP)
     await tid('verify').click()
-    await waitPath(ctx, /\/onboarding$/)
-  })
-
-  await ctx.step('razılıq: məcburi bəndsiz keçmir; ad + bəndlərlə parol addımı; qonaq cavabları serverə (onboarding/complete); parolla Əsas; tur', async () => {
-    await tid('name').fill('Demo Tələbə')
-    await tid('enter-school').click()
-    await expectAzError(ctx)
-    expect(!fake.consents.some((c) => c.user === fake.userByKey(PHONE_KEY).id), 'razılıqsız consent göndərildi')
-    for (const c of ['c-terms', 'c-privacy', 'c-age']) await tid(c).click()
-    await tid('enter-school').click()
-    await waitPath(ctx, /\/set-password$/)
-    await tid('pw-new').waitFor()
+    await atHome(ctx)
+    page.off('framenavigated', onNav)
+    expect(!seen.some((x) => /onboarding|set-password/.test(x)), `qeydiyyat əlavə ekran açdı: ${seen.join(' → ')}`)
     const p = prof()
     expect(p.onboarded_at && p.display_name === 'Demo Tələbə', 'profil razılıq/ad saxlanmadı')
     expect(fake.consented(p.id), 'məcburi razılıqlar (terms, privacy, age18) cari versiya ilə yazılmadı')
-    // Qarşılamadakı seçimlər və səviyyə testinin cavabı serverə çatıb (server özü qiymətləndirir).
+    expect(fake.userByKey(PHONE_KEY).password === DEMO_PASSWORDS.fresh, 'qeydiyyatda yazılan parol serverə yazılmadı')
+    expect(fake.devices.has(p.id), 'qeydiyyatdan sonra cihaz aktiv edilmədi')
+    // Mini testin cavabları serverə çatıb (server özü qiymətləndirir).
     await until(() => fake.onboardingCalls.length > 0, 'onboarding/complete çağırılmadı')
     const call = fake.onboardingCalls[0]
-    expect(JSON.stringify(call.hooks) === JSON.stringify({ goal: 'dq', dailyMinutes: 20, level: 'some' }), `hook cavabları serverə düzgün getmədi: ${JSON.stringify(call.hooks)}`)
-    expect(call.diagnostic?.length === 1 && call.diagnostic[0].question === DIAG_Q.id && call.diagnostic[0].chosen === DIAG_Q.answer,
+    expect(call.diagnostic?.length === 2 && call.diagnostic[0].question === DIAG_Q.id && call.diagnostic[0].chosen === DIAG_Q.answer && call.diagnostic[1].chosen === null,
       `səviyyə testinin cavabı serverə düzgün getmədi: ${JSON.stringify(call.diagnostic)}`)
-    expect(p.diagnostic_result?.correct === 1 && p.study_prefs?.goal === 'dq', 'onboarding nəticəsi profildə saxlanmadı')
-    await fillPassword(ctx, DEMO_PASSWORDS.fresh)
-    await tid('readiness').waitFor({ timeout: 20_000 })
-    expect(fake.userByKey(PHONE_KEY).password === DEMO_PASSWORDS.fresh, 'qeydiyyatda qoyulan parol serverə yazılmadı')
+    expect(p.diagnostic_result?.correct === 1, 'onboarding nəticəsi profildə saxlanmadı')
+    const store = await page.evaluate(() => JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }))
+    expect(!store.includes(DEMO_PASSWORDS.fresh), 'parol brauzerin yaddaşında qaldı')
     await passTour(ctx, PHONE_KEY)
   })
 
-  await ctx.step('Əsas: beş tab, növbəti addım, qarşılamadakı imtahan tarixi, Fənlər tabı', async () => {
+  await ctx.step('Əsas: beş tab, bir əsas düymə, rəqəm yoxdur; fənn seçimi yadda qalır; Fənlər tabı', async () => {
     await tid('next-step').waitFor()
     for (const n of ['index', 'subjects', 'exam', 'review', 'me']) await tid(`tab-${n}`).waitFor()
     expect(await page.locator('[role="tab"][data-testid^="tab-"]').filter({ visible: true }).count() === 5, 'tab sayı 5 deyil')
     expect(await tid('tab-feed').count() === 0 && await tid('tab-pack').count() === 0, 'Bülleten/Paket tab kimi görünür')
     expect((await tid('tab-index').getAttribute('aria-selected')) === 'true', '"Əsas" tabı seçili deyil')
-    const examLabel = await tid('exam-date').getAttribute('aria-label')
-    expect(examLabel === t.home.examIn(60), `qarşılamada yazılan imtahan tarixi Əsasda görünmür: "${examLabel}"`)
-    // Əsas ekran (ADR 0017): yolun fənn keçidi və tez keçidlər; yeni hesabda bitmiş test yoxdur, "Səhvlərim" göstərilmir.
+    // ADR 0019: rəqəmlər yalnız Profildədir.
+    for (const id of ['readiness', 'exam-date', 'streak', 'week', 'stats', 'quick-mix', 'quick-mistakes']) expect(await tid(id).count() === 0, `Əsas ekranda artıq blok var: ${id}`)
+    expect(!/\d/.test(await page.locator('body').innerText()), `Əsas ekranda rəqəm var: ${(await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 300)}`)
     await tid(`door-${topicA.subject_id}`).waitFor()
-    await tid('quick-mix').waitFor()
-    expect(await tid('quick-mistakes').count() === 0, 'bitmiş test olmadan "Səhvlərim" keçidi göstərildi')
+    await tid('subject-pick').click()
+    await tid('subject-sheet').waitFor()
+    await tid('path-subject-qanun').click()
+    await tid('subject-sheet').waitFor({ state: 'detached' })
+    await tid('door-qanun').waitFor()
+    await reloadAt(ctx, /^\/$/)
+    await tid('door-qanun').waitFor({ timeout: 20_000 })
+    await tid('subject-pick').click()
+    await tid(`path-subject-${topicA.subject_id}`).click()
+    await tid('subject-sheet').waitFor({ state: 'detached' })
     await tid('tab-subjects').click()
     await tid('subject-informatika').waitFor()
     await tid('subject-qanun').waitFor()
@@ -495,7 +515,7 @@ async function mainFlow(ctx) {
     await tid('mistake-next').click()
     await waitPath(ctx, /^\/result\//)
     await tid('result-close').click()
-    await tid('readiness').waitFor()
+    await atHome(ctx)
   })
 
   await ctx.step('sınaq: vaxtlı (taymer), izahsız; işarə paletdə və bitirmə pəncərəsində; pəncərədən qayıdış', async () => {
@@ -584,9 +604,17 @@ async function mainFlow(ctx) {
     expect((await tid('tab-review').getAttribute('aria-selected')) === 'true', 'çıxışdan sonra Təkrar tabına qayıtmadı')
   })
 
-  await ctx.step('Profil: statistika (3 mövzu + 6 sınaq = 9 cavab) → Ayarlar → Hesab', async () => {
+  await ctx.step('Profil "Nəticələrim": imtahan tarixi, hazırlıq, statistika (3 mövzu + 6 sınaq = 9 cavab) → Ayarlar → Hesab', async () => {
     await tid('tab-me').click()
     await tid('stats').waitFor()
+    await tid('readiness').waitFor()
+    await tid('week').waitFor()
+    await tid('exam-date').click()
+    await tid('exam-date-field').fill(bakuDatePlus(60))
+    await tid('exam-date-save').click()
+    await tid('exam-date-sheet').waitFor({ state: 'detached' })
+    const examLabel = await tid('exam-date').getAttribute('aria-label')
+    expect(examLabel?.includes(t.home.examIn(60)), `yazılan imtahan tarixi görünmür: "${examLabel}"`)
     const solved = (await tid('stat-solved').innerText()).replace(/\D/g, '')
     const server = fake.stats(prof().id).answered_total
     expect(server === 9, `serverdə cavab sayı 9 deyil: ${server}`)
@@ -608,11 +636,11 @@ async function mainFlow(ctx) {
     expect(![...fake.refresh.values()].some((s) => s.userId === uid), 'çıxışdan sonra refresh token serverdə qaldı')
     expect(await storedSessions(ctx) === 0, 'çıxışdan sonra sessiya brauzerdə qaldı')
     await signIn(ctx)
-    await tid('readiness').waitFor({ timeout: 20_000 })
+    await atHome(ctx)
     expect(!pathIs(ctx, /\/onboarding$/), 'köhnə hesab yenidən razılıq ekranına düşdü')
     // Çıxış turun lokal açarını silir; səhifə yenidən yüklənəndə tur yalnız serverdəki `tour_done_at` ilə gizli qalır.
     await reloadAt(ctx, /^\/$/)
-    await tid('readiness').waitFor({ timeout: 20_000 })
+    await atHome(ctx)
     await page.waitForTimeout(2_500)
     expect(await tid('tour-step').count() === 0, 'bitmiş tur yenidən açıldı (serverdəki tour_done_at nəzərə alınmadı)')
   })
@@ -655,7 +683,7 @@ async function failureFlow(ctx) {
 
   await ctx.step('hazırlıq: girişli hesab (qarşılamadan "hesabım var")', async () => {
     await page.goto(`${ctx.origin}/`)
-    await waitPath(ctx, /\/welcome$/)
+    await waitPath(ctx, /\/welcome\/test$/)
     await tid('welcome-have-account').click()
     await waitPath(ctx, /\/sign-in$/)
     await signIn(ctx)
@@ -769,7 +797,7 @@ async function gatesFlow(ctx) {
 
   await ctx.step('hazırlıq: girişli hesab', async () => {
     await page.goto(`${ctx.origin}/`)
-    await waitPath(ctx, /\/welcome$/)
+    await waitPath(ctx, /\/welcome\/test$/)
     await tid('welcome-have-account').click()
     await waitPath(ctx, /\/sign-in$/)
     await signIn(ctx)
@@ -787,7 +815,7 @@ async function gatesFlow(ctx) {
     expect((await page.locator('body').innerText()).includes('[DEMO] Texniki iş gedir'), 'serverin texniki iş mesajı göstərilmədi')
     fake.config.maintenance = false
     await tid('app-status-retry').click()
-    await tid('readiness').waitFor({ timeout: 20_000 })
+    await atHome(ctx)
     boot()
     // İşləyən tətbiqdə (app_config hələ yenidən oxunmayıb) API cavabı (503 maintenance) da ümumi ekranı açır.
     const release = ctx.expectFail('/functions/v1/api/session/start')
@@ -799,7 +827,7 @@ async function gatesFlow(ctx) {
     fake.config.maintenance = false
     fake.config.message = null
     await tid('app-status-retry').click()
-    await tid('readiness').waitFor({ timeout: 20_000 })
+    await atHome(ctx)
     release()
   })
 
@@ -817,7 +845,7 @@ async function gatesFlow(ctx) {
 
   await ctx.step('yeni şərtlər (consent_required): razılıq ekranına yönləndirir; yeni versiyaya razılıqdan sonra Əsas', async () => {
     await tid('tab-index').click()
-    await tid('readiness').waitFor()
+    await atHome(ctx)
     fake.legalVersion = '2027-01-01'
     const release = ctx.expectFail('/functions/v1/api/')
     await reloadAt(ctx, /^\/$/)
@@ -829,7 +857,7 @@ async function gatesFlow(ctx) {
     await tid('name').fill('Demo Tələbə')
     for (const c of ['c-terms', 'c-privacy', 'c-age']) await tid(c).click()
     await tid('enter-school').click()
-    await tid('readiness').waitFor({ timeout: 20_000 })
+    await atHome(ctx)
     expect(fake.consented(uid()), 'yeni versiyaya razılıq serverə yazılmadı')
     await tid('tab-me').click()
     await tid('stats').waitFor()
@@ -837,12 +865,12 @@ async function gatesFlow(ctx) {
 
   await ctx.step('401: access token serverdə etibarsız → klient tokeni yeniləyir və sorğunu təkrarlayır (xəta yoxdur)', async () => {
     await tid('tab-index').click()
-    await tid('readiness').waitFor()
+    await atHome(ctx)
     const grants = fake.refreshGrants
     fake.expireAccessTokens(uid())
     const release = ctx.expectFail('/functions/v1/api/')
     await reloadAt(ctx, /^\/$/)
-    await tid('readiness').waitFor({ timeout: 20_000 })
+    await atHome(ctx)
     await until(() => fake.refreshGrants > grants, 'klient 401-dən sonra tokeni yeniləmədi')
     await tid(`path-${topicA.id}`).waitFor({ timeout: 20_000 })
     expect(await page.getByRole('alert').filter({ visible: true }).count() === 0, 'token yeniləndikdən sonra xəta qutusu qaldı')
@@ -904,6 +932,7 @@ async function emailFlow(ctx) {
     await tid('delpage-signin').click()
     await waitPath(ctx, /\/sign-in$/)
     await tid('tab-email').click()
+    await tid('use-code').click()
     await tid('email').fill(NEW_EMAIL)
     await tid('send-code').click()
     await tid('otp').waitFor()
@@ -927,9 +956,28 @@ async function emailFlow(ctx) {
     await waitPath(ctx, /\/sign-in$/)
   })
 
+  await ctx.step('mövcud e-poçtla "Qeydiyyat": hesabın adı və parolu dəyişmir, yeni parol təklif olunur', async () => {
+    await tid('mode-signup').click()
+    await tid('tab-email').click()
+    await tid('name').fill('Başqa Ad')
+    await tid('email').fill(DEMO_PASSWORD_USER.email)
+    await tid('password').fill(DEMO_PASSWORDS.fresh)
+    for (const c of ['c-terms', 'c-privacy', 'c-age']) await tid(c).click()
+    await tid('sign-up').click()
+    await tid('otp').fill(FAKE_OTP)
+    await tid('verify').click()
+    await waitPath(ctx, /\/set-password$/)
+    const u = fake.userByKey(DEMO_PASSWORD_USER.email)
+    expect(u.password === DEMO_PASSWORD_USER.password && fake.profiles.get(u.id).display_name === DEMO_PASSWORD_USER.name, 'mövcud hesabın adı və ya parolu dəyişdi')
+    await page.goto(`${ctx.origin}/settings/account`)
+    await tid('sign-out').click()
+    await tid('sign-out-sheet').waitFor()
+    await tid('sign-out-confirm').click()
+    await waitPath(ctx, /\/sign-in$/)
+  })
+
   await ctx.step('parolla giriş: səhv parol rədd olunur, düzgün parolla razılığı olan hesab birbaşa Əsasa', async () => {
     await tid('tab-email').click()
-    await tid('use-password').click()
     await tid('email').fill(DEMO_PASSWORD_USER.email)
     await tid('password').fill('demo-yanlis-parol')
     const release = ctx.expectFail('/auth/v1/token')
@@ -941,7 +989,7 @@ async function emailFlow(ctx) {
     const asked = fake.calls.filter((c) => c === 'account/security').length
     await tid('password').fill(DEMO_PASSWORD_USER.password)
     await tid('password-sign-in').click()
-    await tid('readiness').waitFor({ timeout: 20_000 })
+    await atHome(ctx)
     expect(!pathIs(ctx, /\/onboarding$/), 'razılığı olan parol hesabı razılıq ekranına düşdü')
     const u = fake.userByKey(DEMO_PASSWORD_USER.email)
     expect([...fake.tokens.values()].some((s) => s.userId === u.id), 'parol hesabına sessiya verilmədi')
@@ -961,6 +1009,7 @@ async function passwordFlow(ctx) {
   const ruleOk = async (key) => (await tid(`pw-rule-${key}`).getAttribute('aria-label')).endsWith(`, ${t.pw.ruleMet}`)
   const codeSignIn = async (email) => {
     await tid('tab-email').click()
+    await tid('use-code').click()
     await tid('email').fill(email)
     await tid('send-code').click()
     await tid('otp').waitFor()
@@ -980,7 +1029,7 @@ async function passwordFlow(ctx) {
 
   await ctx.step('yeni hesab: razılıqdan sonra parol məcburidir; atlanmır, səhifə yenilənəndə və başqa ünvanda yenə açılır', async () => {
     await page.goto(`${ctx.origin}/`)
-    await waitPath(ctx, /\/welcome$/)
+    await waitPath(ctx, /\/welcome\/test$/)
     await tid('welcome-have-account').click()
     await waitPath(ctx, /\/sign-in$/)
     await codeSignIn(NEW_EMAIL)
@@ -1024,7 +1073,7 @@ async function passwordFlow(ctx) {
     await expectAzError(ctx, { exact: errorText('pwned_password') })
     expect(!user().password, 'sızmış parol qoyuldu')
     await fillPassword(ctx, DEMO_PASSWORDS.fresh)
-    await tid('readiness').waitFor({ timeout: 20_000 })
+    await atHome(ctx)
     expect(user().password === DEMO_PASSWORDS.fresh, 'parol serverə yazılmadı')
     expect(!fake.tokens.has(other.access_token) && !fake.refresh.has(other.refresh_token), 'digər cihazın sessiyası qaldı')
     expect(fake.tokens.size > 0, 'bu cihazın sessiyası bağlandı')
@@ -1042,7 +1091,7 @@ async function passwordFlow(ctx) {
   await ctx.step('parol varsa növbəti açılışda serverdən soruşulmur; çıxışda cihazdakı qeyd silinir', async () => {
     const n = securityCalls()
     await reloadAt(ctx, /^\/$/)
-    await tid('readiness').waitFor({ timeout: 20_000 })
+    await atHome(ctx)
     await page.waitForTimeout(1_500)
     expect(securityCalls() === n, 'parol bilindiyi halda account/security çağırıldı')
     expect(JSON.parse(await stored('karyeram.pw.state')).uid === user().id, 'vəziyyət hesab ID-si ilə saxlanmayıb')
@@ -1052,7 +1101,6 @@ async function passwordFlow(ctx) {
 
   await ctx.step('5 yanlış cəhd: 30 s gözləmə (yeniləmə sıfırlamır), kodla giriş açıq qalır; mətn hesabın olub-olmadığını bildirmir', async () => {
     await tid('tab-email').click()
-    await tid('use-password').click()
     const release = ctx.expectFail('/auth/v1/token')
     const texts = new Set()
     for (let i = 0; i < 5; i++) {
@@ -1071,7 +1119,6 @@ async function passwordFlow(ctx) {
     release()
     await reloadAt(ctx, /\/sign-in$/)
     await tid('tab-email').click()
-    await tid('use-password').click()
     await tid('email').fill(NEW_EMAIL)
     await tid('password').fill(DEMO_PASSWORDS.fresh)
     await page.getByText(t.pw.locked).filter({ visible: true }).waitFor()
@@ -1096,16 +1143,15 @@ async function passwordFlow(ctx) {
     await tid('pw-others').filter({ hasText: t.pw.othersOut }).waitFor()
     expect(user().password === DEMO_PASSWORDS.next, 'yeni parol serverə yazılmadı')
     await tid('pw-done').click()
-    await tid('readiness').waitFor({ timeout: 20_000 })
+    await atHome(ctx)
     await signOut()
     await patchStored('karyeram.pw.lock', { until: 0 })
     await reloadAt(ctx, /\/sign-in$/)
     await tid('tab-email').click()
-    await tid('use-password').click()
     await tid('email').fill(NEW_EMAIL)
     await tid('password').fill(DEMO_PASSWORDS.next)
     await tid('password-sign-in').click()
-    await tid('readiness').waitFor({ timeout: 20_000 })
+    await atHome(ctx)
     expect(await stored('karyeram.pw.lock') === null, 'uğurlu girişdən sonra cəhd sayı qaldı')
     await signOut()
   })
@@ -1114,10 +1160,10 @@ async function passwordFlow(ctx) {
     await codeSignIn(DEMO_OLD_USER.email)
     await waitPath(ctx, /\/set-password$/)
     await tid('pw-later').click()
-    await tid('readiness').waitFor({ timeout: 20_000 })
+    await atHome(ctx)
     const n = securityCalls()
     await reloadAt(ctx, /^\/$/)
-    await tid('readiness').waitFor({ timeout: 20_000 })
+    await atHome(ctx)
     await page.waitForTimeout(1_500)
     expect(pathIs(ctx, /^\/$/) && securityCalls() === n, '"Sonra"dan sonra yenə soruşuldu')
     const { snoozeUntil } = JSON.parse(await stored('karyeram.pw.state'))
@@ -1126,7 +1172,7 @@ async function passwordFlow(ctx) {
     await page.reload()
     await waitPath(ctx, /\/set-password$/)
     await tid('pw-later').click()
-    await tid('readiness').waitFor({ timeout: 20_000 })
+    await atHome(ctx)
   })
 
   await ctx.step('Ayarlar: parolsuz hesabda nişan; köhnə sessiyada kod sahəsi açılır, səhv kod rədd, düz kodla qoyulur; nişan itir', async () => {
@@ -1164,7 +1210,7 @@ async function passwordFlow(ctx) {
     delete u.password
     const sec = ctx.breakRoute('account/security', '/functions/v1/api/account/security', { status: 500 })
     await codeSignIn(NEW_EMAIL)
-    await tid('readiness').waitFor({ timeout: 20_000 })
+    await atHome(ctx)
     await until(() => securityCalls() > 0, 'account/security çağırılmadı')
     await page.waitForTimeout(3_000)
     expect(pathIs(ctx, /^\/$/), 'server cavab vermədiyi halda istifadəçi bloklandı')
@@ -1176,12 +1222,12 @@ async function passwordFlow(ctx) {
     await fillPassword(ctx, DEMO_PASSWORDS.fresh)
     await expectAzError(ctx)
     await tid('pw-continue').click()
-    await tid('readiness').waitFor({ timeout: 20_000 })
+    await atHome(ctx)
     put.heal()
     await page.reload()
     await waitPath(ctx, /\/set-password$/)
     await fillPassword(ctx, DEMO_PASSWORDS.fresh)
-    await tid('readiness').waitFor({ timeout: 20_000 })
+    await atHome(ctx)
     expect(user().password === DEMO_PASSWORDS.fresh, 'parol sonda qoyulmadı')
   })
 }
@@ -1194,7 +1240,7 @@ async function mixFlow(ctx) {
 
   await ctx.step('hazırlıq: girişli hesab', async () => {
     await page.goto(`${ctx.origin}/`)
-    await waitPath(ctx, /\/welcome$/)
+    await waitPath(ctx, /\/welcome\/test$/)
     await tid('welcome-have-account').click()
     await waitPath(ctx, /\/sign-in$/)
     await signIn(ctx)
@@ -1220,7 +1266,7 @@ async function mixFlow(ctx) {
     expect(s.items[0].q.subject_id !== s.items[1].q.subject_id, 'fənlər növbələşmir')
   })
 
-  await ctx.step('qarışıq test: yarıda çıxış → "davam et" iki fənni göstərir → bitir; nəticədə hər mövzunun fənni, gündəlikdə hər iki fənn', async () => {
+  await ctx.step('qarışıq test: yarıda çıxış → "davam et" → bitir; nəticə sadədir (yalnız hesab və növbəti addım), gündəlikdə hər iki fənn', async () => {
     const s = fake.sessionList().at(-1)
     await tid('test-close').click()
     await tid('leave-sheet').waitFor()
@@ -1230,9 +1276,7 @@ async function mixFlow(ctx) {
     await tid('mix-start').waitFor()
     await page.goto(`${ctx.origin}/`)
     await waitPath(ctx, /^\/$/)
-    // testID yalnız düymədədir; testin adı onun üstündəki sətirdir.
     await tid('resume-test').waitFor({ timeout: 20_000 })
-    await page.getByText(t.home.resumeSub(t.mix.resume(names), 0, 6)).filter({ visible: true }).waitFor()
     await tid('resume-test').click()
     await waitPath(ctx, /^\/test\//)
     for (let i = 0; i < s.items.length; i++) {
@@ -1246,8 +1290,7 @@ async function mixFlow(ctx) {
     await waitPath(ctx, /^\/result\//)
     await tid('score').waitFor()
     expect((await tid('score').innerText()).trim() === '6', 'nəticə 6 düz cavabı göstərmir')
-    for (const x of SUBJECTS) await page.getByText(x.name).filter({ visible: true }).first().waitFor()
-    await tid('mix-again').waitFor()
+    for (const id of ['percent', 'bonus-card', 'mix-again', 'all-questions', 'story-open']) expect(await tid(id).count() === 0, `nəticədə artıq blok var: ${id}`)
     expect(fake.diary[0].title === `Qarışıq test · ${names}`, `gündəlik başlığı: ${fake.diary[0].title}`)
   })
 
@@ -1259,8 +1302,101 @@ async function mixFlow(ctx) {
   })
 }
 
+/** Motivasiya pəncərəsi (ADR 0019) və zəif internet: gec gələn cavab, birdəfəlik qırılma, təkrar basış. */
+async function slowFlow(ctx) {
+  const { page, tid, fake } = ctx
+  const DAY = 'karyeram.nudge.day'
+  const day = () => page.evaluate((k) => localStorage.getItem(k), DAY)
+  const yesterday = () => page.evaluate((k) => localStorage.setItem(k, '2026-01-01'), DAY)
+
+  await ctx.step('hazırlıq: girişli hesab', async () => {
+    await page.goto(`${ctx.origin}/`)
+    await waitPath(ctx, /\/welcome\/test$/)
+    await tid('welcome-have-account').click()
+    await waitPath(ctx, /\/sign-in$/)
+    await signIn(ctx)
+    await consent(ctx, PHONE_KEY)
+  })
+
+  await ctx.step('motivasiya: ilk gün çıxmır; ertəsi gün bir dəfə; real say yoxdursa ümumi mətn; bağlananda həmin gün təkrar çıxmır', async () => {
+    await page.waitForTimeout(1_000)
+    expect(await tid('nudge').count() === 0, 'ilk açılışda pəncərə çıxdı')
+    await page.waitForFunction((k) => localStorage.getItem(k) !== null, DAY)
+    expect(await day() === bakuToday(), `gün yazılmadı: ${await day()}`)
+    await yesterday()
+    await reloadAt(ctx, /^\/$/)
+    await tid('nudge-text').waitFor({ timeout: 20_000 })
+    const txt = (await tid('nudge-text').innerText()).trim()
+    expect(t.nudge.daily.includes(txt), `ümumi mətn deyil: ${txt}`)
+    await page.keyboard.press('Escape')
+    await tid('nudge').waitFor({ state: 'detached' })
+    await reloadAt(ctx, /^\/$/)
+    await atHome(ctx)
+    await page.waitForTimeout(1_500)
+    expect(await tid('nudge').count() === 0, 'eyni gündə ikinci dəfə çıxdı')
+  })
+
+  await ctx.step('motivasiya: serverin real sayı ilə; Ayarlarda söndürüləndə çıxmır; "Başla" növbəti mövzunu açır', async () => {
+    fake.motivation = { solved: 34, name: null }
+    await yesterday()
+    await page.goto(`${ctx.origin}/settings/notifications`)
+    await tid('notify-nudge').click()
+    await page.waitForFunction(() => localStorage.getItem('karyeram.nudge.off') === '1')
+    await page.goto(`${ctx.origin}/`)
+    await atHome(ctx)
+    await page.waitForTimeout(1_500)
+    expect(await tid('nudge').count() === 0, 'söndürülmüş pəncərə çıxdı')
+    await page.evaluate(() => localStorage.setItem('karyeram.nudge.off', '0'))
+    await page.reload()
+    await tid('nudge-text').waitFor({ timeout: 20_000 })
+    expect((await tid('nudge-text').innerText()).trim() === t.nudge.social(t.nudge.someone, 34), 'serverin sayı göstərilmədi')
+    await tid('nudge-start').click()
+    await waitPath(ctx, /^\/test\//)
+    await tid('stem').waitFor()
+    await tid('test-close').click()
+    await tid('leave-go').click()
+    await atHome(ctx)
+  })
+
+  await ctx.step('zəif internet (hər cavab 1,5 s, bir qırılma): Əsas xətasız yüklənir, cavab bir dəfə yazılır, test bitir', async () => {
+    fake.delayMs = 1_500
+    // İlk cəhd qırılır, tətbiq özü təkrarlayır: tələbə xəta görmür.
+    const broken = ctx.breakRoute('progress', '/functions/v1/api/progress', { abort: true, times: 1 })
+    await page.reload()
+    await tid('resume-test').waitFor({ timeout: 40_000 })
+    expect(await page.getByRole('alert').filter({ visible: true }).count() === 0, 'zəif internetdə xəta göstərildi')
+    broken.heal()
+    await tid('resume-test').click()
+    await waitPath(ctx, /^\/test\//)
+    await tid('stem').waitFor({ timeout: 20_000 })
+    const s = fake.sessionList().at(-1)
+    for (let i = 0; i < s.items.length; i++) {
+      await stemIs(ctx, s.items[i].q.stem)
+      await tid(`opt-${fake.currentCorrectDisplay()}`).click()
+      // Səbirsiz ikiqat basış: ikinci cavab növbəti suala düşməməlidir.
+      await tid('confirm').dblclick()
+      await tid('feedback').waitFor({ timeout: 20_000 })
+      expect(s.cursor === i + 1, `ikiqat basış ${s.cursor} cavab yazdı (gözlənilən ${i + 1})`)
+      await tid('next').click()
+    }
+    await waitPath(ctx, /^\/result\//)
+    await tid('score').waitFor({ timeout: 20_000 })
+    expect((await tid('score').innerText()).trim() === String(s.items.length), 'nəticə düzgün deyil')
+    fake.delayMs = 0
+  })
+
+  await ctx.step('adsız sayğac: ekran və vaxt göndərilir, istifadəçi məlumatı yoxdur', async () => {
+    await page.evaluate(() => window.dispatchEvent(new ErrorEvent('error', { error: new RangeError('demo ad@email.com 0501234567') })))
+    await until(() => fake.metrics.some((m) => m.items.some((i) => i.kind === 'error')), 'xəta sayğacı göndərilmədi', 20_000)
+    const all = JSON.stringify(fake.metrics)
+    expect(all.includes('js:RangeError') && all.includes('"kind":"screen"') && all.includes('"kind":"api"'), `sayğac natamamdır: ${all.slice(0, 400)}`)
+    const p = profileOf(fake, PHONE_KEY)
+    for (const x of [p.id, PHONE_KEY, 'ad@email.com', '0501234567', 'Demo Tələbə', fake.sessionList().at(-1).id]) expect(!all.includes(x), `sayğacda şəxsi məlumat var: ${x}`)
+  })
+}
+
 // ---- 5. İşə salma ----
-const SCENARIOS = { main: mainFlow, failure: failureFlow, gates: gatesFlow, email: emailFlow, password: passwordFlow, mix: mixFlow }
+const SCENARIOS = { main: mainFlow, failure: failureFlow, gates: gatesFlow, email: emailFlow, password: passwordFlow, mix: mixFlow, slow: slowFlow }
 const wanted = (process.env.E2E_VIEWPORTS || 'phone,desktop').split(',').map((s) => s.trim()).filter(Boolean)
 const scenarios = (process.env.E2E_SCENARIOS || Object.keys(SCENARIOS).join(',')).split(',').map((s) => s.trim()).filter(Boolean)
 for (const vp of wanted) if (!VIEWPORTS[vp]) { console.error(`naməlum ölçü: ${vp}`); process.exit(2) }

@@ -11,6 +11,7 @@ import { Platform } from 'react-native'
 import { ApiFailure, call } from './api'
 import { DIAG_KEY, HOOKS_KEY } from './guest'
 import { isBreached } from './passwordBreach'
+import { textOfDay } from './motivation'
 import { checkPassword, type PersonalInfo } from './passwordPolicy'
 import { queryClient } from './queryClient'
 import type { NotifyPrefs, Settings, Stats } from './social'
@@ -189,7 +190,7 @@ type NotifLib = {
  * Bildirişin mətni. Rəqəmsizdir (bölmə 10). UI mətnləri `az.ts`-dədir: B oradakı mətni üçüncü arqumentlə ötürə
  * bilər; verilməsə bu defolt işlənir.
  */
-export type ReminderText = { title: string; body: string; channel: string }
+export type ReminderText = { title: string; body: string; channel: string; /** Verilibsə hər gün növbəti mətn göstərilir. */ bodies?: readonly string[] }
 export const DEFAULT_REMINDER_TEXT: ReminderText = { title: 'Karyeram Accademy', body: 'Bu gün də bir neçə sual həll et.', channel: 'Xatırlatmalar' }
 const CHANNEL_ID = 'streak-reminders'
 const BAKU_MS = 4 * 3600_000
@@ -237,7 +238,7 @@ export async function scheduleStreakReminders(prefs: NotifyPrefs, stats: Stats |
     if (perm.status !== 'granted') return
     for (const date of times) {
       await n.scheduleNotificationAsync({
-        content: { title: text.title, body: text.body },
+        content: { title: text.title, body: text.bodies?.length ? textOfDay(text.bodies, date) : text.body },
         trigger: { type: n.SchedulableTriggerInputTypes.DATE, date, channelId: CHANNEL_ID },
       })
     }

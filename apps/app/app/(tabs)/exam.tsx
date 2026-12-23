@@ -1,17 +1,17 @@
 /**
- * Sınaq tabı (ADR 0013): DİM formatında vaxtlı sınaq (imtahan rejimi: düzgün cavablar sonda), hazırlıq və keçmiş sınaqlar.
- * Hazırlıq faizi bazadan gəlir (son cavabı düz olan sualların payı); təxmini bal və ya keçid həddi uydurulmur.
+ * Sınaq tabı (ADR 0013): DİM formatında vaxtlı sınaq (imtahan rejimi: düzgün cavablar sonda) və keçmiş sınaqlar.
+ * Faiz və bal burada göstərilmir (ADR 0019): hazırlıq Profildə, sınağın nəticəsi sətrə toxunanda açılır.
  */
 import { useMemo, useState } from 'react'
-import { StyleSheet, View } from 'react-native'
-import { BandMeter } from '../../src/components/Learn'
+import { StyleSheet } from 'react-native'
+import { router } from 'expo-router'
 import { Empty, ErrorBox, Group, ListRow, Loading, Screen, Section, StepDock, Text, useSheet } from '../../src/components/ui'
 import { t } from '../../src/i18n/az'
 import { fmtDate } from '../../src/lib/dates'
-import { bySubject, readiness } from '../../src/lib/learning'
+import { bySubject } from '../../src/lib/learning'
 import { useDiary, useFocusRefresh, useProgress, useSubjects } from '../../src/lib/queries'
 import { startTest } from '../../src/lib/startTest'
-import { font, space, type Palette } from '../../src/theme'
+import { font, type Palette } from '../../src/theme'
 import { errorMessage } from '../../src/lib/errorMsg'
 
 export default function Exam() {
@@ -25,14 +25,7 @@ export default function Exam() {
 
   const rows = progress.data ?? []
   const per = useMemo(() => bySubject(rows), [rows])
-  const total = rows.reduce((a, r) => a + r.total, 0)
-  const correct = rows.reduce((a, r) => a + r.correct, 0)
-  const band = (
-    <>
-      <Text style={st.lead}>{t.exam.lead}</Text>
-      <BandMeter testID="exam-readiness" label={t.exam.readiness} value={readiness(rows)} caption={total ? t.exam.readinessSub(correct, total) : undefined} />
-    </>
-  )
+  const band = <Text style={st.lead}>{t.exam.lead}</Text>
   if (subjects.isLoading || progress.isLoading) return <Screen tab avatar title={t.exam.title} band={band}><Loading /></Screen>
 
   const list = (subjects.data ?? []).filter((s) => (per.get(s.id)?.openTotal ?? 0) > 0)
@@ -64,18 +57,10 @@ export default function Exam() {
       <Section title={t.exam.history}>
         {past.length ? (
           <Group>
-            {past.map((e) => {
-              const c = Number(e.payload.correct ?? 0), n = Number(e.payload.total ?? 0)
-              return (
-                <View key={e.id} style={st.row} accessible accessibilityLabel={`${e.title}. ${fmtDate(e.created_at)}. ${t.exam.historyRow(c, n)}`}>
-                  <View style={{ flex: 1, gap: 2 }}>
-                    <Text style={st.rowTitle} numberOfLines={1}>{e.title}</Text>
-                    <Text style={st.rowSub}>{fmtDate(e.created_at)} · {t.exam.historyRow(c, n)}</Text>
-                  </View>
-                  <Text style={st.score}>{n ? Math.round((100 * c) / n) : 0}%</Text>
-                </View>
-              )
-            })}
+            {past.map((e) => (
+              <ListRow key={e.id} testID={`exam-past-${e.id}`} title={e.title} sub={fmtDate(e.created_at)}
+                onPress={e.payload.session_id ? () => router.push({ pathname: '/result/[session]', params: { session: String(e.payload.session_id), from: 'diary' } }) : undefined} />
+            ))}
           </Group>
         ) : <Empty testID="exam-history-empty" icon="timer" title={t.exam.historyEmpty} />}
       </Section>
@@ -86,8 +71,4 @@ export default function Exam() {
 
 const makeSt = (colors: Palette) => StyleSheet.create({
   lead: { color: colors.onBand, fontSize: font.small, lineHeight: 20 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.md, minHeight: 60 },
-  rowTitle: { color: colors.ivory, fontSize: font.body - 1, fontWeight: '600' },
-  rowSub: { color: colors.ivoryFaint, fontSize: font.small - 1 },
-  score: { color: colors.ivory, fontSize: font.h3 + 1, fontWeight: '700', fontVariant: ['tabular-nums'] },
 })

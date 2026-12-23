@@ -1,16 +1,15 @@
 /**
  * Fənlər = bilik xəritəsi (ADR 0013): hər fənn bir kart, içində hər mövzu bir kvadrat.
- * Kvadratın vəziyyəti rəngdən əlavə forma ilə verilir (boş, nöqtə, yarı dolu, işarə). Toxunuş fənn otağını açır.
+ * Say və faiz yazılmır (ADR 0019). Kvadratın vəziyyəti rəngdən əlavə forma ilə verilir (boş, nöqtə, yarı dolu, işarə). Toxunuş fənn otağını açır.
  */
 import { router } from 'expo-router'
-import { useMemo } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
 import RA from 'react-native-reanimated'
 import { MapCell, MapLegend, SubjectTile } from '../../src/components/Learn'
 import { enter } from '../../src/components/Motion'
-import { Badge, Dock, ErrorBox, Icon, Loading, Screen, Text, usePalette, useSheet } from '../../src/components/ui'
+import { Dock, ErrorBox, Icon, Loading, Screen, Text, usePalette, useSheet } from '../../src/components/ui'
 import { t } from '../../src/i18n/az'
-import { FADING, bySubject, pathOf } from '../../src/lib/learning'
+import { pathOf } from '../../src/lib/learning'
 import { useFocusRefresh, useProgress, useSubjects, useTopics } from '../../src/lib/queries'
 import { font, fxOf, radius, space, subjectColor, type Palette } from '../../src/theme'
 
@@ -21,7 +20,6 @@ export default function Subjects() {
   const progress = useProgress()
   const topics = useTopics()
   useFocusRefresh([['progress']])
-  const per = useMemo(() => bySubject(progress.data ?? []), [progress.data])
 
   const band = <Text testID="bank-note" style={st.lead}>{t.map.lead}</Text>
   if (subjects.isLoading || progress.isLoading) return <Screen tab avatar title={t.subjects.title} band={band}><Loading /></Screen>
@@ -42,11 +40,9 @@ export default function Subjects() {
       <ErrorBox message={subjects.error ? (subjects.error as Error).message : progress.error ? (progress.error as Error).message : null}
         onRetry={() => { void subjects.refetch(); void progress.refetch() }} />
       {(subjects.data ?? []).map((s, i) => {
-        const p = per.get(s.id)
         const nodes = pathOf((topics.data ?? []).filter((x) => x.subject_id === s.id), progress.data ?? [])
         const has = nodes.length > 0
         const mastered = nodes.filter((n) => n.level === 3).length
-        const fadingN = nodes.filter((n) => n.level > 0 && n.fade >= FADING).length
         const color = subjectColor(s.id)
         return (
           <RA.View key={s.id} entering={enter.list(i)}>
@@ -57,17 +53,12 @@ export default function Subjects() {
             <View style={st.head}>
               <SubjectTile id={s.id} size={36} />
               <Text style={st.name} numberOfLines={2}>{s.name}</Text>
-              {p && p.due > 0 ? <Badge tone="gold" icon="repeat" label={t.subjects.due(p.due)} /> : null}
               <Icon name="chevron" size={18} color={colors.ivoryFaint} />
             </View>
             {has ? (
-              <>
-                <View style={st.grid} aria-hidden>
-                  {nodes.map((n) => <MapCell key={n.id} level={n.level} color={color} fade={n.fade} />)}
-                </View>
-                <Text style={st.sub}>{t.map.mastered(mastered, nodes.length)}{p && p.seen ? ` · ${t.subjects.answered(p.seen, p.correct)}` : ''}</Text>
-                {fadingN > 0 ? <Text testID={`fading-${s.id}`} style={[st.sub, { color: colors.goldBright, fontWeight: '700' }]}>{t.map.fading(fadingN)}</Text> : null}
-              </>
+              <View style={st.grid} aria-hidden>
+                {nodes.map((n) => <MapCell key={n.id} level={n.level} color={color} fade={n.fade} />)}
+              </View>
             ) : <Text style={st.sub}>{t.subjects.soon}</Text>}
           </Pressable>
           </RA.View>

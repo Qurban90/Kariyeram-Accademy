@@ -42,6 +42,7 @@ export async function rescheduleReminders(qc: QueryClient): Promise<void> {
     await scheduleStreakReminders(s.notify, me.stats, {
       title: t.notifyPrefs.reminderTitle,
       body: t.notifyPrefs.reminderBody,
+      bodies: t.nudge.daily,
       channel: t.notifyPrefs.reminderChannel,
     })
     // Planlama gedərkən çıxış baş veribsə, yenicə qurulan xatırlatmaları dərhal silirik.

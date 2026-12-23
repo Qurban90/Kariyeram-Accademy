@@ -2,6 +2,7 @@
  * Edge API klienti. Bütün tələbə əməliyyatları buradan keçir: server JWT-ni yoxlayır və istifadəçini
  * tokendən götürür (gövdədəki ID-yə inanmır).
  */
+import { record } from './metrics'
 import { router } from 'expo-router'
 import { config } from '../config'
 import { errorText } from '../i18n/az'
@@ -49,6 +50,7 @@ async function request(route: string, body: Record<string, unknown>, anon = fals
     const token = anon ? config.supabaseAnonKey : await freshToken()
     const ctrl = new AbortController()
     const timer = setTimeout(() => ctrl.abort(), config.requestTimeoutMs)
+    const sentAt = Date.now()
     let res: Response
     try {
       res = await fetch(`${config.apiBase}/${route}`, {
@@ -68,6 +70,10 @@ async function request(route: string, body: Record<string, unknown>, anon = fals
     }
     // İstənilən HTTP cavabı (xəta kodu olsa da) internetin olduğunu göstərir.
     noteNet('ok')
+    if (route !== 'client/metrics') {
+      record('api', route, Date.now() - sentAt)
+      if (res.status >= 500 && res.status !== 503) record('error', `api:${route}`, 0, `HTTP ${res.status}`)
+    }
     // 401: token serverdə etibarsızdır — bir dəfə yenilə və təkrarla; alınmırsa çıxış (Gate girişə aparır).
     if (res.status === 401 && attempt === 0 && !anon) {
       // Gate 3: API-nin səbəbi (`user_not_found` = hesab silinib) yenilənmədən əvvəl oxunur; gövdə zədəlidirsə səbəb yoxdur.
@@ -198,6 +204,13 @@ export interface AdminUser {
   id: string; student_no: number; display_name: string; role: 'student' | 'teacher' | 'admin'
   suspended_until: string | null; suspension_reason: string | null; created_at: string; email: string | null; phone: string | null
 }
+export interface AdminMetrics {
+  days: { day: string; students: number; finished: number; errors: number }[]
+  screens: { name: string; n: number }[]
+  errors: { name: string; n: number; detail: string | null; last: string }[]
+  starts: { platform: string; n: number; avg: number; max: number }[]
+  slow: { name: string; n: number; avg: number; max: number }[]
+}
 export interface AuditEvent { id: number; at: string; kind: string; detail: Record<string, unknown>; student_no: number | null; display_name: string | null }
 
 // ---- Dalğa 2: qonaq axını, onboarding, tur (docs/vault/CONTRACTS.md, "Dalğa 2 frozen") ----
@@ -301,6 +314,7 @@ export const api = {
   adminSetRole: (user: string, role: 'student' | 'teacher') => call<{ ok: boolean }>('admin/users/role', { user, role }),
   adminConfig: (b: { minVersion?: string; maintenance?: boolean; message?: string; staffMfaRequired?: boolean }) =>
     call<{ min_version: string; maintenance: boolean; message: string | null; staff_mfa_required: boolean }>('admin/config', b),
+  adminMetrics: (days: number) => call<AdminMetrics>('admin/metrics', { days }),
   adminAudit: (f: { kind?: string; user?: string; before?: number }) => call<{ events: AuditEvent[] }>('admin/audit', f),
   /** Dalğa 3 moderasiya (yalnız admin, həmişə aal2). 50-lik səhifə; `before` = son şikayətin `id`-si. */
   adminReports: (f: { status?: 'open' | 'closed'; before?: number }) => call<{ reports: ModerationReport[] }>('admin/moderation/list', f),
@@ -319,6 +333,8 @@ export const api = {
   /** Mövzu üzrə saylar (dərc olunmuş, görülmüş, düz, təkrar vaxtı çatmış). Sual mətni yoxdur. */
   progress: () => call<{ topics: TopicProgress[] }>('progress'),
   todayFinishers: (subject: string) => call<{ finishers: number }>('stats/today', { subject }),
+  /** Bu gün ən çox sual işləyən başqa tələbə (10-dan azdırsa 0); `name` yalnız razılıq verəndə. */
+  motivation: () => call<{ solved: number; name: string | null }>('stats/motivation'),
   /** Mükafatlı video bitəndən sonra seriya qoruyucusu (gündə 1, əldə ən çox 2). */
   streakFreeze: () => call<{ freeze_left: number }>('streak/freeze', {}),
   reportQuestion: (question: string, reason: ReportReason, note?: string) =>

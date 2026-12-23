@@ -86,6 +86,22 @@ export function nextStep(input: {
   return { kind: 'practice', subjectId: weakest.subjectId }
 }
 
+export type HomeAction =
+  | { kind: 'resume'; sessionId: string; multi: boolean }
+  | { kind: 'topic'; node: PathNode }
+  | { kind: 'practice' }
+
+/**
+ * Əsas ekrandakı "Davam et" (ADR 0019) yalnız ekranda görünən fənnə aiddir: həmin fənnin yarımçıq testi (qarışıq testdə
+ * fənlərdən biridirsə), yoxdursa yolda "buradasan" mövzusu, hamısı mənimsənibsə fənn üzrə məşq. Açıq mövzu yoxdursa `null`.
+ */
+export function homeAction(i: { active: { id: string; subjects: readonly string[] } | null; subject: string; nodes: readonly PathNode[] }): HomeAction | null {
+  if (i.active?.subjects.includes(i.subject)) return { kind: 'resume', sessionId: i.active.id, multi: i.active.subjects.length > 1 }
+  const node = i.nodes.find((n) => n.current)
+  if (node) return { kind: 'topic', node }
+  return i.nodes.some((n) => n.open) ? { kind: 'practice' } : null
+}
+
 /** Serverin qəbul etdiyi sessiya ölçüləri (10, 20, 30, 50): təkrar növbəsini tutan ən kiçiyi. */
 export function reviewSize(due: number): 10 | 20 | 30 | 50 {
   return due <= 10 ? 10 : due <= 20 ? 20 : due <= 30 ? 30 : 50

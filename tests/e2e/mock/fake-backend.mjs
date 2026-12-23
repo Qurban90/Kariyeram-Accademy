@@ -239,7 +239,7 @@ export class FakeBackend {
     this.unhandled = []
     /** Klientin kontraktı pozan sorğuları (validasiya xətası 4xx): test gözləmirsə xəta sayılır. */
     this.rejected = []
-    /** Bilərəkdən sındırılmış marşrutlar: ad -> { status } və ya { abort: true }. */
+    /** Bilərəkdən sındırılmış marşrutlar: ad -> { status } və ya { abort: true }; `times`: yalnız ilk N sorğu. */
     this.broken = new Map()
     /** Edge API çağırışlarının jurnalı (ardıcıllıq yoxlamaları üçün). */
     this.calls = []
@@ -248,6 +248,10 @@ export class FakeBackend {
     this.reauthSent = new Set()
     /** `account/password-check`-ə gələn gövdələr OLDUĞU KİMİ (test: yalnız 5 hex simvol gedir). */
     this.passwordChecks = []
+    /** `client/metrics` gövdələri (adsız sayğaclar) və `stats/motivation` cavabı; `delayMs`: zəif internet təqlidi. */
+    this.metrics = []
+    this.motivation = { solved: 0, name: null }
+    this.delayMs = 0
     if (DEMO_PASSWORD_USER) this.seedPasswordUser(DEMO_PASSWORD_USER)
     this.seedPasswordUser(DEMO_OLD_USER)
   }
@@ -679,6 +683,13 @@ export class FakeBackend {
       }
       case 'account/tour': prof.tour_done_at = v.bool(b, 'done') ? iso() : null; return { tour_done_at: prof.tour_done_at }
       case 'client/event': v.oneOf(b, 'kind', ['screenshot', 'screen_recording']); v.str(b, 'context', 0, 64, true); return { ok: true }
+      case 'client/metrics': {
+        v.oneOf(b, 'platform', ['web', 'android', 'ios']); v.str(b, 'version', 5, 11)
+        if (!Array.isArray(b.items) || b.items.length === 0 || b.items.length > 60 || !b.items.every((i) => /^[A-Za-z0-9_()[\]/:.+-]{1,80}$/.test(i.name) && ['screen', 'start', 'api', 'error'].includes(i.kind) && Number.isInteger(i.n) && i.n > 0)) throw new ApiErr('bad_items')
+        this.metrics.push(b)
+        return { ok: true, recorded: b.items.length }
+      }
+      case 'stats/motivation': return this.motivation
       case 'progress': return { topics: this.progressFor(user.id) }
       case 'profile/get': {
         const no = v.int(b, 'no', 1, 9_999_999_999, true)
@@ -929,7 +940,10 @@ export async function installRoutes(context, fake, localOrigin) {
       key = `auth:${path.slice('/auth/v1'.length)}`
     } else key = `other:${path}`
 
+    // Zəif internet: cavab gec gəlir.
+    if (fake.delayMs) await new Promise((r) => setTimeout(r, fake.delayMs))
     const broken = fake.broken.get(key)
+    if (broken?.times !== undefined && --broken.times <= 0) fake.broken.delete(key)
     if (broken?.abort) return route.abort('internetdisconnected')
     if (broken) out = [broken.status, key.startsWith('rest:') ? { code: 'XX000', message: 'demo failure', details: null, hint: null } : { error: 'internal', requestId: 'demo-req' }]
     else if (key.startsWith('rest:')) out = fake.rest(req.method(), key.slice(5), url.searchParams, headers)

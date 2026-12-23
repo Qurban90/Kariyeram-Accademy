@@ -285,6 +285,14 @@ describe('xatırlatmaların planlanması (saxta expo-notifications)', () => {
     expect(first.trigger.date.toISOString()).toBe('2026-12-08T16:00:00.000Z')
     expect(first.content.body).not.toMatch(/[0-9]/) // mətn rəqəmsizdir
   })
+  it('mətnlər verilibsə hər gün başqası göstərilir', async () => {
+    const lib = notif('granted')
+    const bodies = ['a', 'b', 'c']
+    await scheduleStreakReminders(prefs(), stats(null), { title: 'T', body: 'x', channel: 'c', bodies }, new Date('2026-12-08T06:00:00Z'))
+    const got = lib.scheduleNotificationAsync.mock.calls.map((c) => (c[0] as { content: { body: string } }).content.body)
+    expect(new Set(got)).toEqual(new Set(bodies))
+    got.slice(1).forEach((b, i) => expect(b).not.toBe(got[i]))
+  })
   it('icazə heç soruşulmayıbsa bir dəfə soruşulur; rədd edilibsə planlanmır və yenidən soruşulmur', async () => {
     const lib = notif('undetermined')
     await scheduleStreakReminders(prefs(), stats(null), undefined, new Date('2026-12-08T06:00:00Z'))

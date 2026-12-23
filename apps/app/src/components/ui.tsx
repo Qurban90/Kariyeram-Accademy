@@ -433,8 +433,8 @@ export function P({ children, dim, style, small, testID }: { children: ReactNode
 /* ───────────────────────── Əməllər ───────────────────────── */
 
 type Variant = 'primary' | 'ghost' | 'danger' | 'quiet'
-export function Button({ label, onPress, variant = 'primary', disabled, loading, style, testID, small, icon }: {
-  label: string; onPress: () => void; variant?: Variant; disabled?: boolean; loading?: boolean
+export function Button({ label, a11yLabel, onPress, variant = 'primary', disabled, loading, style, testID, small, icon }: {
+  label: string; /** Yazı tək oxunanda aydın deyilsə (məs. "Davam et"); görünən yazı ilə başlamalıdır. */ a11yLabel?: string; onPress: () => void; variant?: Variant; disabled?: boolean; loading?: boolean
   style?: StyleProp<ViewStyle>; testID?: string; small?: boolean; icon?: IconName
 }) {
   const colors = usePalette()
@@ -443,7 +443,7 @@ export function Button({ label, onPress, variant = 'primary', disabled, loading,
   const fg = variant === 'primary' || variant === 'danger' ? colors.onBtn : colors.ivory
   return (
     <Pressable
-      testID={testID} accessibilityRole="button" accessibilityLabel={label} aria-disabled={!!off} aria-busy={!!loading} disabled={!!off}
+      testID={testID} accessibilityRole="button" accessibilityLabel={a11yLabel ?? label} aria-disabled={!!off} aria-busy={!!loading} disabled={!!off}
       onPress={off ? undefined : onPress}
       style={({ pressed }) => [s.btn, small && s.btnSmall, s[`btn_${variant}`], off && s.btnOff, pressed && !off && s.btnPressed, style]}
     >

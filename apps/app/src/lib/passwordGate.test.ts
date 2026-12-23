@@ -81,6 +81,16 @@ describe('serverə sorğu', () => {
   it('susdurulanda, keçiləndə, məcburi addımda və "unutdum"da sorğu yoxdur', () => {
     for (const o of [{ snoozeUntil: NOW + 1000 }, { skipped: true }, { pending: true }, { reset: true }, { has: true }]) expect(needsCheck(st(o), NOW)).toBe(false)
   })
+  it('sorğu gedərkən "yeni parol" istənibsə, "var" cavabı onu silmir', async () => {
+    await attachPasswordGate(U)
+    let done!: (r: { has_password: boolean }) => void
+    const p = checkPasswordOnServer(() => new Promise((r) => { done = r }))
+    setPasswordReset(true)
+    done({ has_password: true })
+    await p
+    expect(gateState()).toMatchObject({ has: true, reset: true })
+    expect(gateMode(gateState(), OLD, NOW)).toBe('reset')
+  })
   it('cavab gələnə qədər hesab dəyişibsə nəticə atılır', async () => {
     await attachPasswordGate(U)
     let done!: (r: { has_password: boolean }) => void

@@ -20,17 +20,18 @@ const HOURS = [24, 168, 720, 8760] as const
 const fmt = fmtDateTime
 
 export default function Admin() {
-  const [tab, setTab] = useState<'users' | 'audit' | 'app'>('users')
+  const [tab, setTab] = useState<'users' | 'audit' | 'metrics' | 'app'>('users')
   return (
     <Screen back title={t.admin.title}>
-      <View style={{ flexDirection: 'row', gap: space.sm }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
         <Chip testID="tab-users" label={t.admin.users} selected={tab === 'users'} onPress={() => setTab('users')} />
         <Chip testID="tab-audit" label={t.admin.audit} selected={tab === 'audit'} onPress={() => setTab('audit')} />
+        <Chip testID="tab-metrics" label={t.admin.metrics} selected={tab === 'metrics'} onPress={() => setTab('metrics')} />
         <Chip testID="tab-app" label={t.admin.app} selected={tab === 'app'} onPress={() => setTab('app')} />
       </View>
       {/* İstifadəçilər bölməsi gizlədilir, silinmir: tab dəyişəndə axtarış və nəticələr itməsin. */}
       <View style={tab === 'users' ? undefined : { display: 'none' }}><Users /></View>
-      {tab === 'audit' ? <Audit /> : tab === 'app' ? <AppConfig /> : null}
+      {tab === 'audit' ? <Audit /> : tab === 'metrics' ? <Metrics /> : tab === 'app' ? <AppConfig /> : null}
     </Screen>
   )
 }
@@ -153,6 +154,30 @@ function Audit() {
         </Card>
       ))}
       {q.hasNextPage && <Button variant="ghost" label={t.admin.more} loading={q.isFetchingNextPage} onPress={() => q.fetchNextPage()} />}
+    </View>
+  )
+}
+
+/** Adsız yekunlar (ADR 0020): fəal tələbə, xəta, açılış vaxtı. */
+function Metrics() {
+  const q = useQuery({ queryKey: ['admin-metrics'], queryFn: () => api.adminMetrics(7) })
+  const m = q.data
+  if (q.isLoading) return <Loading />
+  if (!m) return <ErrorBox message={q.error ? msg(q.error) : null} onRetry={() => q.refetch()} />
+  const block = (title: string, lines: string[]) => (
+    <Card key={title}>
+      <H level={2} look={3}>{title}</H>
+      {lines.length ? lines.map((x) => <P key={x} small>{x}</P>) : <P small dim>{t.admin.metricsNone}</P>}
+    </Card>
+  )
+  return (
+    <View testID="admin-metrics" style={{ gap: space.md }}>
+      <P dim small>{t.admin.metricsNote}</P>
+      {block(t.admin.metrics, m.days.map((d) => t.admin.metricsDay(d.day, d.students, d.finished, d.errors)))}
+      {block(t.admin.metricsErrors, m.errors.map((e) => `${t.admin.metricsRow(e.name, e.n)}${e.detail ? ` · ${e.detail}` : ''}`))}
+      {block(t.admin.metricsStarts, m.starts.map((x) => t.admin.metricsMs(x.platform, x.avg, x.max, x.n)))}
+      {block(t.admin.metricsSlow, m.slow.map((x) => t.admin.metricsMs(x.name, x.avg, x.max, x.n)))}
+      {block(t.admin.metricsScreens, m.screens.map((x) => t.admin.metricsRow(x.name, x.n)))}
     </View>
   )
 }

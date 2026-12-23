@@ -129,7 +129,8 @@ export async function checkPasswordOnServer(security: () => Promise<{ has_passwo
   try {
     const r = await security()
     if (state.uid !== uid) return
-    if (r.has_password === true) { put({ ...state, server: 'unknown' }); await markPasswordSet(uid) }
+    // `reset` saxlanır: sorğu gedərkən "yeni parol" istənə bilər (parolu unutdum, mövcud ünvanla qeydiyyat).
+    if (r.has_password === true) { put({ ...state, server: 'unknown' }); await mark(uid, { has: true, pending: false, snoozeUntil: 0 }) }
     else put({ ...state, server: r.has_password === false ? 'none' : 'failed' })
   } catch {
     if (state.uid === uid) put({ ...state, server: 'failed' })

@@ -2,24 +2,23 @@
  * Mövzu yolu (ADR 0017): səhnədən davam edən ilan kimi dönən yol. Düyünlər növbə ilə solda və sağdadır, keçilən hissə
  * qızılıdır, qalanı solğun. Fənər səhnənin kənarındakı təpədədir; şüası (loqodakı kimi düz, yarımşəffaf üçbucaq)
  * "Sən buradasan" mövzusunun üstünə düşür. Vəziyyət rəngdən əlavə işarə və yazı ilə verilir.
+ * Yolda yalnız mövzunun adı və işarəsi var: sual sayı və faiz Profildəki "Nəticələrim"dədir (ADR 0019).
  * Yüngüllük: bir SVG-də iki xətt, şüa ayrıca üç fiqur; sətirlər `memo`, həndəsə `useMemo` (`src/lib/homeRoad.ts`).
  */
 import { memo, useEffect, useMemo, useState } from 'react'
-import { Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native'
+import { Platform, Pressable, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native'
 import RA from 'react-native-reanimated'
 import Svg, { Circle, Path, Polygon } from 'react-native-svg'
 import { t } from '../../i18n/az'
 import { ROAD, beamPoints, roadLayout } from '../../lib/homeRoad'
 import type { PathNode } from '../../lib/learning'
-import { font, motion, radius, space, touch, type as fontType, type Palette } from '../../theme'
+import { font, motion, space, touch, type Palette } from '../../theme'
 import { Icon } from '../Icon'
 import { enter, springCurve } from '../Motion'
 import { Text } from '../Text'
 import { usePalette, useSheet } from '../Theme'
-import { Chip } from '../ui'
 import { HORIZON } from './Scene'
 
-const H2 = Platform.OS === 'web' ? { 'aria-level': 2 } : {}
 const HIDE = Platform.OS === 'web' ? { 'aria-hidden': true } : { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' as const }
 /** Fənər məzmun sütununun sağ kənarından bu qədər içəridədir; təpənin səthi orada səhnənin altından ~28 px yuxarıdadır. */
 const LAMP_INSET = 34
@@ -28,20 +27,13 @@ const LAMP_UP = GROUND + 12
 /** Şüa bir tətbiq işləməsində yalnız ilk açılışda "yanır"; sonrakı qayıdışlarda hazır görünür. */
 let beamLit = false
 
-interface Subject { id: string; name: string }
-
 export interface PathSectionProps {
   subjectId: string
-  subjectName: string
-  /** Məzmunu olan fənlər: birdən çoxdursa seçim çipləri görünür. */
-  subjects: readonly Subject[]
   nodes: readonly PathNode[]
-  /** Göstərilən ilk düyünün yoldakı sırası (0-dan). */
-  start: number
-  /** Göstərilənlərdən sonra qalan mövzu sayı. */
-  rest: number
+  /** Göstərilən hissədən əvvəl və sonra da mövzu var: yol yuxarıdan gəlir və aşağı davam edir. */
+  before: boolean
+  after: boolean
   onPick: (n: PathNode) => void
-  onSubject: (id: string) => void
   onOpenRoom: () => void
 }
 
@@ -53,8 +45,8 @@ export const PathSection = memo(function PathSection(p: PathSectionProps) {
   const width = box?.w ?? Math.min(win.width, 760) - space.lg * 2
   const current = p.nodes.findIndex((n) => n.current)
   const layout = useMemo(
-    () => roadLayout({ count: p.nodes.length, current, width, before: p.start > 0, after: p.rest > 0 }),
-    [p.nodes.length, current, width, p.start, p.rest],
+    () => roadLayout({ count: p.nodes.length, current, width, before: p.before, after: p.after }),
+    [p.nodes.length, current, width, p.before, p.after],
   )
   const onBox = (e: LayoutChangeEvent) => {
     const { width: w, y } = e.nativeEvent.layout
@@ -64,25 +56,17 @@ export const PathSection = memo(function PathSection(p: PathSectionProps) {
   return (
     <View style={s.section} onLayout={onBox}>
       {box && roadY !== null ? <Beam width={box.w} bleed={Math.max(space.lg, (win.width - box.w) / 2)} top={-box.y} tx={target?.x} ty={target ? roadY + target.y : undefined} /> : null}
-      <View style={s.head}>
-        <Text accessibilityRole="header" {...H2} style={s.title} numberOfLines={1}>{t.path.title(p.subjectName)}</Text>
-        <Pressable testID={`door-${p.subjectId}`} accessibilityRole="link" accessibilityLabel={t.path.openRoom} style={({ pressed }) => [s.door, pressed && { opacity: 0.7 }]}
-          onPress={p.onOpenRoom}>
-          <Text style={s.link}>{t.path.openRoom}</Text>
-        </Pressable>
-      </View>
-      {p.subjects.length > 1 ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.chipsBleed} contentContainerStyle={s.chips} accessibilityLabel={t.path.subjectsA11y}>
-          {p.subjects.map((x) => <Chip key={x.id} testID={`path-subject-${x.id}`} label={x.name} selected={x.id === p.subjectId} onPress={() => p.onSubject(x.id)} />)}
-        </ScrollView>
-      ) : null}
       <View style={{ height: layout.height }} onLayout={(e) => setRoadY(e.nativeEvent.layout.y)}>
         {layout.all ? <RoadLine width={width} height={layout.height} all={layout.all} passed={layout.passed} /> : null}
         {p.nodes.map((n, k) => (
-          <Stop key={n.id} node={n} no={p.start + k + 1} right={layout.points[k]?.side === 'right'} onPick={p.onPick} />
+          <Stop key={n.id} node={n} right={layout.points[k]?.side === 'right'} onPick={p.onPick} />
         ))}
       </View>
-      {p.rest > 0 ? <Text style={s.more}>{t.path.more(p.rest)}</Text> : current < 0 && p.nodes.length ? <Text style={s.more}>{t.path.passedAll}</Text> : null}
+      {current < 0 && p.nodes.length ? <Text style={s.more}>{t.path.passedAll}</Text> : null}
+      <Pressable testID={`door-${p.subjectId}`} accessibilityRole="link" accessibilityLabel={t.path.openRoom} onPress={p.onOpenRoom}
+        style={({ pressed }) => [s.door, pressed && { opacity: 0.7 }]}>
+        <Text style={s.link}>{t.path.openRoom}</Text>
+      </Pressable>
     </View>
   )
 })
@@ -126,12 +110,11 @@ const Beam = memo(function Beam({ width, bleed, top, tx, ty }: { width: number; 
   )
 })
 
-/** Yolun bir dayanacağı: düyün (işarə, bayraq, nömrə və ya qıfıl) və yanında mövzunun adı. Basanda yüngül yaylanır. */
-const Stop = memo(function Stop({ node: n, no, right, onPick }: { node: PathNode; no: number; right: boolean; onPick: (n: PathNode) => void }) {
+/** Yolun bir dayanacağı: düyün (işarə, bayraq, boş və ya qıfıl) və yanında mövzunun adı. Basanda yüngül yaylanır. */
+const Stop = memo(function Stop({ node: n, right, onPick }: { node: PathNode; right: boolean; onPick: (n: PathNode) => void }) {
   const colors = usePalette()
   const s = useSheet(makeS)
-  const sub = !n.open ? t.path.locked : t.path.topicSub(n.correct, n.total)
-  const state = !n.open ? t.path.locked : n.level === 3 ? t.path.done : n.current ? t.path.here : sub
+  const state = !n.open ? t.path.locked : n.level === 3 ? t.path.done : n.current ? t.path.here : n.level > 0 ? t.path.started : t.path.notStarted
   return (
     <Pressable testID={`path-${n.id}`} accessibilityRole="button" accessibilityLabel={t.path.topicA11y(n.name, state)} onPress={() => onPick(n)} style={s.stop}>
       {({ pressed }) => (
@@ -144,15 +127,11 @@ const Stop = memo(function Stop({ node: n, no, right, onPick }: { node: PathNode
             <View style={s.ring}><View style={[s.dot, s.dotHere]}><Icon name="flag" size={18} color={colors.onBand} strokeWidth={2} /></View></View>
           ) : (
             <View style={[s.dot, s.dotIdle]}>
-              {n.open ? <Text style={s.dotNo}>{no}</Text> : <Icon name="lock" size={16} color={colors.ivoryFaint} />}
+              {n.open ? null : <Icon name="lock" size={16} color={colors.ivoryFaint} />}
             </View>
           )}
           <View style={[s.label, right && { alignItems: 'flex-end' }]}>
-            <Text style={[s.name, n.current && { fontWeight: '700' }, right && { textAlign: 'right' }]} numberOfLines={2}>{n.name}</Text>
-            <View style={[s.subRow, right && { justifyContent: 'flex-end' }]}>
-              {n.current ? <View style={s.here}><Text style={s.hereTxt}>{t.path.here}</Text></View> : null}
-              <Text style={s.sub} numberOfLines={1}>{sub}</Text>
-            </View>
+            <Text style={[s.name, n.current ? s.nameHere : n.level < 3 && s.nameNext, right && { textAlign: 'right' }]} numberOfLines={2}>{n.name}</Text>
           </View>
         </RA.View>
       )}
@@ -162,12 +141,8 @@ const Stop = memo(function Stop({ node: n, no, right, onPick }: { node: PathNode
 
 const makeS = (colors: Palette) => StyleSheet.create({
   section: { gap: space.md },
-  head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md },
-  title: { flex: 1, color: colors.ivory, fontFamily: fontType.display, fontSize: 18, letterSpacing: -0.2 },
-  door: { minHeight: touch, justifyContent: 'center' },
+  door: { minHeight: touch, justifyContent: 'center', alignSelf: 'center', paddingHorizontal: space.lg },
   link: { color: colors.goldBright, fontWeight: '700', fontSize: font.small, paddingVertical: space.sm },
-  chipsBleed: { marginHorizontal: -space.lg, flexGrow: 0 },
-  chips: { flexDirection: 'row', gap: space.sm, paddingHorizontal: space.lg },
   more: { color: colors.ivoryFaint, fontSize: font.small, textAlign: 'center' },
 
   stop: { height: ROAD.row, justifyContent: 'center' },
@@ -177,11 +152,8 @@ const makeS = (colors: Palette) => StyleSheet.create({
   dotIdle: { backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.lineStrong },
   dotHere: { width: 36, height: 36, margin: 0, backgroundColor: colors.band },
   ring: { width: ROAD.node, height: ROAD.node, borderRadius: ROAD.node / 2, borderWidth: 2.5, borderColor: colors.btn, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
-  dotNo: { color: colors.ivoryDim, fontWeight: '700', fontSize: font.small, fontVariant: ['tabular-nums'] },
-  label: { flex: 1, minWidth: 0, gap: 4 },
+  label: { flex: 1, minWidth: 0 },
   name: { color: colors.ivory, fontSize: font.body - 1, lineHeight: 21, fontWeight: '600' },
-  subRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space.sm, rowGap: 2 },
-  sub: { color: colors.ivoryFaint, fontSize: font.small - 1, lineHeight: 18 },
-  here: { backgroundColor: colors.btn, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 2 },
-  hereTxt: { color: colors.accent, fontSize: font.tiny, lineHeight: 16, fontWeight: '700' },
+  nameHere: { fontSize: font.body + 1, lineHeight: 23, fontWeight: '700' },
+  nameNext: { color: colors.ivoryDim, fontWeight: '500' },
 })

@@ -14,6 +14,7 @@ import { useAuth } from '../src/lib/auth'
 import { errorMessage } from '../src/lib/errorMsg'
 import { checkPasswordOnServer, declinePasswordReset, gateMode, gateState, markPasswordSet, skipPasswordForNow, snoozePassword, usePasswordGate } from '../src/lib/passwordGate'
 import { settingsApi, signOutEverywhere } from '../src/lib/settings'
+import { takeSignUpIssue } from '../src/lib/signUp'
 
 export default function SetPassword() {
   const { session, profile, signOut } = useAuth()
@@ -24,6 +25,8 @@ export default function SetPassword() {
   const [saved, setSaved] = useState<{ othersSignedOut: boolean } | null>(null)
   const [outage, setOutage] = useState(false)
   const [outErr, setOutErr] = useState<string | null>(null)
+  // Qeydiyyatda yazılan parol qəbul olunmayıbsa səbəbi.
+  const [issue] = useState(takeSignUpIssue)
   const uid = session?.user.id
   const required = mode === 'required'
 
@@ -59,6 +62,7 @@ export default function SetPassword() {
     <Screen keyboard>
       <H>{mode === 'reset' ? t.pw.resetTitle : t.pw.gateTitle}</H>
       <P dim>{required ? t.pw.gateLead : mode === 'reset' ? t.pw.resetLead : t.pw.optionalLead}</P>
+      <ErrorBox message={issue?.message ?? null} />
       <PasswordForm
         personal={{ name: profile?.display_name, email: user?.email, phone: user?.phone }}
         contact={user?.email || (user?.phone ? `+${user.phone.replace(/^\+/, '')}` : '')}

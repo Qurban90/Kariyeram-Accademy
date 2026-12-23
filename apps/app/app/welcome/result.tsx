@@ -108,7 +108,6 @@ function GuestResultInner() {
         {line ? <P testID="guest-line">{line}</P> : null}
 
         <P dim small>{t.guest.saveNote}</P>
-        <P dim small>{t.subjects.bankNote}</P>
       </Screen>
     </View>
   )

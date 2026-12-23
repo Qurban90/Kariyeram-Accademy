@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bySubject, nextStep, readiness, reviewSize, type TopicProgress, pathOf, topicLevel } from './learning'
+import { bySubject, homeAction, nextStep, readiness, reviewSize, type PathNode, type TopicProgress, pathOf, topicLevel } from './learning'
 
 const row = (p: Partial<TopicProgress> & { topic_id: string; subject_id: string }): TopicProgress =>
   ({ open: true, total: 0, seen: 0, correct: 0, due: 0, ...p })
@@ -107,5 +107,20 @@ describe('topicLevel və pathOf', () => {
   it('hamısı mənimsənibsə "buradasan" yoxdur', () => {
     const nodes = pathOf([{ id: 'a', name: 'A', sort: 1 }], [row('a', 5, 5, 5)])
     expect(nodes.some((n) => n.current)).toBe(false)
+  })
+})
+
+describe('homeAction: Əsas ekrandakı tək düymə', () => {
+  const node = (id: string, o: Partial<PathNode> = {}) => ({ id, name: id, open: true, current: false, ...o }) as PathNode
+  const nodes = [node('a'), node('b', { current: true })]
+  it('görünən fənnin yarımçıq testi birincidir; başqa fənninki nəzərə alınmır', () => {
+    expect(homeAction({ active: { id: 's', subjects: ['x'] }, subject: 'x', nodes })).toEqual({ kind: 'resume', sessionId: 's', multi: false })
+    expect(homeAction({ active: { id: 's', subjects: ['x', 'y'] }, subject: 'y', nodes })).toEqual({ kind: 'resume', sessionId: 's', multi: true })
+    expect(homeAction({ active: { id: 's', subjects: ['y'] }, subject: 'x', nodes })).toEqual({ kind: 'topic', node: nodes[1] })
+  })
+  it('hamısı mənimsənibsə məşq; açıq mövzu yoxdursa düymə yoxdur', () => {
+    expect(homeAction({ active: null, subject: 'x', nodes: [node('a')] })).toEqual({ kind: 'practice' })
+    expect(homeAction({ active: null, subject: 'x', nodes: [node('a', { open: false })] })).toBeNull()
+    expect(homeAction({ active: null, subject: 'x', nodes: [] })).toBeNull()
   })
 })

@@ -19,15 +19,19 @@ import { MfaChallenge, useMfaState } from '../src/components/Mfa'
 import { IntroVideo } from '../src/components/IntroVideo'
 import { OfflineBanner } from '../src/components/OfflineBanner'
 import { crumb, installCrashCapture, useCrash } from '../src/lib/diag'
+import { trackError, trackScreen } from '../src/lib/metrics'
+import { installMetrics } from '../src/lib/metricsSync'
 import { WELCOME_KEY, markWelcomeSeen } from '../src/lib/guest'
 import { setNavSegment } from '../src/lib/nav'
 import { attachPasswordGate, checkPasswordOnServer, gateMode, needsCheck, usePasswordGate } from '../src/lib/passwordGate'
 import { settingsApi, signOutEverywhere } from '../src/lib/settings'
+import { useSigningUp } from '../src/lib/signUp'
 import { secureStorage } from '../src/lib/storage'
 import { colors } from '../src/theme'
 
 // Tutulmayan JS xətası tətbiqi bağlamasın: qeydə alınır və xəta ekranı göstərilir (yalnız native).
 installCrashCapture()
+installMetrics()
 crumb('app_start')
 
 const PUBLIC = new Set(['sign-in', 'welcome'])
@@ -54,7 +58,10 @@ function Gate() {
   const segments = useSegments()
   const first = segments[0] ?? ''
   setNavSegment(first)
+  const route = segments.join('/')
+  useEffect(() => { if (route) trackScreen(route.split('/')) }, [route])
   const app = useAppStatus()
+  const signingUp = useSigningUp()
   const [welcomeSeen, setWelcomeSeen] = useState<boolean | null>(null)
   useEffect(() => {
     void checkAppConfig()
@@ -103,7 +110,7 @@ function Gate() {
   const pwAsk = pwForced || (!!pwMode && pwEntry)
 
   useEffect(() => {
-    if (!ready || OPEN.has(first)) return
+    if (!ready || signingUp || OPEN.has(first)) return
     let want: string | null = null
     if (!session) { if (welcomeSeen !== null && !PUBLIC.has(first)) want = welcomeSeen ? '/sign-in' : '/welcome' }
     else if (profile && !profile.onboarded_at) { if (first !== 'onboarding') want = '/onboarding' }
@@ -117,7 +124,7 @@ function Gate() {
       try { router.replace(want!) } catch { /* naviqasiya xətası tətbiqi bağlamasın */ }
     }, 30)
     return () => clearTimeout(id)
-  }, [ready, session, profile, first, welcomeSeen, pwLoading, pwAsk])
+  }, [ready, session, profile, first, welcomeSeen, pwLoading, pwAsk, signingUp])
 
   // Google Play: hesab silmə səhifəsi texniki iş, yeniləmə tələbi, MFA təsdiqi və profil yüklənməsindən asılı olmayaraq açılır; səhifə giriş tələb edən sorğu göndərmir.
   if (OPEN.has(first)) return <Stack screenOptions={STACK_OPTIONS} />
@@ -134,6 +141,8 @@ function Gate() {
     )
   }
   if (!ready) return <GateLoading />
+  // Kod təsdiqlənib, hesab tamamlanır (`signUp.ts`): giriş ekranı düyməsi fırlana-fırlana yerində qalır.
+  if (signingUp) return <Stack screenOptions={STACK_OPTIONS} />
   if (session && mfa.ready && mfa.needsStepUp) {
     return <MfaChallenge onDone={() => { void mfa.recheck() }} onSignOut={() => { void signOutEverywhere('local').catch(() => signOut().catch(() => {})).then(() => router.replace('/sign-in')) }} />
   }
@@ -159,7 +168,8 @@ function Gate() {
  * Gözlənilməz render xətası bütün tətbiqi ağ ekrana çevirməsin: expo-router bu komponenti göstərir.
  * Xətanın mətni istifadəçiyə göstərilmir (daxili detallar), yalnız "yenidən cəhd" və məktəbə qayıdış.
  */
-export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
+export function ErrorBoundary({ retry, error }: ErrorBoundaryProps) {
+  useEffect(() => { trackError('render', error.message) }, [error])
   return (
     <SafeAreaProvider>
       <View style={{ flex: 1, backgroundColor: colors.board }}>

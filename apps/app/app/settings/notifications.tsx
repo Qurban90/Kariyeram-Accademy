@@ -8,6 +8,7 @@ import {
 import { t } from '../../src/i18n/az'
 import { useAuth } from '../../src/lib/auth'
 import { errorMessage } from '../../src/lib/errorMsg'
+import { readNudge, setNudgeOff } from '../../src/lib/motivation'
 import { notificationPermission, openAppSettings } from '../../src/lib/native'
 import {
   cancelReminders, canScheduleReminders, scheduleStreakReminders, settingsApi, settingsKey, useSettings,
@@ -23,6 +24,7 @@ const HOUR_DEBOUNCE_MS = 600
 const REMINDER_TEXT: ReminderText = {
   title: t.notifyPrefs.reminderTitle,
   body: t.notifyPrefs.reminderBody,
+  bodies: t.nudge.daily,
   channel: t.notifyPrefs.reminderChannel,
 }
 
@@ -43,6 +45,9 @@ export default function NotificationSettings() {
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const hourSeqRef = useRef(0)
   const [denied, setDenied] = useState(false)
+  // Yalnız bu cihazdadır: serverə getmir.
+  const [nudge, setNudge] = useState<boolean | null>(null)
+  useEffect(() => { void readNudge().then((r) => { if (aliveRef.current) setNudge(!r.off) }) }, [])
   const aliveRef = useRef(true)
   const statsRef = useRef<Stats | null>(me.data?.stats ?? null)
   const refreshProfileRef = useRef(refreshProfile)
@@ -220,6 +225,8 @@ export default function NotificationSettings() {
                 busy={!!busy.requests}
                 onChange={(v) => write('requests', { friendRequests: v })}
               />
+              <ToggleRow testID="notify-nudge" title={t.notifyPrefs.nudge} sub={t.notifyPrefs.nudgeSub} value={nudge ?? true} busy={nudge === null}
+                onChange={(v) => { setNudge(v); void setNudgeOff(!v) }} />
             </Group>
           </Section>
 

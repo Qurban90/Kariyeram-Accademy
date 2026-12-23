@@ -1,29 +1,31 @@
 /**
  * Təkrar: bu gün unudulmaq üzrə olan suallar (FSRS növbəsi), son cavabı səhv olanlar və ən zəif mövzular.
- * Ən yuxarıda bir neçə fəndən mövzu seçilən qarışıq testə keçid. Əsas əməl (təkrara başla) altda sabitdir; qalan sətirlər hədəfli məşq başladır.
+ * Ən yuxarıda yarımçıq test, qarışıq test və oxu zalı. Zəif mövzuların faizi burada yox, Gündəlikdədir (ADR 0019). Əsas əməl (təkrara başla) altda sabitdir; qalan sətirlər hədəfli məşq başladır.
  */
 import { router } from 'expo-router'
 import { useMemo, useState } from 'react'
-import { Pressable, StyleSheet, View } from 'react-native'
-import { Bar, Empty, ErrorBox, Group, Icon, ListRow, Loading, P, Screen, Section, StepDock, Text, usePalette, useSheet } from '../../src/components/ui'
+import { StyleSheet } from 'react-native'
+import { Badge, Empty, ErrorBox, Group, ListRow, Loading, Screen, Section, StepDock, Text, useSheet } from '../../src/components/ui'
 import { t } from '../../src/i18n/az'
 import { bySubject, reviewSize } from '../../src/lib/learning'
-import { useDiary, useFocusRefresh, useProgress, useSubjects, useTopics } from '../../src/lib/queries'
+import { activeSubjects, subjectsLabel } from '../../src/lib/mix'
+import { useActiveSession, useDiary, useFocusRefresh, useLiveSessions, useProgress, useSubjects, useTopics } from '../../src/lib/queries'
 import { startTest } from '../../src/lib/startTest'
 import { weakFromDiary } from '../../src/lib/weak'
-import { font, space, touch, type Palette } from '../../src/theme'
+import { font, type Palette } from '../../src/theme'
 import { errorMessage } from '../../src/lib/errorMsg'
 
 export default function Review() {
-  const colors = usePalette()
   const st = useSheet(makeSt)
   const subjects = useSubjects()
   const topics = useTopics()
   const progress = useProgress()
   const diary = useDiary()
+  const active = useActiveSession()
+  const live = useLiveSessions()
   const [busy, setBusy] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
-  useFocusRefresh([['progress'], ['diary']])
+  useFocusRefresh([['progress'], ['diary'], ['active-session']])
 
   const rows = progress.data ?? []
   const per = useMemo(() => [...bySubject(rows.filter((r) => r.open)).values()], [rows])
@@ -45,6 +47,11 @@ export default function Review() {
   }
   const review = (subject: string, n: number) => run(`due-${subject}`, () => startTest({ subject, mode: 'mixed', size: reviewSize(n) }, 'review'))
 
+  const half = active.data
+  const halfSubjects = half ? activeSubjects(half) : []
+  const liveNow = (live.data ?? []).some((x) => x.state === 'live')
+  const hasLive = liveNow || (live.data ?? []).some((x) => x.state === 'scheduled')
+
   const top = due[0]
   const dock = top ? (
     <StepDock testID="review-start" title={t.home.review(top.due)} sub={name(top.subjectId)}
@@ -56,7 +63,11 @@ export default function Review() {
       <ErrorBox message={progress.error ? (progress.error as Error).message : err} onRetry={progress.error ? () => { void progress.refetch() } : undefined} />
 
       <Group>
+        {half ? <ListRow testID="go-resume" icon="timer" title={t.home.resume} sub={subjectsLabel(halfSubjects.map(name))}
+          onPress={() => router.push({ pathname: '/test/[session]', params: { session: half.id, subject: halfSubjects.length > 1 ? '' : halfSubjects[0]!, from: 'review' } })} /> : null}
         <ListRow testID="go-mix" icon="shuffle" title={t.mix.title} sub={t.mix.row} onPress={() => router.push('/mix')} />
+        {hasLive ? <ListRow testID="go-live" icon="mic" title={t.hall.live} sub={t.hall.liveSub} right={liveNow ? <Badge tone="bad" label={t.home.liveNow} /> : undefined}
+          onPress={() => router.push('/live')} /> : null}
       </Group>
 
       <Section title={t.review.queue}>
@@ -85,8 +96,8 @@ export default function Review() {
         </Section>
       ) : null}
 
-      <Section title={t.diary.weak}>
-        {weak.length === 0 ? <P dim small>{t.diary.weakEmpty}</P> : (
+      {weak.length ? (
+        <Section title={t.diary.weak}>
           <Group>
             {weak.map((w) => {
               const subject = subjectOf.get(w.topicId)
@@ -95,36 +106,18 @@ export default function Review() {
                 ? () => run(`weak-${w.topicId}`, () => startTest({ subject, mode: 'topic', topicIds: [w.topicId], size: 10 }, 'review'))
                 : () => router.navigate('/pack')
               return (
-                <Pressable key={w.topicId} testID={`weak-${w.topicId}`} accessibilityRole="button" disabled={!go}
-                  accessibilityLabel={`${w.name}. ${t.diary.missStat(w.missRate, w.total)}. ${open ? t.review.weakStart : t.review.weakLocked}`}
-                  onPress={go} style={({ pressed }) => [st.weak, pressed && { backgroundColor: colors.surfaceHi }]}>
-                  <View style={st.weakHead}>
-                    <Text style={st.weakName}>{w.name}</Text>
-                    <Icon name={open ? 'chevron' : 'lock'} size={18} color={colors.ivoryFaint} />
-                  </View>
-                  <Bar value={w.missRate} color={w.missRate > 40 ? colors.bad : colors.warn} />
-                  <Text style={st.weakSub}>{t.diary.missStat(w.missRate, w.total)}</Text>
-                </Pressable>
+                <ListRow key={w.topicId} testID={`weak-${w.topicId}`} title={w.name} label={`${w.name}. ${open ? t.review.weakStart : t.review.weakLocked}`} onPress={go}
+                  right={<Text style={st.again}>{open ? t.review.again : t.review.lockedShort}</Text>} />
               )
             })}
           </Group>
-        )}
-      </Section>
-
-      <Section title={t.review.history}>
-        <Group>
-          <ListRow testID="go-diary" icon="notebook" title={t.hall.diary} sub={t.hall.diarySub} onPress={() => router.push('/diary')} />
-          <ListRow testID="go-board" icon="trophy" title={t.hall.board} sub={t.hall.boardSub} onPress={() => router.push('/board')} />
-        </Group>
-      </Section>
+        </Section>
+      ) : null}
     </Screen>
   )
 }
 
 const makeSt = (colors: Palette) => StyleSheet.create({
   lead: { color: colors.onBand, fontSize: font.small, lineHeight: 20 },
-  weak: { paddingHorizontal: space.lg, paddingVertical: space.md + 2, gap: space.sm, minHeight: touch + 16 },
-  weakHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md },
-  weakName: { flex: 1, color: colors.ivory, fontSize: font.body, fontWeight: '600' },
-  weakSub: { color: colors.ivoryDim, fontSize: font.small, lineHeight: 19 },
+  again: { color: colors.goldBright, fontSize: font.small, fontWeight: '700' },
 })

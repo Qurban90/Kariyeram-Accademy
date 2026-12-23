@@ -1,4 +1,5 @@
 /**
+ * Tətbiqin ilk açılışı (ADR 0019): qeydiyyatsız mini test. "Hesabım var" birbaşa girişə aparır.
  * Girişsiz mini səviyyə testi: hər fəndən bir sual göstərilir, cavabdan sonra izah açılır.
  * Cavablar lokal yaddaşa və seansdaxili nəticəyə yazılır; bitdikdə və ya keçildikdə /welcome/result açılır.
  */
@@ -9,7 +10,7 @@ import { AnswerFeedback, AnswerOptions, makeQuestionStyles } from '../../src/com
 import { Badge, Bar, Button, Dock, ErrorBox, Loading, P, RoomTheme, Screen, Text, useSheet } from '../../src/components/ui'
 import { t } from '../../src/i18n/az'
 import { ApiFailure, publicDiagnostic, publicDiagnosticAnswer, type DiagnosticAnswer, type DiagnosticItem } from '../../src/lib/api'
-import { resetDiag, saveDiagAnswer } from '../../src/lib/guest'
+import { markWelcomeSeen, resetDiag, saveDiagAnswer } from '../../src/lib/guest'
 import { tapResult, tapSelect } from '../../src/lib/haptics'
 import { guestFailure, type GuestFailureKind } from '../../src/onboarding/guestErrors'
 import { guestRun, resetGuestRun } from '../../src/onboarding/guestResult'
@@ -123,14 +124,17 @@ function GuestTestInner() {
     }
   }
 
-  const back: boolean | (() => void) = guestRun.verdicts.size > 0
-    ? () => router.replace('/welcome/result')
-    : true
+  // İlk ekrandır: cavab yoxdursa qayıtmağa yer yoxdur.
+  const back = guestRun.verdicts.size > 0 ? () => router.replace('/welcome/result') : undefined
+  const haveAccount = (
+    <Button small variant="quiet" testID="welcome-have-account" label={t.welcome.haveAccount}
+      onPress={() => { void markWelcomeSeen().then(() => router.replace({ pathname: '/sign-in', params: { intent: 'login' } })) }} />
+  )
 
   if (phase === 'loading') {
     return (
       <View style={st.root}>
-        <Screen back={back} title={t.test.title}>
+        <Screen back={back} title={t.test.title} right={haveAccount}>
           <Loading label={t.guest.loading} />
         </Screen>
       </View>
@@ -145,6 +149,7 @@ function GuestTestInner() {
         <Screen
           back={back}
           title={t.test.title}
+          right={haveAccount}
           dock={(
             <Dock>
               <Button
@@ -171,15 +176,7 @@ function GuestTestInner() {
       <Screen
         back={back}
         title={t.test.question(i + 1, items.length)}
-        right={(
-          <Button
-            small
-            variant="quiet"
-            testID="diag-skip"
-            label={t.common.skip}
-            onPress={() => router.replace('/welcome/result')}
-          />
-        )}
+        right={haveAccount}
         dock={(
           <Dock>
             {phase === 'feedback' ? (

@@ -1,8 +1,8 @@
 /**
- * Parolsuz giriş: telefon (SMS OTP) və ya e-poçt (6 rəqəmli kod). Hər ikisi Supabase Auth (GoTrue) ilə.
- * Yeni istifadəçi avtomatik yaradılır; profil DB trigger-i ilə qurulur.
- * Parolla giriş ikinci variantdır (H4); yeni hesab yalnız kodla açılır. "Parolu unutmusan?": kodla giriş, sonra /set-password.
- * Yanlış paroldan sonra artan gözləmə (`passwordLock.ts`) UX qatıdır; xəta mətni hesabın olub-olmadığını bildirmir (ADR 0018).
+ * Giriş və qeydiyyat bir ekranda (ADR 0019, 0018).
+ *   - "Daxil ol": e-poçt (və ya telefon) + parol. Kodla giriş və "Parolu unutmusan?" (kod → /set-password) ikinci yoldur.
+ *   - "Qeydiyyat": ad, e-poçt, parol və razılıqlar; 6 rəqəmli kod yalnız bir dəfə gəlir, sonra hesab `signUp.ts`-də tamamlanır.
+ * Yanlış paroldan sonra artan gözləmə (`passwordLock.ts`) UX qatıdır; xəta mətni hesabın olub-olmadığını bildirmir.
  */
 import { LegalLinks } from '../src/components/LegalLinks'
 import { isEmail, normalizeAzPhone } from '@karyeram/core/src/phone.ts'
@@ -10,13 +10,17 @@ import { useFocusEffect, useLocalSearchParams } from 'expo-router'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { Logo } from '../src/components/Brand'
-import { Button, ErrorBox, Field, H, OtpInput, P, Screen, Segmented } from '../src/components/ui'
+import { SocialLogin } from '../src/components/SocialLogin'
+import { Button, Check, ErrorBox, Field, H, OtpInput, P, Screen, Segmented } from '../src/components/ui'
 import { crumb } from '../src/lib/diag'
 import { t } from '../src/i18n/az'
 import { config } from '../src/config'
 import { ApiFailure, api } from '../src/lib/api'
 import { markWelcomeSeen } from '../src/lib/guest'
 import { readLastAuth, saveLastAuth } from '../src/lib/lastAuth'
+import { useAuth } from '../src/lib/auth'
+import { checkPassword } from '../src/lib/passwordPolicy'
+import { cleanName, completeSignUp, nameOk } from '../src/lib/signUp'
 import { markPasswordSet, setPasswordReset } from '../src/lib/passwordGate'
 import { NO_LOCK, afterFailure, readLock, saveLock, secondsLeft, type LockState } from '../src/lib/passwordLock'
 import { passwordSignIn } from '../src/lib/settings'
@@ -24,6 +28,7 @@ import { supabase } from '../src/lib/supabase'
 import { font, space } from '../src/theme'
 
 type Method = 'phone' | 'email'
+type Tab = 'login' | 'signup'
 type AuthMode = 'code' | 'password'
 const RESEND_S = 60
 
@@ -41,7 +46,17 @@ function authErrorText(e: { status?: number; code?: string; message?: string }):
 export default function SignIn() {
   const { intent } = useLocalSearchParams<{ intent?: string }>()
   const [method, setMethod] = useState<Method>(config.authPhone ? 'phone' : 'email')
-  const [mode, setMode] = useState<AuthMode>('code')
+  const [tab, setTab] = useState<Tab>(intent === 'save' ? 'signup' : 'login')
+  const [mode, setMode] = useState<AuthMode>('password')
+  const [name, setName] = useState('')
+  const [show, setShow] = useState(false)
+  const [agree, setAgree] = useState({ terms: false, privacy: false, age18: false })
+  const [nameErr, setNameErr] = useState<string | null>(null)
+  const [pwErr, setPwErr] = useState<string | null>(null)
+  const { refreshProfile } = useAuth()
+  // Kod təsdiqlənəndə sessiya yeni yaranır: profil köhnə (sessiyasız) çağırışla oxunmasın.
+  const refreshRef = useRef(refreshProfile)
+  useEffect(() => { refreshRef.current = refreshProfile }, [refreshProfile])
   const [phone, setPhone] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -69,8 +84,8 @@ export default function SignIn() {
     const id = setTimeout(() => setNow(Date.now()), 1000)
     return () => clearTimeout(id)
   }, [wait, now])
-  // Ekrandan çıxanda parol yaddaşda qalmasın.
-  useFocusEffect(useCallback(() => () => setPassword(''), []))
+  // Girişdə ekrandan çıxanda parol yaddaşda qalmasın. Qeydiyyatda isə şərtləri oxuyub qayıdan adam onu yenidən yazmamalıdır.
+  useFocusEffect(useCallback(() => () => { if (tab === 'login') setPassword('') }, [tab]))
 
   useEffect(() => () => { if (timer.current) clearInterval(timer.current) }, [])
   // Son giriş üsulu: nişan göstərilir və tələbə hələ seçməyibsə ekran o üsulla açılır.
@@ -114,8 +129,23 @@ export default function SignIn() {
     startCountdown()
   }
 
+  const signUp = async () => {
+    if (busy) return
+    const n = cleanName(name)
+    const personal = method === 'phone' ? { name: n, phone } : { name: n, email }
+    const okName = nameOk(n)
+    const okPw = checkPassword(password, personal) === null
+    setNameErr(okName ? null : t.auth.nameBad)
+    setPwErr(okPw ? null : t.auth.pwBad)
+    const okId = target() !== null
+    if (!okName || !okId || !okPw) { setError(null); return }
+    if (!agree.terms || !agree.privacy || !agree.age18) { setError(t.onboarding.required); return }
+    setForgot(false)
+    await send()
+  }
+
   const verify = async () => {
-    if (!sentTo) return
+    if (!sentTo || busy) return
     const clean = code.replace(/\D/g, '')
     if (clean.length !== 6) { setError(t.auth.badCode); return }
     setBusy(true); setError(null)
@@ -123,6 +153,21 @@ export default function SignIn() {
       ? { phone: sentTo, token: clean, type: 'sms' as const }
       : { email: sentTo, token: clean, type: 'email' as const }
     crumb('otp_verify_start')
+    if (tab === 'signup') {
+      try {
+        await completeSignUp({ name, password, ...(method === 'phone' ? { phone: sentTo } : { email: sentTo }) }, async () => {
+          setPasswordReset(false)
+          const { data, error: e } = await supabase.auth.verifyOtp(params)
+          if (e || !data.user) { crumb('otp_verify_fail', e?.status ?? ''); throw e ?? new Error(t.system.genericError) }
+          crumb('otp_verify_ok')
+          await saveLastAuth(method)
+          await markWelcomeSeen()
+          return data.user.id
+        }, () => refreshRef.current())
+      } catch (e) { setError(authErrorText(e as { status?: number; code?: string; message?: string })) }
+      setBusy(false)
+      return
+    }
     // Sessiya hadisəsi bu cavabdan tez gəlir: "parolu unutdum" niyyəti əvvəlcədən qeyd olunur.
     setPasswordReset(forgot)
     const { error: e } = await supabase.auth.verifyOtp(params)
@@ -176,8 +221,9 @@ export default function SignIn() {
     // Yönləndirmə Gate tərəfindən edilir (sessiya dəyişir).
   }
 
-  const onIdSubmit = mode === 'password' ? signInPw : send
-  const idReturnKey = mode === 'password' ? 'go' : 'send'
+  const switchTab = (v: Tab) => { setTab(v); setMode('password'); setForgot(false); setError(null); setFieldErr(null); setNameErr(null); setPwErr(null); setPassword(''); setShow(false) }
+  const onIdSubmit = tab === 'signup' ? undefined : mode === 'password' ? signInPw : send
+  const idReturnKey = tab === 'signup' ? 'next' : mode === 'password' ? 'go' : 'send'
 
   return (
     <Screen glow keyboard>
@@ -185,13 +231,18 @@ export default function SignIn() {
         <View style={{ gap: space.lg, paddingTop: space.md }}>
           <Logo />
           {/* Ekranın yeganə h1-i şüardır (görünüşü 2-ci səviyyəli); loqo yazısı başlıq deyil, brend şəklidir (`Logo`). */}
-          <H level={1} look={2} style={st.headline}>{intent === 'save' ? t.auth.saveTagline : t.auth.tagline}</H>
-          <P dim>{t.auth.value}</P>
+          <H level={1} look={2} style={st.headline}>{intent === 'save' && tab === 'signup' ? t.auth.saveTagline : t.auth.tagline}</H>
         </View>
 
         <View style={{ flex: 1, justifyContent: 'flex-end', gap: space.lg }}>
           {!sentTo ? (
             <>
+              <Segmented value={tab} onChange={switchTab}
+                options={[{ value: 'login', label: t.auth.loginTab, testID: 'mode-login' }, { value: 'signup', label: t.auth.signUpTab, testID: 'mode-signup' }]} />
+              {tab === 'signup' ? (
+                <Field testID="name" label={t.onboarding.nameLabel} placeholder={t.onboarding.namePh} value={name} onChangeText={(v) => { setName(v); setNameErr(null) }}
+                  autoComplete="name" textContentType="name" autoCapitalize="words" maxLength={80} error={nameErr} returnKeyType="next" />
+              ) : null}
               {config.authPhone && config.authEmail ? (
                 <Segmented value={method} onChange={(m) => { touched.current = true; setMethod(m); setFieldErr(null); setError(null) }}
                   options={[
@@ -206,7 +257,23 @@ export default function SignIn() {
                 <Field testID="email" label={t.auth.emailLabel} placeholder={t.auth.emailHint} value={email} onChangeText={setEmail}
                   keyboardType="email-address" autoCapitalize="none" autoComplete="email" textContentType="emailAddress" error={fieldErr} onSubmitEditing={onIdSubmit} returnKeyType={idReturnKey} />
               )}
-              {mode === 'code' ? (
+              {tab === 'signup' ? (
+                <>
+                  <Field testID="password" label={t.pw.label} value={password} onChangeText={(v) => { setPassword(v); setPwErr(null) }} hint={t.auth.pwHint} error={pwErr}
+                    secureTextEntry={!show} autoComplete="new-password" textContentType="newPassword" autoCapitalize="none" autoCorrect={false} spellCheck={false}
+                    onSubmitEditing={signUp} returnKeyType="send" />
+                  <View>
+                    <Check testID="pw-show" label={t.pw.show} value={show} onChange={setShow} />
+                    <Check testID="c-terms" label={t.onboarding.terms} value={agree.terms} onChange={(v) => setAgree((a) => ({ ...a, terms: v }))} />
+                    <Check testID="c-privacy" label={t.onboarding.privacy} value={agree.privacy} onChange={(v) => setAgree((a) => ({ ...a, privacy: v }))} />
+                    <Check testID="c-age" label={t.onboarding.age18} value={agree.age18} onChange={(v) => setAgree((a) => ({ ...a, age18: v }))} />
+                    <LegalLinks />
+                  </View>
+                  <ErrorBox message={error} />
+                  <Button testID="sign-up" label={t.auth.signUp} onPress={signUp} loading={busy} />
+                  <SocialLogin />
+                </>
+              ) : mode === 'code' ? (
                 <>
                   {forgot ? <P testID="forgot-lead">{t.pw.forgotLead}</P> : null}
                   <ErrorBox message={error} />
@@ -221,9 +288,11 @@ export default function SignIn() {
                     onSubmitEditing={signInPw} returnKeyType="go" />
                   <ErrorBox message={wait > 0 ? t.pw.locked : error} />
                   <Button testID="password-sign-in" label={wait > 0 ? t.pw.wait(wait) : t.pw.signIn} onPress={signInPw} loading={busy} disabled={password.length === 0 || wait > 0} />
-                  <Button small={wait === 0} variant={wait > 0 ? 'ghost' : 'quiet'} testID="use-code" label={t.pw.useCode} onPress={() => { setMode('code'); setError(null); setPassword('') }} />
-                  <Button small variant="quiet" testID="forgot-password" label={t.pw.forgot} onPress={() => { setMode('code'); setForgot(true); setError(null); setPassword('') }} />
-                  <P dim small>{t.pw.newByCode}</P>
+                  <View style={st.links}>
+                    <Button small variant="quiet" testID="forgot-password" label={t.pw.forgot} onPress={() => { setMode('code'); setForgot(true); setError(null); setPassword('') }} />
+                    <Button small variant={wait > 0 ? 'ghost' : 'quiet'} testID="use-code" label={t.pw.useCode} onPress={() => { setMode('code'); setError(null); setPassword('') }} />
+                  </View>
+                  <SocialLogin />
                 </>
               )}
             </>
@@ -249,5 +318,6 @@ export default function SignIn() {
 }
 
 const st = StyleSheet.create({
-  headline: { fontSize: font.display, lineHeight: 42, letterSpacing: -0.5, maxWidth: 460 },
+  headline: { fontSize: font.title, lineHeight: 34, letterSpacing: -0.5, maxWidth: 460 },
+  links: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: space.sm },
 })

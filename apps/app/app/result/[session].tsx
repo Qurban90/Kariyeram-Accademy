@@ -1,7 +1,7 @@
 /**
- * Nəticə (ADR 0013, kətan D "bayram" və G "sınaq nəticəsi"): qızılı zolaqda böyük nəticə, altında nəticənin mənası
- * (səhvlər Təkrara düşdü, fənndə neçə mövzu mənimsənib, növbəti mövzu) və mövzular üzrə bölgü. Sualların izahı ayrıca
- * səhvlərə baxış ekranındadır (`/mistakes/[session]`). Bütün rəqəmlər serverdən gəlir.
+ * Nəticə (ADR 0019): testdən sonra yalnız bal və növbəti addım (səhvlərə bax, növbəti mövzu). Mövzular üzrə bölgü,
+ * nişanlar, paylaşma və bütün suallar həmin nəticəni Gündəlikdən (Profil) açanda görünür: `from=diary`.
+ * Sualların izahı ayrıca ekrandadır (`/mistakes/[session]`). Bütün rəqəmlər serverdən gəlir.
  */
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { router, useLocalSearchParams } from 'expo-router'
@@ -39,6 +39,8 @@ function ResultInner() {
   const colors = usePalette()
   const st = useSheet(makeSt)
   const { session, subject, from, topic, lastLost } = useLocalSearchParams<{ session: string; subject?: string; from?: string; topic?: string; lastLost?: string }>()
+  /** Gündəlikdən açılıb: tam nəticə. */
+  const full = from === 'diary'
   const res = useQuery({ queryKey: ['result', session], queryFn: () => api.finish(session) })
   const subjects = useSubjects()
   const topics = useTopics(subject || undefined)
@@ -49,7 +51,7 @@ function ResultInner() {
   const qc = useQueryClient()
   const settings = useSettings()
   const finished = useRef(false)
-  const review = useQuery({ queryKey: ['review', session], queryFn: () => api.review(session), enabled: !!res.data && res.data.mode !== 'exam' })
+  const review = useQuery({ queryKey: ['review', session], queryFn: () => api.review(session), enabled: full && !!res.data && res.data.mode !== 'exam' })
   const bonus = useMemo(() => (review.data ? pickBonus(review.data.items, session) : null), [review.data, session])
   const [story, setStory] = useState(false)
   const [storyErr, setStoryErr] = useState<string | null>(null)
@@ -102,7 +104,7 @@ function ResultInner() {
   const toRoom = () => {
     maybeShowInterstitial(premium)
     // Test hansı ekrandan başlanıbsa o ekran hələ altdadır: geri qayıdırıq ki, tab ikinci dəfə açılmasın.
-    if ((from === 'room' || from === 'home' || from === 'review' || from === 'exam' || from === 'mix') && router.canGoBack()) router.back()
+    if ((full || from === 'room' || from === 'home' || from === 'review' || from === 'exam' || from === 'mix') && router.canGoBack()) router.back()
     else if (from === 'mix') router.replace('/mix')
     else if (from === 'review') router.replace('/review')
     else if (from === 'exam') router.replace('/exam')
@@ -147,10 +149,10 @@ function ResultInner() {
         <Text style={st.score} testID="score">{r.correct}</Text>
         <Text style={st.scoreOf}>{exam ? t.done.examOf(r.total) : t.done.of(r.total)}</Text>
       </RA.View>
-      <RA.View entering={enter.up(50)} style={st.pills}>
+      {full ? <RA.View entering={enter.up(50)} style={st.pills}>
         <BandPill testID="percent" icon="target" label={t.done.percent(Math.round(r.percent))} />
         {streak > 0 ? <BandPill dark icon="flame" label={t.path.streakPill(streak)} /> : null}
-      </RA.View>
+      </RA.View> : null}
     </View>
   )
 
@@ -169,6 +171,7 @@ function ResultInner() {
     <Screen top={top} dock={<Dock>{primary}{secondary}</Dock>}>
       <ErrorBox message={err} />
       {lastLost === '1' ? <P testID="last-lost" dim small>{t.result.lastLost}</P> : null}
+      {full ? <>
       <RA.View entering={enter.list(2)}>
       <Group>
         <ListRow icon="repeat" title={misses > 0 ? t.done.mistakesAdded(misses) : t.done.noMistakes} />
@@ -244,6 +247,7 @@ function ResultInner() {
           </Group>
         </Section>
       ) : null}
+      </> : null}
       <Sheet testID="story-sheet" visible={story} title={t.story.title} onClose={() => setStory(false)}>
         <View style={{ alignItems: 'center' }}>
           <StoryCard ref={storyRef} width={216} data={{ heading, correct: r.correct, total: r.total, percent: r.percent, streak, exam }} />

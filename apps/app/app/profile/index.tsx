@@ -1,15 +1,16 @@
-/** Öz profil ekranı: başlıq, seriya, server statistikası, dostlara keçid, nailiyyətlər və ayarlar. */
+/** Öz profil ekranı: başlıq, "Nəticələrim" (bütün rəqəmlər yalnız burada, ADR 0019), dostlara keçid, nailiyyətlər və ayarlar. */
 import { router } from 'expo-router'
 import { useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { Avatar } from '../../src/components/Avatar'
-import { CopyId, MilestoneIcon, NameLine, StatGrid, milestoneIconName } from '../../src/components/social'
+import { Results } from '../../src/components/Results'
+import { CopyId, NameLine, milestoneIconName } from '../../src/components/social'
 import {
-  Badge, Button, Card, Empty, ErrorBox, Group, H, IconButton, ListRow, Loading, P, Screen, Section,
+  Badge, Button, Empty, ErrorBox, Group, IconButton, ListRow, Loading, P, Screen, Section,
 } from '../../src/components/ui'
 import { t } from '../../src/i18n/az'
 import { useAuth } from '../../src/lib/auth'
-import { fmtDate, fmtInt, fmtStudy } from '../../src/lib/dates'
+import { fmtDate } from '../../src/lib/dates'
 import { msTitle } from '../../src/lib/milestones'
 import { isPremium } from '../../src/lib/premium'
 import { useEnrollments } from '../../src/lib/queries'
@@ -75,8 +76,8 @@ function ProfileHeader({ card, isPrivate, identity }: { card: UserCard; isPrivat
   )
 }
 
-/** Serverdən gələn seriya, statistika, dostlar və nailiyyətlər bölməsi. */
-function ProfileStats({
+/** Serverdən gələn dostlar və nailiyyətlər bölməsi. */
+function ProfileSocial({
   data,
   incoming,
   showAll,
@@ -87,43 +88,12 @@ function ProfileStats({
   showAll: boolean
   onShowAll: () => void
 }) {
-  const { stats, milestones, friends_count } = data
+  const { milestones, friends_count } = data
   const list = milestones ?? []
   const visible = showAll ? list : list.slice(0, MILESTONE_PREVIEW)
 
-  const streakCur = stats ? stats.streak_current : 0
-  const streakTitle = streakCur > 0 ? t.diary.streak(streakCur) : t.profile.noStreak
-  const streakLongest = stats ? t.profile.longest(stats.streak_longest) : ''
-  const streakLabel = `${streakTitle}. ${streakLongest}`
-
   return (
     <>
-      {stats ? (
-        <>
-          <Card testID="streak-card" tone={streakCur > 0 ? 'gold' : 'plain'}>
-            <View style={styles.streakRow} accessible accessibilityLabel={streakLabel}>
-              <MilestoneIcon kind="streak" />
-              <View style={styles.streakCol}>
-                <H level={2} look={3}>{streakTitle}</H>
-                <P dim small>{streakLongest}</P>
-              </View>
-            </View>
-          </Card>
-
-          <Card testID="stats">
-            <StatGrid
-              items={[
-                { value: fmtInt(stats.answered_total), label: t.profile.statSolved, testID: 'stat-solved' },
-                { value: fmtInt(stats.correct_total ?? 0), label: t.profile.statCorrect, testID: 'stat-correct' },
-                { value: fmtStudy(stats.study_minutes), label: t.profile.statStudy, testID: 'stat-study' },
-                { value: fmtInt(stats.konspekt_opened), label: t.profile.statKonspekt, testID: 'stat-konspekt' },
-              ]}
-            />
-            <P dim small>{t.profile.testsFinished(stats.tests_finished)}</P>
-          </Card>
-        </>
-      ) : null}
-
       <Group>
         <ListRow
           testID="friends-open"
@@ -204,12 +174,14 @@ export function ProfileScreen({ tab }: { tab?: boolean }) {
     >
       {card ? <ProfileHeader card={card} isPrivate={isPrivate} identity={identityOf(profile?.study_prefs?.goal)} /> : <Loading />}
 
+      {me.isLoading ? null : <Results stats={me.data?.stats ?? null} />}
+
       {me.isLoading ? (
         card ? <Loading /> : null
       ) : me.error || !me.data ? (
         <ErrorBox message={t.profile.statsFailed} onRetry={() => { void me.refetch() }} />
       ) : (
-        <ProfileStats
+        <ProfileSocial
           data={me.data}
           incoming={incoming}
           showAll={showAll}
@@ -257,16 +229,6 @@ const styles = StyleSheet.create({
     flex: 1,
     // Dar ekranda (320 px) "Redaktə et" iki sətrə düşməsin (D-306).
     paddingHorizontal: space.md,
-  },
-  streakRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.md,
-  },
-  streakCol: {
-    flex: 1,
-    minWidth: 0,
-    gap: 2,
   },
 })
 

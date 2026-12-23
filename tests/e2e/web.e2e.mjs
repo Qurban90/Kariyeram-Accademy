@@ -156,6 +156,7 @@ async function setPasswordStep(pg) {
 /** UI ilə qeydiyyat: telefon OTP + razılıqlar. */
 async function signUp(pg, phone, name) {
   await pg.goto(`http://127.0.0.1:${PORT}/sign-in`)
+  await pg.getByTestId('use-code').click()
   await pg.getByTestId('phone').fill(phone)
   await pg.getByTestId('send-code').click()
   await pg.getByTestId('otp').fill('123456')
@@ -165,98 +166,75 @@ async function signUp(pg, phone, name) {
   for (const c of ['c-terms', 'c-privacy', 'c-age']) await pg.getByTestId(c).click()
   await pg.getByTestId('enter-school').click()
   await setPasswordStep(pg)
-  await pg.getByTestId('readiness').waitFor({ timeout: 20000 })
+  await pg.getByTestId('subject-pick').waitFor({ timeout: 20000 })
   await skipTour(pg)
 }
 
 try {
-  await step('qonaq qarşılamaya, oradan girişə yönləndirilir', async () => {
+  await step('qonaq birbaşa mini testə, "Hesabım var" ilə girişə gedir', async () => {
     await page.goto(`http://127.0.0.1:${PORT}/`)
-    await page.waitForURL('**/welcome', { timeout: 20000 })
-    await tid('welcome-goal-dq').waitFor()
-    await shot('00-qarsilama')
+    await page.waitForURL('**/welcome/test', { timeout: 20000 })
+    await tid('welcome-have-account').waitFor({ timeout: 20000 })
+    await shot('00-mini-test')
     await tid('welcome-have-account').click()
     await page.waitForURL('**/sign-in**', { timeout: 20000 })
     await tid('phone').waitFor()
+    await tid('password-sign-in').waitFor()
     await shot('01-giris')
   })
 
-  await step('qonaq: hook sualları → mini test → nəticə → giriş', async () => {
+  await step('qonaq: mini test → nəticə → qeydiyyat', async () => {
     const gctx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'az-AZ' })
     try {
       const gp = await gctx.newPage()
       await gp.goto(`http://127.0.0.1:${PORT}/`)
-      await gp.waitForURL('**/welcome', { timeout: 20000 })
-      await gp.getByTestId('welcome-goal-dq').waitFor({ timeout: 20000 })
-      // Qarşılama 5 addımdır (welcome/index.tsx): hədəf → imtahan tarixi → gündəlik vaxt → səviyyə → söz (HoldButton).
-      await gp.getByTestId('welcome-goal-dq').click()
-      await gp.getByTestId('welcome-date-unknown').waitFor({ timeout: 10000 })
-      await gp.getByTestId('welcome-date-unknown').click()
-      await gp.getByTestId('welcome-time-20').waitFor({ timeout: 10000 })
-      await gp.getByTestId('welcome-time-20').click()
-      await gp.getByTestId('welcome-level-some').waitFor({ timeout: 10000 })
-      await gp.getByTestId('welcome-level-some').click()
-      await gp.getByTestId('welcome-promise').waitFor({ timeout: 10000 })
-      // HoldButton 1200 ms basılı saxlanmalıdır: `delay` mousedown ilə mouseup arasındakı vaxtdır.
-      await gp.getByTestId('welcome-promise').click({ delay: 1700 })
       await gp.waitForURL('**/welcome/test', { timeout: 20000 })
       await gp.locator('[data-testid="diag-stem"], [data-testid="diag-without-test"], [data-testid="guest-save"]').first().waitFor({ timeout: 20000 })
       if (await gp.getByTestId('diag-stem').isVisible()) {
-        await gp.getByTestId('diag-opt-0').click()
-        await gp.getByTestId('diag-confirm').click()
-        await gp.getByTestId('diag-feedback').waitFor({ timeout: 20000 })
-        await gp.getByTestId('diag-skip').click()
+        for (let i = 0; i < 12 && /\/welcome\/test$/.test(new URL(gp.url()).pathname); i++) {
+          await gp.getByTestId('diag-opt-0').click()
+          await gp.getByTestId('diag-confirm').click()
+          await gp.getByTestId('diag-feedback').waitFor({ timeout: 20000 })
+          await gp.getByTestId('diag-next').click()
+          await gp.getByTestId('diag-feedback').waitFor({ state: 'detached', timeout: 20000 })
+        }
       } else if (await gp.getByTestId('diag-without-test').isVisible()) {
         await gp.getByTestId('diag-without-test').click()
       }
       await gp.waitForURL('**/welcome/result**', { timeout: 20000 })
       await gp.getByTestId('guest-save').waitFor({ timeout: 20000 })
-      const rawHooks = await gp.evaluate(() => localStorage.getItem('karyeram.hooks'))
-      expect(typeof rawHooks === 'string', 'karyeram.hooks localStorage-da tapılmadı')
-      const parsedHooks = JSON.parse(rawHooks)
-      expect(
-        parsedHooks?.goal === 'dq' && parsedHooks?.dailyMinutes === 20 && parsedHooks?.level === 'some',
-        `qonaq seçimləri uyğun deyil: ${rawHooks}`,
-      )
       await gp.screenshot({ path: join(SHOTS, '01b-qonaq-netice.png') })
       await gp.getByTestId('guest-save').click()
       await gp.waitForURL('**/sign-in**', { timeout: 20000 })
-      await gp.getByTestId('phone').waitFor({ timeout: 20000 })
+      await gp.getByTestId('sign-up').waitFor({ timeout: 20000 })
     } finally {
       await gctx.close()
     }
   })
 
-  await step('yanlış nömrə klientdə rədd olunur', async () => {
+  await step('qeydiyyat: yanlış nömrə və razılıqsız davam klientdə rədd olunur', async () => {
+    await tid('mode-signup').click()
+    await tid('name').fill('Test Tələbə')
+    await tid('password').fill(TEST_PASSWORD)
     await tid('phone').fill('012 123 45 67')
-    await tid('send-code').click()
+    await tid('sign-up').click()
     await page.getByText('Yalnız Azərbaycan mobil nömrələri').waitFor()
+    await tid('phone').fill(PHONE_LOCAL)
+    await tid('sign-up').click()
+    await page.getByRole('alert').filter({ hasText: 'Məcburi bəndləri qeyd et.' }).waitFor() // ErrorBox: role="alert"
   })
 
-  await step('telefon OTP ilə qeydiyyat (real GoTrue)', async () => {
-    await tid('phone').fill(PHONE_LOCAL)
-    await tid('send-code').click()
+  await step('qeydiyyat: bir kodla (real GoTrue) ad, razılıqlar, parol və cihaz yazılır, birbaşa Əsas açılır', async () => {
+    await tid('c-terms').click(); await tid('c-privacy').click(); await tid('c-age').click()
+    await shot('03-qeydiyyat')
+    await tid('sign-up').click()
     await tid('otp').waitFor()
     await tid('otp').fill('123456')
     await shot('02-otp')
     await tid('verify').click()
-    await page.waitForURL('**/onboarding', { timeout: 20000 })
+    await tid('subject-pick').waitFor({ timeout: 30000 })
     expect(sql(`select count(*) from public.profiles p join auth.users u on u.id = p.id where u.phone = '${PHONE_DB}'`) === '1', 'profil yaranmadı')
-  })
-
-  await step('razılıqlar olmadan davam etmək olmur', async () => {
-    await tid('name').fill('Test Tələbə')
-    await tid('enter-school').click()
-    await page.getByRole('alert').filter({ hasText: 'Məcburi bəndləri qeyd et.' }).waitFor() // ErrorBox: role="alert"
-  })
-
-  await step('razılıqlar və ad saxlanılır, məktəbə daxil olur', async () => {
-    await tid('c-terms').click(); await tid('c-privacy').click(); await tid('c-age').click()
-    await shot('03-razilig')
-    await tid('enter-school').click()
-    await setPasswordStep(page)
     expect(sql(`select (encrypted_password <> '')::text from auth.users where phone = '${PHONE_DB}'`) === 'true', 'parol saxlanmadı')
-    await tid('readiness').waitFor({ timeout: 20000 })
     await tid('tour-step').waitFor({ timeout: 20000 })
     await shot('04a-tur')
     expect((await tid('tour-step').innerText()).startsWith('1 / '), 'tur birinci addımdan başlamadı')
@@ -268,8 +246,8 @@ try {
     await shot('04-mekteb-zali')
   })
 
-  await step('əsas ekran: hazırlıq, tək "növbəti addım" və beş tab (Əsas, Fənlər, Sınaq, Təkrar, Profil)', async () => {
-    await tid('readiness').waitFor({ timeout: 15000 })
+  await step('əsas ekran: fənn, yol, tək "növbəti addım" və beş tab (Əsas, Fənlər, Sınaq, Təkrar, Profil)', async () => {
+    await tid('subject-pick').waitFor({ timeout: 15000 })
     await tid('next-step').waitFor({ timeout: 15000 }) // saylar serverin `progress` marşrutundan gəlir
     expect(await tid('resume-test').count() === 0, 'yarımçıq test olmadan "Testə davam et" görünür')
     for (const name of ['index', 'subjects', 'exam', 'review', 'me']) await tid(`tab-${name}`).filter({ visible: true }).waitFor()
@@ -278,7 +256,7 @@ try {
     await tid('tab-subjects').click()
     await tid('subject-informatika').waitFor({ timeout: 15000 })
     await tid('tab-index').click()
-    await tid('readiness').waitFor({ timeout: 10000 })
+    await tid('subject-pick').waitFor({ timeout: 10000 })
   })
 
   await step('fənn otağı: pulsuz mövzu açıq, ödənişli bağlı', async () => {
@@ -334,33 +312,35 @@ try {
       if (/\/result\//.test(new URL(page.url()).pathname)) break
     }
     await page.waitForURL('**/result/**', { timeout: 15000 })
-    await tid('percent').waitFor()
     await tid('score').waitFor({ timeout: 15000 })
     await shot('07-netice')
+    expect(await tid('percent').count() === 0 && await tid('all-questions').count() === 0, 'nəticə ekranı sadə deyil (ADR 0019)')
+    expect(sql(`select count(*) from public.answers a join public.test_sessions s on s.id = a.session_id join auth.users u on u.id = s.student_id where u.phone = '${PHONE_DB}'`) === String(answered), 'cavab sayı uyğun deyil')
+    // Test otaqdan başlanıb: nəticəni bağlamaq yeni ekran açmır, altda qalan həmin otağa qaytarır.
+    await tid('result-close').click()
+    await page.waitForURL((u) => u.pathname === '/room/informatika', { timeout: 10000 })
+    await tid('start-test').waitFor({ timeout: 10000 })
+  })
+
+  await step('gündəlik: keçmiş test tam nəticəni açır; suallara baxışda su nişanı; seriya Profildədir', async () => {
+    await page.goto(`http://127.0.0.1:${PORT}/diary`)
+    await page.getByText('İnformatika · Mövzu testi').first().waitFor({ timeout: 15000 })
+    await shot('08-gundelik')
+    await page.getByText('İnformatika · Mövzu testi').first().click()
+    await page.waitForURL('**/result/**', { timeout: 15000 })
+    await tid('percent').waitFor({ timeout: 15000 })
     // Su nişanı (tələbə №) nəticə ekranında deyil, sualların baxışındadır (mistakes/[session].tsx → Watermark).
     await tid('all-questions').click()
     await page.waitForURL('**/mistakes/**', { timeout: 15000 })
     await tid('review-1').waitFor({ timeout: 15000 })
     expect(await page.getByText(/№ \d+/).filter({ visible: true }).count() > 0, 'suallara baxış ekranında su nişanı yoxdur')
-    await page.goBack()
-    await page.waitForURL('**/result/**', { timeout: 15000 })
-    expect(sql(`select count(*) from public.answers a join public.test_sessions s on s.id = a.session_id join auth.users u on u.id = s.student_id where u.phone = '${PHONE_DB}'`) === String(answered), 'cavab sayı uyğun deyil')
-    // Test otaqdan başlanıb: nəticədəki "Otağa qayıt" yeni ekran açmır, altda qalan həmin otağa qaytarır.
-    await tid('result-back').click()
-    await page.waitForURL((u) => u.pathname === '/room/informatika', { timeout: 10000 })
-    await tid('start-test').waitFor({ timeout: 10000 })
+    await page.goto(`http://127.0.0.1:${PORT}/profile`)
+    await tid('streak').filter({ hasText: '1' }).waitFor({ timeout: 15000 })
   })
 
-  await step('gündəlik: test nəticəsi, seriya və zəif mövzular', async () => {
-    await page.goto(`http://127.0.0.1:${PORT}/diary`)
-    await page.getByText('İnformatika · Mövzu testi').first().waitFor({ timeout: 15000 })
-    await page.getByText('1 gün ardıcıl').waitFor({ timeout: 5000 })
-    await shot('08-gundelik')
-  })
-
-  await step('şərəf lövhəsi (Təkrar tabından): öz vəziyyəti, razılıq olmadan gizli, Ayarlar → Məxfilikdən açılır', async () => {
+  await step('şərəf lövhəsi (Profildən): öz vəziyyəti, razılıq olmadan gizli, Ayarlar → Məxfilikdən açılır', async () => {
     await page.goto(`http://127.0.0.1:${PORT}/`)
-    await tid('tab-review').click() // gündəlik və şərəf lövhəsi Təkrar tabındadır
+    await tid('tab-me').click() // gündəlik və şərəf lövhəsi Profildəki "Nəticələrim"dədir
     await tid('go-diary').waitFor({ timeout: 15000 })
     await tid('go-board').click()
     await tid('board-me').waitFor({ timeout: 15000 })
@@ -419,7 +399,7 @@ try {
     }
     await tid('tour-step').waitFor({ state: 'detached', timeout: 10000 })
     await page.reload()
-    await tid('readiness').waitFor({ timeout: 20000 })
+    await tid('subject-pick').waitFor({ timeout: 20000 })
     await page.waitForTimeout(1500)
     expect(await tid('tour-step').count() === 0, 'tur ikinci dəfə avtomatik açıldı')
   })
@@ -590,6 +570,7 @@ try {
     const c2 = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'az-AZ' })
     const p2 = await c2.newPage()
     await p2.goto(`http://127.0.0.1:${PORT}/sign-in`)
+    await p2.getByTestId('use-code').click()
     await p2.getByTestId('phone').fill(HOST_LOCAL)
     await p2.getByTestId('send-code').click()
     await p2.getByTestId('otp').fill('123456')
@@ -600,7 +581,7 @@ try {
     await p2.getByText(/Kod yanlışdır/).waitFor({ timeout: 15000 })
     await p2.getByTestId('mfa-code').fill(totp(secret))
     await p2.getByTestId('mfa-verify').click()
-    await p2.getByTestId('readiness').waitFor({ timeout: 20000 })
+    await p2.getByTestId('subject-pick').waitFor({ timeout: 20000 })
     await c2.close()
   })
 
@@ -752,11 +733,12 @@ try {
     await page.waitForURL('**/sign-in', { timeout: 20000 })
     expect(sql(`select count(*) from auth.refresh_tokens rt join auth.users u on u.id::text = rt.user_id where u.phone = '${PHONE_DB}' and not rt.revoked`) === '0', 'refresh tokenlər ləğv olunmadı')
     await tid('tab-email').click()
+    await tid('use-code').click()
     await tid('email').fill(LINK_EMAIL); await tid('send-code').click()
     await tid('otp').waitFor()
     await page.waitForTimeout(800)
     await tid('otp').fill(await mailCode(LINK_EMAIL)); await tid('verify').click()
-    await tid('readiness').waitFor({ timeout: 20000 }) // razılıqlar var: birbaşa məktəbə
+    await tid('subject-pick').waitFor({ timeout: 20000 }) // razılıqlar var: birbaşa məktəbə
   })
 
   await step('hesab silinir (SİL təsdiqi) və giriş səhifəsinə qayıdır', async () => {
@@ -826,7 +808,7 @@ try {
     } else {
       await step('Dalğa 3: öz profil — #ID, seriya və statistika serverdən', async () => {
         await wa.goto(`http://127.0.0.1:${PORT}/profile`)
-        for (const id of ['copy-id', 'streak-card', 'stats', 'milestones']) {
+        for (const id of ['copy-id', 'streak-open', 'stats', 'milestones']) {
           await atid(id).filter({ visible: true }).waitFor({ timeout: 15000 })
         }
         await atid('friends-open').filter({ visible: true }).waitFor({ timeout: 15000 })
