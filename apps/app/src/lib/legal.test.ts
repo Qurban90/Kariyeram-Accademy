@@ -7,6 +7,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { LEGAL_EMAIL, LEGAL_VERSION, t } from '../i18n/az'
+import { LEGAL_EN } from '../i18n/legal.en'
 import { COOLDOWN_MS, EVERY } from './ads'
 
 const root = join(__dirname, '..', '..', '..', '..')
@@ -60,7 +61,7 @@ describe('mətn kodla uyğundur (D-901, D-903, D-904)', () => {
   })
   it('məlumat gedən hər xidmət məxfilik mətnində adla yazılıb (ADR 0018, 0020, 0021)', () => {
     const p = allText('privacy')
-    for (const name of ['Supabase', 'Cloudflare', 'GitHub', 'Resend', 'Gmail', 'Sentry', 'Have I Been Pwned', 'LiveKit', 'Google AdMob']) expect(p, name).toContain(name)
+    for (const name of ['Supabase', 'Cloudflare', 'GitHub', 'Resend', 'Gmail', 'Sentry', 'Have I Been Pwned', 'LiveKit', 'jsDelivr', 'Google AdMob']) expect(p, name).toContain(name)
     // Səsli dərs saytına ad və tələbə nömrəsi gedir (su nişanı): `public/lesson/redeem`.
     expect(p).toMatch(/adınız və tələbə nömrəniz dərsin üzərində su nişanı/)
   })
@@ -68,6 +69,11 @@ describe('mətn kodla uyğundur (D-901, D-903, D-904)', () => {
     const sql = readFileSync(join(migrations, '20261223000001_motivation_metrics.sql'), 'utf8')
     const days = /delete from public\.app_metrics where day < [^;]*- (\d+);/.exec(sql)?.[1]
     expect(allText('privacy')).toContain(`Adsız gündəlik saylar ${days} gün`)
+  })
+  it('telefon icazələri app.json ilə uyğundur: məkan və kontakt istənmir', () => {
+    const app = JSON.parse(readFileSync(join(root, 'apps', 'app', 'app.json'), 'utf8')) as { expo: { android: { permissions: string[] } } }
+    expect(app.expo.android.permissions.join(' ')).not.toMatch(/LOCATION|CONTACTS/)
+    expect(allText('privacy')).toContain('məkan və kontakt icazələrini istəmir')
   })
   it('operator və e-poçt hər iki sənəddə var', () => {
     for (const doc of ['terms', 'privacy'] as const) {
@@ -79,5 +85,32 @@ describe('mətn kodla uyğundur (D-901, D-903, D-904)', () => {
     const all = `${allText('terms')} ${allText('privacy')} ${t.onboarding.minorNote}`
     expect(all).toContain('18 yaşı tamam olanlar üçündür')
     expect(all).not.toMatch(/valideyn/i)
+  })
+})
+
+describe('ingiliscə tərcümə azərbaycanca mətnlə uyğundur', () => {
+  const nums = (s: string) => (s.match(/\d+/g) ?? []).sort()
+  const urls = (s: string) => (s.match(/https:\/\/[^\s,]+|\/account-delete|[\w.]+@[\w.]+\w/g) ?? []).map((u) => u.replace(/\.$/, '')).sort()
+  const NAMES = ['Supabase', 'Cloudflare', 'GitHub', 'Resend', 'Gmail', 'SMS', 'Sentry', 'Have I Been Pwned', 'LiveKit', 'jsDelivr', 'AdMob', 'SDK', 'IMEI', 'QR', 'PG', 'Google Play', 'App Store', 'Karyeram Accademy']
+  for (const doc of ['terms', 'privacy'] as const) {
+    it(`${doc}: bölmələr, rəqəmlər, ünvanlar və xidmət adları eynidir`, () => {
+      const az = t.legal.docs[doc]!.sections, en = LEGAL_EN.docs[doc].sections
+      expect(en.length).toBe(az.length)
+      az.forEach(([h, a], i) => {
+        const [title, e] = en[i]!
+        expect(nums(e), `${h} / ${title}: rəqəmlər`).toEqual(nums(a))
+        expect(urls(e), `${h} / ${title}: ünvanlar`).toEqual(urls(a))
+        for (const n of NAMES) expect(e.includes(n), `${h} / ${title}: ${n}`).toBe(a.includes(n))
+      })
+    })
+    it(`${doc}: ingiliscə surət docs/legal-dadır`, () => {
+      const md = readFileSync(join(root, 'docs', 'legal', `${doc}-${LEGAL_VERSION}.en.md`), 'utf8')
+      expect(md).toContain(LEGAL_EN.note)
+      for (const [h, b] of LEGAL_EN.docs[doc].sections) { expect(md).toContain(`## ${h}`); expect(md).toContain(b) }
+    })
+  }
+  it('versiya eynidir, uyğunsuzluqda azərbaycanca mətn əsasdır', () => {
+    expect(LEGAL_EN.version).toContain(LEGAL_VERSION)
+    expect(LEGAL_EN.note).toContain('Azerbaijani version shall prevail')
   })
 })

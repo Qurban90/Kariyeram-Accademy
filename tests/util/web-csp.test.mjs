@@ -95,12 +95,14 @@ describe('finalize (yığımdan sonra)', () => {
       const h = readFileSync(join(d, route.path, 'index.html'), 'utf8')
       expect(h).toContain(`<link rel="canonical" href="${TEMPLATE_SITE}${route.path}/" />`)
       expect(h).toContain(`<title>${route.title} · Karyeram Accademy</title>`)
+      expect(h).toContain(`<html lang="${route.lang ?? 'az'}"`)
       expect(h).toContain('http-equiv="Content-Security-Policy"')
       expect(h).not.toContain('name="robots"')
     }
     const sm = readFileSync(join(d, 'sitemap.xml'), 'utf8')
     expect([...sm.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1])).toEqual([
-      TEMPLATE_SITE, `${TEMPLATE_SITE}legal/terms/`, `${TEMPLATE_SITE}legal/privacy/`, `${TEMPLATE_SITE}account-delete/`,
+      TEMPLATE_SITE, `${TEMPLATE_SITE}legal/terms/`, `${TEMPLATE_SITE}legal/privacy/`,
+      `${TEMPLATE_SITE}legal/terms-en/`, `${TEMPLATE_SITE}legal/privacy-en/`, `${TEMPLATE_SITE}account-delete/`,
     ])
     expect(readFileSync(join(d, 'robots.txt'), 'utf8')).toContain(`Sitemap: ${TEMPLATE_SITE}sitemap.xml`)
     expect(existsSync(join(d, '.nojekyll'))).toBe(true)

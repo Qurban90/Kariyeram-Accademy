@@ -25,6 +25,8 @@ const BRAND = 'Karyeram Accademy'
 export const PUBLIC_ROUTES = [
   { path: 'legal/terms', title: 'İstifadə şərtləri', sitemap: true },
   { path: 'legal/privacy', title: 'Məxfilik siyasəti', sitemap: true },
+  { path: 'legal/terms-en', title: 'Terms of Use', sitemap: true, lang: 'en' },
+  { path: 'legal/privacy-en', title: 'Privacy Policy', sitemap: true, lang: 'en' },
   { path: 'account-delete', title: 'Hesabı silmək', sitemap: true },
   { path: 'sign-in', title: 'Daxil ol', sitemap: false },
 ]
@@ -48,13 +50,14 @@ function setTag(html, re, replacement, what) {
 }
 
 /** Açıq səhifə nüsxəsi: başlıq, og/twitter başlığı, canonical və og:url həmin ünvana. */
-export function routeVariant(html, { title, url }) {
+export function routeVariant(html, { title, url, lang }) {
   const full = escapeAttr(`${title} · ${BRAND}`)
   let h = setTag(html, /<title>[^<]*<\/title>/, `<title>${full}</title>`, '<title>')
   h = setTag(h, /(<meta property="og:title" content=")[^"]*(")/, `$1${full}$2`, 'og:title')
   h = setTag(h, /(<meta name="twitter:title" content=")[^"]*(")/, `$1${full}$2`, 'twitter:title')
   h = setTag(h, /(<link rel="canonical" href=")[^"]*(")/, `$1${escapeAttr(url)}$2`, 'canonical')
   h = setTag(h, /(<meta property="og:url" content=")[^"]*(")/, `$1${escapeAttr(url)}$2`, 'og:url')
+  if (lang) h = setTag(h, /(<html lang=")[^"]*(")/, `$1${lang}$2`, 'html lang')
   return h
 }
 
@@ -123,7 +126,7 @@ export function finalize({ dist, supabaseUrl, baseUrl, siteUrl, livekitHost }) {
   }
   write('index.html', html)
   write('404.html', notFoundVariant(html))
-  for (const r of PUBLIC_ROUTES) write(`${r.path}/index.html`, routeVariant(html, { title: r.title, url: `${site}${r.path}/` }))
+  for (const r of PUBLIC_ROUTES) write(`${r.path}/index.html`, routeVariant(html, { title: r.title, lang: r.lang, url: `${site}${r.path}/` }))
   write('robots.txt', robotsTxt(site))
   write('sitemap.xml', sitemapXml(site))
   write('llms.txt', llmsTxt(site))
