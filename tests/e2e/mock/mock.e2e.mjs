@@ -933,6 +933,44 @@ async function gatesFlow(ctx) {
     await tid('resume-test').waitFor({ timeout: 20_000 })
   })
 
+  await ctx.step('şikayət: tələbə profildən şikayət edir; tələbəyə admin siyahısı bağlıdır; admin görür, "Tədbir görüldü" ilə bağlayır', async () => {
+    const mine = fake.profiles.get(uid())
+    const other = { ...mine, id: 'dddddddd-0000-4000-8000-000000000042', student_no: 7042, display_name: '[DEMO] Pis Ad', username: 'demo.pis' }
+    fake.profiles.set(other.id, other)
+    await page.goto(`${ctx.origin}/profile/${other.student_no}`)
+    await tid('profile-more').click({ timeout: 20_000 })
+    await tid('profile-report').click()
+    await tid('report-harassment').click()
+    await tid('report-note').fill('[DEMO] adı təhqirdir')
+    await tid('report-send').click()
+    await tid('report-done').waitFor()
+    expect((await tid('report-sheet').innerText()).includes(t.abuse.sentBody), 'şikayətdən sonra təsdiq mətni yoxdur')
+    await tid('report-done').click()
+    expect(fake.contentReports.length === 1 && fake.contentReports[0].target === other.id && fake.contentReports[0].reason === 'harassment', 'şikayət serverə düzgün yazılmadı')
+
+    // Admin olmayan: server rədd edir, siyahı görünmür.
+    const denied = ctx.expectFail('/functions/v1/api/admin/')
+    await page.goto(`${ctx.origin}/admin`)
+    await tid('tab-reports').click({ timeout: 20_000 })
+    await expectAzError(ctx, { exact: errorText('forbidden') })
+    expect(await tid('report-1').count() === 0, 'tələbə şikayətləri görür')
+    denied()
+
+    mine.role = 'admin'
+    await page.reload()
+    await tid('tab-reports').click({ timeout: 20_000 })
+    const txt = await tid('report-1').innerText({ timeout: 20_000 })
+    expect(txt.includes(other.display_name) && txt.includes('[DEMO] adı təhqirdir') && txt.includes(t.abuse.reasons.harassment), `şikayət kartı natamamdır: ${txt}`)
+    await tid('report-1-handled').click()
+    await tid('admin-reports-empty').waitFor()
+    await tid('reports-closed').click()
+    expect((await tid('report-1').innerText({ timeout: 20_000 })).includes(t.admin.reportActions.handled), 'bağlanmış şikayətdə əməl göstərilmir')
+    await tid('report-1-profile').click()
+    await waitPath(ctx, /^\/profile\/7042$/)
+    mine.role = 'student'
+    fake.profiles.delete(other.id)
+  })
+
   await ctx.step('bütün sessiyalar ləğv (refresh də): klient yeniləyə bilmir → lokal çıxış və giriş ekranı', async () => {
     fake.revokeAllSessions(uid())
     const release = ctx.expectFail('/functions/v1/api/', '/auth/v1/token', '/auth/v1/logout')

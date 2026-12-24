@@ -224,6 +224,7 @@ export class FakeBackend {
     this.sessions = new Map() // sessionId -> test session
     this.diary = []
     this.reports = []
+    this.contentReports = []
     /** `onboarding/complete`-ə gələn (validasiyadan keçmiş) gövdələr: { user, hooks, diagnostic }. */
     this.onboardingCalls = []
     /** `account/delete` uğurlu çağırışları: silinmiş istifadəçi ID-ləri. */
@@ -694,8 +695,44 @@ export class FakeBackend {
       case 'profile/get': {
         const no = v.int(b, 'no', 1, 9_999_999_999, true)
         this.needConsent(user)
-        if (no !== undefined && no !== prof.student_no) throw new ApiErr('not_found')
+        const other = no !== undefined && no !== prof.student_no ? [...this.profiles.values()].find((x) => x.student_no === no) : undefined
+        if (no !== undefined && no !== prof.student_no && !other) throw new ApiErr('not_found')
+        if (other) return { relation: 'none', card: this.card(other), full: true, stats: this.stats(other.id), milestones: [], friends_count: 0, friends_since: null }
         return { relation: 'self', card: this.card(user), full: true, stats: this.stats(user.id), milestones: [], friends_count: 0, friends_since: null }
+      }
+      // Profildən şikayət və moderasiya (content_report, admin_moderation_list/act: yalnız profil növü).
+      case 'report': {
+        this.needConsent(user)
+        if (v.oneOf(b, 'kind', ['comment', 'event', 'profile']) !== 'profile') throw new ApiErr('not_found')
+        const no = v.int(b, 'target', 1, 9_999_999_999)
+        const reason = v.oneOf(b, 'reason', ['spam', 'harassment', 'hate', 'sexual', 'impersonation', 'other'])
+        const target = [...this.profiles.values()].find((x) => x.student_no === no)
+        if (!target) throw new ApiErr('not_found')
+        if (target.id === user.id) throw new ApiErr('self_target')
+        this.contentReports.push({ id: this.contentReports.length + 1, reporter: user.id, target: target.id, reason, note: v.str(b, 'note', 0, 300, true) || null, status: 'open', action: null, created_at: iso() })
+        return { ok: true }
+      }
+      case 'admin/moderation/list': {
+        if (prof.role !== 'admin') throw new ApiErr('forbidden')
+        const closed = (v.oneOf(b, 'status', ['open', 'closed'], true) ?? 'open') === 'closed'
+        return { reports: this.contentReports.filter((r) => (r.status !== 'open') === closed).reverse().map((r) => {
+          const p = this.profiles.get(r.target)
+          return {
+            id: r.id, created_at: r.created_at, kind: 'profile', reason: r.reason, note: r.note, snapshot: p.display_name, status: r.status, action: r.action,
+            target: { user_id: p.id, no: p.student_no, name: p.display_name, username: p.username, avatar_url: null }, comment_id: null, event_id: null,
+            reporter_no: this.profiles.get(r.reporter)?.student_no ?? null, open_count: this.contentReports.filter((x) => x.target === r.target && x.status === 'open').length, hidden: null,
+          }
+        }) }
+      }
+      case 'admin/moderation/act': {
+        if (prof.role !== 'admin') throw new ApiErr('forbidden')
+        const action = v.oneOf(b, 'action', ['hide', 'unhide', 'dismiss', 'clear_avatar', 'reset_username', 'reset_name', 'handled'])
+        const r = this.contentReports.find((x) => x.id === v.int(b, 'report', 1, Number.MAX_SAFE_INTEGER))
+        if (!r) throw new ApiErr('not_found')
+        if (action === 'hide' || action === 'unhide') throw new ApiErr('bad_action')
+        const open = this.contentReports.filter((x) => x.target === r.target && x.status === 'open')
+        for (const x of open) { x.status = action === 'dismiss' ? 'dismissed' : 'actioned'; x.action = action }
+        return { resolved: open.length }
       }
       case 'social/summary': return { unread: 0, incoming: 0 }
       case 'settings/get': return this.settings(user)
