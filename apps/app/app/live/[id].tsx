@@ -46,9 +46,9 @@ export default function LiveRoom() {
   const [panel, setPanel] = useState<'none' | 'chat' | 'host'>('none')
   const [onlyHost, setOnlyHost] = useState(true)
   const [chatOn, setChatOn] = useState(true)
-  // Şikayət: əvvəl iştirakçı seçilir, nömrəsi serverdən gəlir, sonra ümumi şikayət vərəqi açılır.
+  // Şikayət: iştirakçı seçilir, vərəq dərhal onun adı ilə açılır, serverə məhz seçilən adam göndərilir.
   const [reportPick, setReportPick] = useState(false)
-  const [reportWho, setReportWho] = useState<{ no: number; name: string } | null>(null)
+  const [reportWho, setReportWho] = useState<{ identity: string; name: string } | null>(null)
   const [reportOpen, setReportOpen] = useState(false)
 
   const info = useQuery({
@@ -126,9 +126,10 @@ export default function LiveRoom() {
     try { await f() } catch (e) { setErr(errorMessage(e)) }
   }
 
-  const pickReport = async (target: string) => {
+  const pickReport = (identity: string, name: string) => {
     setReportPick(false)
-    await act(async () => { setReportWho(await api.person(id, target)); setReportOpen(true) })
+    setReportWho({ identity, name })
+    setReportOpen(true)
   }
 
   const toggleHand = () => act(async () => {
@@ -150,6 +151,15 @@ export default function LiveRoom() {
   }
   if (!join || lk.state.status === 'connecting' || lk.state.status === 'idle') return <SafeAreaView style={st.screen} edges={edges}><Loading /></SafeAreaView>
 
+  const reportSheet = reportWho ? (
+    <ReportSheet key="report" visible={reportOpen} target={{ kind: 'profile', target: 0, name: reportWho.name }}
+      live={async (reason, note) => {
+        const r = await api.liveReport(id, reportWho.identity, reason, note)
+        return { no: r.no, name: r.name, username: null, avatar_url: null, premium: false, role: null, private: false }
+      }}
+      onClose={() => setReportOpen(false)} onReported={() => {}} />
+  ) : null
+
   if (lk.state.status === 'ended' || lk.state.status === 'removed' || state === 'ended' || state === 'cancelled') {
     return (
       <SafeAreaView style={st.screen} edges={edges}>
@@ -158,6 +168,8 @@ export default function LiveRoom() {
           <P>{lk.state.status === 'removed' ? t.live.removed : t.live.ended}</P>
           <Button label={t.common.back} onPress={leave} />
         </View>
+        {/* Dərs bitəndə yazılan şikayət itmir (eyni `key`: vərəq yenidən qurulmur); server onu dərsdən sonra da qəbul edir. */}
+        {reportSheet}
       </SafeAreaView>
     )
   }
@@ -259,20 +271,14 @@ export default function LiveRoom() {
             <Group>
               {peers.filter((p) => !p.isLocal).map((p) => (
                 <ListRow key={p.identity} testID={`live-report-${p.identity}`} title={p.name} sub={isHostRole(p.role) ? t.live.host : p.seat ? t.live.seat(p.seat) : undefined}
-                  onPress={() => { void pickReport(p.identity) }} />
+                  onPress={() => pickReport(p.identity, p.name)} />
               ))}
             </Group>
           </>
         ) : <P dim>{t.live.reportNone}</P>}
         <Button variant="quiet" label={t.common.cancel} onPress={() => setReportPick(false)} />
       </Sheet>
-      {reportWho ? (
-        <ReportSheet visible={reportOpen} target={{
-          kind: 'profile', target: reportWho.no, name: reportWho.name,
-          // Şikayətdən sonra bloklamaq da olur: vərəqə yalnız nömrə və ad lazımdır.
-          card: { no: reportWho.no, name: reportWho.name, username: null, avatar_url: null, premium: false, role: null, private: false },
-        }} onClose={() => setReportOpen(false)} onReported={() => {}} />
-      ) : null}
+      {reportSheet}
     </SafeAreaView>
   )
 }

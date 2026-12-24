@@ -67,6 +67,7 @@ const OVERRIDE: Record<string, Record<string, unknown>> = {
   'staff/reports/resolve': { status: 'fixed' },
   'staff/question/status': { status: 'draft' },
   'live/role': { role: 'speaker' },
+  'live/report': { reason: 'spam' },
 }
 /** Gövdə yoxlamasında dayanan (bazaya çatmayan) marşrutlar: burada səbəbi ilə. */
 const NO_RPC: Record<string, string> = {
@@ -444,7 +445,11 @@ describe('bənd 10, 11, 14 · süni intellekt, XSS, SQL yeridilməsi', () => {
     // OFFICIAL_LINKS kodda yazılmış iki sabit https ünvanıdır: dəyərləri də burada bərkidilir.
     const az = readFileSync(join(ROOT, 'apps/app/src/i18n/az.ts'), 'utf8')
     expect(az).toContain("export const OFFICIAL_LINKS = { law: 'https://e-qanun.az', exam: 'https://www.dim.gov.az' }")
-    expect(links.every((l) => /^OFFICIAL_LINKS\.(law|exam)$/.test(l) || /^`tel:\$\{config\.contactPhone\}`$/.test(l) || /^['"`](https:|mailto:|tel:)/.test(l) || /config\.|legal|SUPPORT|url\b/i.test(l)), links.join(' | ')).toBe(true)
+    const allowed = ['OFFICIAL_LINKS.law', 'OFFICIAL_LINKS.exam', '`tel:${config.contactPhone}`']
+    expect(links.filter((l) => !allowed.includes(l))).toEqual([])
+    // Vebdə yeni vərəq: boş vərəq (dərs) və PDF-in öz ünvanı. Yenisi əlavə olunanda buraya səbəbi ilə yazılmalıdır.
+    const opens = appSrc.flatMap((f) => [...readFileSync(f, 'utf8').matchAll(/window\.open\(([^,)]*)/g)].map((m) => `${rel(f)}: ${m[1]}`))
+    expect(opens.sort()).toEqual(['apps/app/src/components/PdfView.tsx: url', "apps/app/src/lib/lessonTab.ts: ''"])
   })
 
   it('bənd 11: e-poçt şablonlarında yalnız kod dəyişəni var (istifadəçi mətni yoxdur)', () => {

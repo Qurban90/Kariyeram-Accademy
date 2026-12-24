@@ -161,13 +161,15 @@ describe('router validasiyası', () => {
     await expect(dispatch('live/join', ctx(db), [1, 2])).rejects.toMatchObject({ code: 'bad_request' })
     expect(calls).toEqual([])
   })
-  it('live/person: hədəf UUID olmalıdır, soruşan həmişə kontekstdən gəlir', async () => {
+  it('live/report: hədəf UUID olmalıdır, soruşan həmişə kontekstdən gəlir', async () => {
     const seen: [string, Record<string, unknown>][] = []
     const db = { async rpc(fn: string, args: Record<string, unknown>) { seen.push([fn, args]); return { no: 1002, name: 'Ad Soyad' } as never } }
-    await expect(dispatch('live/person', ctx(db), { session: S1, target: '1002' })).rejects.toMatchObject({ code: 'bad_target' })
+    await expect(dispatch('live/report', ctx(db), { session: S1, target: '1002', reason: 'spam' })).rejects.toMatchObject({ code: 'bad_target' })
+    await expect(dispatch('live/report', ctx(db), { session: S1, target: U2, reason: 'yox' })).rejects.toMatchObject({ code: 'bad_reason' })
+    await expect(dispatch('live/report', ctx(db), { session: S1, target: U2, reason: 'spam', note: 'x'.repeat(301) })).rejects.toMatchObject({ code: 'bad_note' })
     expect(seen).toEqual([])
-    await expect(dispatch('live/person', ctx(db), { session: S1, target: U2, p_user: U2 })).resolves.toEqual({ no: 1002, name: 'Ad Soyad' })
-    expect(seen).toEqual([['live_person', { p_user: U1, p_session: S1, p_target: U2 }]])
+    await expect(dispatch('live/report', ctx(db), { session: S1, target: U2, reason: 'hate', note: ' qeyd ', p_user: U2 })).resolves.toEqual({ no: 1002, name: 'Ad Soyad' })
+    expect(seen).toEqual([['live_report', { p_user: U1, p_session: S1, p_target: U2, p_reason: 'hate', p_note: 'qeyd' }]])
   })
   it('istifadəçi ID-si gövdədən yox, kontekstdən gəlir (IDOR qorunması)', async () => {
     const seen: Record<string, unknown>[] = []

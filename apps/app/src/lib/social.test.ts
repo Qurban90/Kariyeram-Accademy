@@ -478,8 +478,8 @@ describe('moderasiya əməlləri (admin_moderation_act)', () => {
   const target = { user_id: 'u', no: 1, name: 'A', username: 'a', avatar_url: 'https://x/y.jpg' }
   it('açıq şərh və nailiyyət gizlədilə bilər, profil yox', () => {
     expect(moderationActions({ kind: 'comment', status: 'open', hidden: false, target })).toEqual(['hide', 'dismiss'])
-    expect(moderationActions({ kind: 'profile', status: 'open', hidden: null, target })).toEqual(['clear_avatar', 'reset_username', 'reset_name', 'dismiss'])
-    expect(moderationActions({ kind: 'profile', status: 'open', target: { ...target, username: null, avatar_url: null } })).toEqual(['reset_name', 'dismiss'])
+    expect(moderationActions({ kind: 'profile', status: 'open', hidden: null, target })).toEqual(['clear_avatar', 'reset_username', 'reset_name', 'handled', 'dismiss'])
+    expect(moderationActions({ kind: 'profile', status: 'open', target: { ...target, username: null, avatar_url: null } })).toEqual(['reset_name', 'handled', 'dismiss'])
   })
   it('baxılmış şikayətdə yalnız gizli məzmun qaytarılır', () => {
     expect(moderationActions({ kind: 'event', status: 'actioned', hidden: true, target })).toEqual(['unhide'])

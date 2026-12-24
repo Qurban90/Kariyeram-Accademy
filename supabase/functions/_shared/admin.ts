@@ -55,7 +55,7 @@ export const audit = async (db: Db, admin: string, f: { kind?: string; target?: 
 
 // ---- Dalğa 3, S5: moderasiya (CONTRACTS-WAVE-3 5.3 "Admin · moderasiya"; admin + aal2: mfaGate) ----
 
-export const MODERATION_ACTIONS = ['hide', 'unhide', 'dismiss', 'clear_avatar', 'reset_username', 'reset_name'] as const
+export const MODERATION_ACTIONS = ['hide', 'unhide', 'dismiss', 'clear_avatar', 'reset_username', 'reset_name', 'handled'] as const
 export type ModerationAction = (typeof MODERATION_ACTIONS)[number]
 
 /** admin/moderation/list: 50-lik, id desc; hədəfin avatar yolu ictimai ünvana çevrilir. */

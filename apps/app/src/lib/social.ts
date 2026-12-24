@@ -46,7 +46,7 @@ export type SearchResult = { result: (UserCard & { relation: Relation }) | null 
 export type LikeResult = { event: number; liked: boolean; like_count: number }
 export type SocialSummary = { unread: number; incoming: number }
 
-/** Admin moderasiyası (`admin/moderation/list`, bölmə 5.3). UI bu dalğada yoxdur. */
+/** Admin moderasiyası (`admin/moderation/list`, bölmə 5.3). Ekran: `admin.tsx`, Şikayətlər. */
 export type ModerationReport = {
   id: number; created_at: string; kind: ReportKind; reason: ContentReportReason; note: string | null; snapshot: string | null
   status: 'open' | 'actioned' | 'dismissed'; action: string | null
@@ -55,7 +55,7 @@ export type ModerationReport = {
   /** Şərh və ya nailiyyət indi gizlidirmi (profil şikayətində null). */
   hidden?: boolean | null
 }
-export type ModerationAction = 'hide' | 'unhide' | 'dismiss' | 'clear_avatar' | 'reset_username' | 'reset_name'
+export type ModerationAction = 'hide' | 'unhide' | 'dismiss' | 'clear_avatar' | 'reset_username' | 'reset_name' | 'handled'
 /**
  * Şikayət üçün mümkün əməllər (server qaydası, `admin_moderation_act`): profil gizlədilmir, onun şəkli, istifadəçi adı və adı silinir.
  * Bağlanmış şikayətdə yalnız gizlədilmiş məzmunu geri qaytarmaq olar.
@@ -63,7 +63,7 @@ export type ModerationAction = 'hide' | 'unhide' | 'dismiss' | 'clear_avatar' | 
 export function moderationActions(r: Pick<ModerationReport, 'kind' | 'status' | 'hidden' | 'target'>): ModerationAction[] {
   if (r.status !== 'open') return r.kind !== 'profile' && r.hidden ? ['unhide'] : []
   if (r.kind !== 'profile') return ['hide', 'dismiss']
-  return [...(r.target.avatar_url ? ['clear_avatar' as const] : []), ...(r.target.username ? ['reset_username' as const] : []), 'reset_name', 'dismiss']
+  return [...(r.target.avatar_url ? ['clear_avatar' as const] : []), ...(r.target.username ? ['reset_username' as const] : []), 'reset_name', 'handled', 'dismiss']
 }
 
 /** `undefined` sahələri gövdəyə yazılmır (server "yoxdur" ilə "null"-u fərqləndirir). */

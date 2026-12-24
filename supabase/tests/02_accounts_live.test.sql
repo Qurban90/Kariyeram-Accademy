@@ -136,20 +136,38 @@ begin
   update public.app_config set live_chat_enabled = false;
 end $$;
 
--- ============ 5b. Canlı dərsdən şikayət: iştirakçının nömrəsi ============
+-- ============ 5b. Canlı dərsdən şikayət (live_report) ============
 do $$
 declare a uuid := '00000000-0000-0000-0000-0000000000a1'; b uuid := '00000000-0000-0000-0000-0000000000b1';
         c uuid := '00000000-0000-0000-0000-0000000000c1'; d uuid := '00000000-0000-0000-0000-0000000000d1';
-        s uuid := current_setting('test.sess')::uuid; r jsonb;
+        s uuid := current_setting('test.sess')::uuid; r jsonb; r2 jsonb; x public.content_reports; v_no bigint;
 begin
-  r := public.live_person(a, s, b);
-  perform tests.ok((r->>'no')::bigint = (select student_no from public.profiles where id = b) and r->>'name' like 'Tələbə %', 'iştirakçı digər iştirakçının nömrəsini alır');
-  perform tests.ok((public.live_person(a, s, c)->>'no')::bigint = (select student_no from public.profiles where id = c), 'aparıcıdan da şikayət etmək olur');
-  perform tests.ok(public.live_person(d, s, a)->>'error' = 'not_participant', 'dərsdə olmayan nömrə ala bilmir');
-  perform tests.ok(public.live_person(a, s, d)->>'error' = 'not_found', 'dərsə qoşulmamış hədəf tapılmır');
-  perform tests.ok(public.live_person(a, s, a)->>'error' = 'self_target', 'özünə baxmaq olmur');
-  perform tests.ok(not has_function_privilege('authenticated', 'public.live_person(uuid, uuid, uuid)', 'execute')
-                   and not has_function_privilege('anon', 'public.live_person(uuid, uuid, uuid)', 'execute'), 'live_person yalnız serverdən çağırılır');
+  select student_no into v_no from public.profiles where id = b;
+  perform tests.ok(public.live_report(d, s, a, 'other')->>'error' in ('not_participant', 'consent_required'), 'dərsdə olmayan şikayət edə bilmir');
+  perform tests.ok(public.live_report(a, s, d, 'other')->>'error' = 'not_found', 'dərsə qoşulmamış hədəf tapılmır');
+  perform tests.ok(public.live_report(a, s, a, 'other')->>'error' = 'self_target', 'özündən şikayət olmur');
+  perform tests.ok(public.live_report(a, s, b, 'yox')->>'error' = 'bad_reason' and public.live_report(a, s, b, null)->>'error' = 'bad_reason', 'səbəb siyahıdandır');
+
+  r := public.live_report(a, s, b, 'harassment', 'Səsli təhqir');
+  select * into x from public.content_reports where reporter_id = a and target_user = b;
+  perform tests.ok(r->>'ok' = 'true' and (r->>'no')::bigint = v_no and x.target_kind = 'profile' and x.status = 'open' and x.reason = 'harassment'
+                   and x.note = 'Səsli təhqir' and x.snapshot like 'Canlı dərs: %', 'şikayət yazılır, surətdə canlı dərs göstərilir');
+
+  -- Bağlanandan sonra yeni şikayət itmir; açıq şikayət varsa ikincisi ona əlavə olunur. b a-nı bloklayıb: cavab eynidir.
+  update public.content_reports set status = 'dismissed', resolved_at = now() where id = x.id;
+  insert into public.user_blocks (blocker_id, blocked_id) values (b, a);
+  r2 := public.live_report(a, s, b, 'hate', 'İkinci dərs');
+  perform tests.ok(r2 = r, 'hədəf məni bloklayıbsa da şikayət olunur və cavab bloku açıqlamır');
+  r2 := public.live_report(a, s, b, 'sexual', 'Üçüncü qeyd');
+  perform tests.ok((select count(*) from public.content_reports where reporter_id = a and target_user = b) = 2
+                   and exists (select 1 from public.content_reports where reporter_id = a and target_user = b and status = 'open' and reason = 'sexual'
+                                and note = E'Üçüncü qeyd\nİkinci dərs'), 'açıq şikayətə yeni qeyd əlavə olunur, köhnəsi itmir');
+  perform tests.ok(public.block_set(a, v_no, true) = '{"blocked": true}'::jsonb, 'şikayət etdiyim adamı, o məni bloklayıbsa da, bloklaya bilirəm');
+  delete from public.user_blocks where blocker_id in (a, b) and blocked_id in (a, b);
+  delete from public.content_reports where reporter_id = a and target_user = b;
+
+  perform tests.ok(not has_function_privilege('authenticated', 'public.live_report(uuid, uuid, uuid, text, text)', 'execute')
+                   and not has_function_privilege('anon', 'public.live_report(uuid, uuid, uuid, text, text)', 'execute'), 'live_report yalnız serverdən çağırılır');
 end $$;
 
 -- ============ 6. Bloklama, webhook, vəziyyət, davamiyyət ============

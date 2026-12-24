@@ -23,9 +23,12 @@ export function ReportSheet({
   onClose,
   onReported,
   onBlocked,
+  live,
 }: {
   visible: boolean
   target: { kind: ReportKind; target: number; name: string; card?: UserCard }
+  /** Canlı dərs: şikayət iştirakçı kimi göndərilir (nömrə yox), başlıqda adı yazılır. Cavabdakı kart bloklama üçündür. */
+  live?: (reason: ContentReportReason, note: string | undefined) => Promise<UserCard>
   onClose: () => void
   onReported: () => void
   onBlocked?: () => void
@@ -37,6 +40,8 @@ export function ReportSheet({
   const [err, setErr] = useState<string | null>(null)
   const [sent, setSent] = useState(false)
   const [blockOpen, setBlockOpen] = useState(false)
+  const [liveCard, setLiveCard] = useState<UserCard | null>(null)
+  const card = live ? liveCard : target.card
 
   const sendingRef = useRef(false)
   const reportedRef = useRef(false)
@@ -58,6 +63,7 @@ export function ReportSheet({
     setErr(null)
     setSent(false)
     setBlockOpen(false)
+    setLiveCard(null)
   }, [visible])
 
   const finish = () => {
@@ -82,13 +88,11 @@ export function ReportSheet({
     setErr(null)
     const trimmed = note.trim()
     try {
-      await social.report({
-        kind: target.kind,
-        target: target.target,
-        reason,
-        note: trimmed ? trimmed : undefined,
-      })
+      const got = live
+        ? await live(reason, trimmed || undefined)
+        : await social.report({ kind: target.kind, target: target.target, reason, note: trimmed || undefined }).then(() => null)
       if (!aliveRef.current) return
+      setLiveCard(got)
       reportedRef.current = true
       setSent(true)
       AccessibilityInfo.announceForAccessibility(t.abuse.sentTitle)
@@ -105,7 +109,7 @@ export function ReportSheet({
       <Sheet
         visible={visible && !blockOpen}
         onClose={close}
-        title={t.abuse.reportTitle[target.kind]}
+        title={live ? t.abuse.reportAbout(target.name) : t.abuse.reportTitle[target.kind]}
         testID="report-sheet"
       >
         {sent ? (
@@ -114,15 +118,15 @@ export function ReportSheet({
               <Icon name="check" size={32} color={colors.ok} />
               <H level={3}>{t.abuse.sentTitle}</H>
               <P dim small style={styles.sentBody}>
-                {t.abuse.sentBody}
+                {live ? t.abuse.sentBodyLive : t.abuse.sentBody}
               </P>
             </View>
-            {target.card ? (
+            {card ? (
               <Button
                 variant="ghost"
                 testID="report-then-block"
                 icon="ban"
-                label={t.abuse.blockToo(target.card.name)}
+                label={t.abuse.blockToo(card.name)}
                 onPress={() => setBlockOpen(true)}
               />
             ) : null}
@@ -189,10 +193,10 @@ export function ReportSheet({
         )}
       </Sheet>
 
-      {target.card ? (
+      {card ? (
         <BlockSheet
           visible={blockOpen}
-          card={target.card}
+          card={card}
           onClose={() => setBlockOpen(false)}
           onBlocked={onBlocked}
           onDone={() => {

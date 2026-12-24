@@ -289,6 +289,8 @@ begin
   perform tests.ok(public.admin_moderation_act(adm, rid, 'reset_name')->>'error' = 'forbidden'
                    and public.admin_moderation_act(adm, rid, 'clear_avatar')->>'error' = 'forbidden', 'başqa adminin profilinə əməl: forbidden');
   perform tests.ok((public.admin_moderation_act(adm, rid, 'dismiss')->>'resolved')::int = 1, 'admin haqqında şikayəti rədd etmək olar');
+  perform tests.ok(public.admin_moderation_act(adm, rid, 'handled') ? 'resolved'
+                   and public.admin_moderation_act(adm, (select max(id) from public.content_reports where target_kind = 'comment'), 'handled')->>'error' = 'bad_action', 'handled yalnız profil şikayəti üçündür');
   -- Bağlanmış siyahı
   perform tests.ok((select bool_and(x->>'status' in ('actioned', 'dismissed')) and count(*) > 0 from jsonb_array_elements(public.admin_moderation_list(adm, 'closed', null)->'reports') x),
                    'closed: actioned və dismissed');

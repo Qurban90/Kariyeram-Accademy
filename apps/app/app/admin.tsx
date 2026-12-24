@@ -3,8 +3,10 @@
  * İcazə serverdə yoxlanır (is_admin); bu ekran yalnız rahatlıq üçündür. Əlaqə məlumatları maskalı gəlir.
  */
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
+import { router } from 'expo-router'
 import { useState } from 'react'
 import { View } from 'react-native'
+import { Avatar } from '../src/components/Avatar'
 import { Button, Card, Chip, Empty, ErrorBox, Field, H, Loading, P, Screen } from '../src/components/ui'
 import { t } from '../src/i18n/az'
 import { api, type AdminUser } from '../src/lib/api'
@@ -164,7 +166,11 @@ function ReportCard({ r, onDone }: { r: ModerationReport; onDone: () => Promise<
   return (
     <Card testID={`report-${r.id}`}>
       <H level={2} look={3}>{t.abuse.reportTitle[r.kind]}: {t.abuse.reasons[r.reason]}</H>
-      <P small>{r.target.name} · № {r.target.no}</P>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
+        {r.kind === 'profile' ? <Avatar name={r.target.name} premium={false} uri={r.target.avatar_url} size={72} /> : null}
+        <P small style={{ flex: 1 }}>{r.target.name} · № {r.target.no}</P>
+        <Button small variant="ghost" testID={`report-${r.id}-profile`} label={t.admin.reportProfile} onPress={() => router.push({ pathname: '/profile/[no]', params: { no: String(r.target.no) } })} />
+      </View>
       {r.snapshot ? <P>{r.snapshot}</P> : null}
       {r.note ? <P small dim>{t.admin.reportNote(r.note)}</P> : null}
       <P small dim>{fmt(r.created_at)}{r.open_count > 1 ? ` · ${t.admin.reportCount(r.open_count)}` : ''}{r.hidden ? ` · ${t.admin.reportHidden}` : ''}</P>

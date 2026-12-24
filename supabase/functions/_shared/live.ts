@@ -32,8 +32,8 @@ export const leave = async (db: Db, user: string, session: string) => unwrap(awa
 export const raiseHand = async (db: Db, user: string, session: string) => unwrap(await db.rpc<Record<string, unknown>>('live_raise_hand', { p_user: user, p_session: session }))
 export const lowerHand = async (db: Db, user: string, session: string) => unwrap(await db.rpc<Record<string, unknown>>('live_lower_hand', { p_user: user, p_session: session }))
 export const hands = async (db: Db, user: string, session: string) => unwrap(await db.rpc<Record<string, unknown>>('live_hands_queue', { p_user: user, p_session: session }))
-/** Canlı dərsdən şikayət üçün iştirakçının nömrəsi və adı (hər ikisi dərsdə olmalıdır). */
-export const person = async (db: Db, user: string, session: string, target: string) => unwrap(await db.rpc<Record<string, unknown>>('live_person', { p_user: user, p_session: session, p_target: target }))
+/** Canlı dərsin iştirakçısından şikayət. Cavabdakı nömrə və ad sonrakı bloklama üçündür, blok vəziyyətini açıqlamır. */
+export const report = async (db: Db, user: string, session: string, target: string, reason: string, note: string | undefined) => unwrap(await db.rpc<Record<string, unknown>>('live_report', { p_user: user, p_session: session, p_target: target, p_reason: reason, p_note: note ?? null }))
 export const attendance = async (db: Db, user: string, session: string) => unwrap(await db.rpc<Record<string, unknown>>('live_attendance', { p_user: user, p_session: session }))
 export const chat = async (db: Db, user: string, session: string, body: string) => unwrap(await db.rpc<Record<string, unknown>>('live_chat_post', { p_user: user, p_session: session, p_body: body }))
 

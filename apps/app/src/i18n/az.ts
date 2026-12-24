@@ -675,9 +675,9 @@ export const t = {
     title: 'Admin otağı', open: 'Admin otağı', users: 'İstifadəçilər',
     reports: 'Şikayətlər', reportsOpen: 'Gözləyən', reportsClosed: 'Baxılmış', reportsNone: 'Gözləyən şikayət yoxdur',
     reportsNote: 'Qaydanı pozan hesabı dayandırmaq üçün "İstifadəçilər" bölməsində tələbə nömrəsini axtar.',
-    reportNote: (s: string) => `Şikayətçinin qeydi: ${s}`, reportCount: (n: number) => `${n} açıq şikayət`, reportHidden: 'indi gizlidir',
+    reportProfile: 'Profilə bax', reportNote: (s: string) => `Şikayətçinin qeydi: ${s}`, reportCount: (n: number) => `${n} açıq şikayət`, reportHidden: 'indi gizlidir',
     reportActions: {
-      hide: 'Gizlət', unhide: 'Yenidən göstər', dismiss: 'Pozuntu yoxdur', clear_avatar: 'Şəkli sil',
+      hide: 'Gizlət', unhide: 'Yenidən göstər', dismiss: 'Pozuntu yoxdur', handled: 'Tədbir görüldü', clear_avatar: 'Şəkli sil',
       reset_username: 'İstifadəçi adını sil', reset_name: 'Adı sil',
     } as Record<string, string>,
     audit: 'Audit jurnalı',
@@ -839,7 +839,7 @@ export const t = {
       sexual: 'Uyğunsuz (seksual) məzmun', impersonation: 'Başqasını təqlid edir', other: 'Başqa səbəb',
     } as Record<'spam' | 'harassment' | 'hate' | 'sexual' | 'impersonation' | 'other', string>,
     note: 'Qeyd (istəyə bağlı)', notePh: 'Nə baş verdiyini qısa yaz.', send: 'Şikayəti göndər',
-    sentTitle: 'Şikayətin göndərildi', sentBody: 'Moderator baxacaq. Bu məzmunu artıq görməyəcəksən.',
+    sentTitle: 'Şikayətin göndərildi', sentBody: 'Moderator baxacaq. Bu məzmunu artıq görməyəcəksən.', sentBodyLive: 'Moderator baxacaq.', reportAbout: (name: string) => `${name}: şikayət`,
     blockToo: (name: string) => `${name} bloklansın`,
   },
   qr: {
