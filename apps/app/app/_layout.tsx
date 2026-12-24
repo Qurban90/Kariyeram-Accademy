@@ -55,7 +55,7 @@ function GateLoading() {
 
 /** Marşrut qoruyucusu: sessiya → razılıq → parol (ADR 0018) → məktəb. */
 function Gate() {
-  const { ready, session, profile, profileError, refreshProfile, signOut } = useAuth()
+  const { ready, session, profile, profileError, restoreOffline, refreshProfile, signOut } = useAuth()
   // Sessiya dəyişəndə (giriş, token yenilənməsi) MFA səviyyəsi yenidən yoxlanır.
   const mfa = useMfaState(session ? `${session.user.id}:${session.access_token.slice(-16)}` : null)
   const segments = useSegments()
@@ -114,6 +114,8 @@ function Gate() {
 
   useEffect(() => {
     if (!ready || signingUp || OPEN.has(first)) return
+    // İnternetsiz açılış: hesab cihazdadır, giriş ekranına yönləndirilmir.
+    if (!session && restoreOffline) return
     let want: string | null = null
     if (!session) { if (welcomeSeen !== null && !PUBLIC.has(first)) want = welcomeSeen ? '/sign-in' : '/welcome' }
     else if (profile && !profile.onboarded_at) { if (first !== 'onboarding') want = '/onboarding' }
@@ -127,7 +129,7 @@ function Gate() {
       try { router.replace(want!) } catch { /* naviqasiya xətası tətbiqi bağlamasın */ }
     }, 30)
     return () => clearTimeout(id)
-  }, [ready, session, profile, first, welcomeSeen, pwLoading, pwAsk, signingUp])
+  }, [ready, session, profile, first, welcomeSeen, pwLoading, pwAsk, signingUp, restoreOffline])
 
   // Google Play: hesab silmə səhifəsi texniki iş, yeniləmə tələbi, MFA təsdiqi və profil yüklənməsindən asılı olmayaraq açılır; səhifə giriş tələb edən sorğu göndərmir.
   if (OPEN.has(first)) return <Stack screenOptions={STACK_OPTIONS} />
@@ -156,6 +158,7 @@ function Gate() {
       </Screen>
     )
   }
+  if (!session && restoreOffline) return <Screen><ErrorBox message={t.system.restoreOffline} onRetry={() => { void refreshProfile() }} /></Screen>
   if (!session && welcomeSeen === null) return <GateLoading />
   if (onboarded && pwLoading) return <GateLoading />
   // Marşrut hədəflə uyğun deyilsə Stack qurulmur: səhv ekranın bir anlıq açılıb bağlanması (və Android-də

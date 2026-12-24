@@ -159,7 +159,7 @@ export const t = {
     onlineAgain: 'İnternet bərpa olundu',
     crashTitle: 'Bu ekranda xəta baş verdi', crashSub: 'Məlumatların itməyib. Yenidən cəhd et və ya əsas ekrana qayıt.',
     notFound: 'Bu səhifə tapılmadı', notFoundSub: 'Ünvan səhvdir və ya səhifə artıq yoxdur.', backToSchool: 'Əsas ekrana qayıt',
-    profileFailed: 'Profil yüklənmədi. İnterneti yoxla.', seeEnvExample: 'apps/app/.env.example faylına bax.',
+    profileFailed: 'Profil yüklənmədi. İnterneti yoxla.', restoreOffline: 'Hesabın açılmadı: internet yoxdur və ya server cavab vermir. Hesabından çıxmamısan.', seeEnvExample: 'apps/app/.env.example faylına bax.',
     noInternet: 'İnternet bağlantısı yoxdur.', genericError: 'Xəta baş verdi.', participant: 'İştirakçı', disconnected: 'Bağlantı kəsildi.',
     liveConnectFailed: (m: string) => `Canlı serverə qoşulmaq olmadı: ${m}`,
   },

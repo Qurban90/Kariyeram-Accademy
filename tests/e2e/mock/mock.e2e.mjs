@@ -789,6 +789,34 @@ async function failureFlow(ctx) {
     expect(fake.calls.filter((c) => c === 'progress').length > before, 'internet qayıdandan sonra irəliləyiş serverdən yenilənmədi')
     release()
   })
+
+  await ctx.step('internetsiz soyuq açılış: vaxtı keçmiş sessiya giriş ekranına atmır; "yenidən cəhd" və ya öz-özünə yenilənən token hesabı açır', async () => {
+    /** Tokeni vaxtı keçmiş edir, yeniləməni şəbəkədə kəsir və tətbiqi yenidən açır. */
+    const coldStart = async () => {
+      const saved = await page.evaluate(() => {
+        const k = Object.keys(localStorage).find((x) => x.includes('karyeram.auth') && (localStorage.getItem(x) ?? '').includes('refresh_token'))
+        const v = JSON.parse(localStorage.getItem(k))
+        localStorage.setItem(k, JSON.stringify({ ...v, expires_at: Math.floor(Date.now() / 1000) - 7200 }))
+        return v
+      })
+      const broken = ctx.breakRoute('auth:/token', '/auth/v1/token', { abort: true })
+      await reloadAt(ctx, /^\/$/)
+      // Kitabxana təxminən 25 saniyə özü təkrar edir.
+      await page.getByText(t.system.restoreOffline).waitFor({ timeout: 60_000 })
+      expect(new URL(page.url()).pathname === '/', `giriş ekranına atdı: ${page.url()}`)
+      return { broken, saved }
+    }
+    const a = await coldStart()
+    a.broken.heal()
+    await page.getByRole('alert').getByRole('button').click()
+    await tid('resume-test').waitFor({ timeout: 15_000 })
+
+    // İkinci yol: heç nə basılmır, kitabxana tokeni özü yeniləyir (TOKEN_REFRESHED). Profil oxunmalıdır.
+    const b = await coldStart()
+    b.broken.heal()
+    await page.evaluate((session) => { new BroadcastChannel('karyeram.auth').postMessage({ event: 'TOKEN_REFRESHED', session }) }, b.saved)
+    await tid('resume-test').waitFor({ timeout: 15_000 })
+  })
 }
 
 async function gatesFlow(ctx) {

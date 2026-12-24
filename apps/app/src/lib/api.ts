@@ -14,6 +14,7 @@ import { attemptsFor, authGoneEvidence, deleteAccountStep, isRetriable } from '.
 import type { TopicProgress } from './learning'
 // Yalnız tip (iş vaxtı dövri asılılıq yoxdur): Dalğa 3 tipləri social.ts-dədir.
 import type { Milestone, ModerationAction, ModerationReport } from './social'
+import { isOfflineAuthError } from './sessionRestore'
 import { supabase } from './supabase'
 
 export class ApiFailure extends Error {
@@ -30,8 +31,10 @@ export class ApiFailure extends Error {
 
 /** Etibarlı token: vaxtı bitməyə 30 saniyə qalıbsa əvvəlcədən yenilənir (fon vəziyyətindən qayıdışda köhnə token getmir). */
 async function freshToken(): Promise<string> {
-  const { data } = await supabase.auth.getSession()
+  const { data, error } = await supabase.auth.getSession()
   const s = data.session
+  // Vaxtı keçmiş token internetsiz yenilənmədi: bu, "yenidən daxil ol" yox, şəbəkə xətasıdır.
+  if (!s && isOfflineAuthError(error)) { noteNet('fail'); throw new ApiFailure('network', 0) }
   if (s?.expires_at && s.expires_at * 1000 - Date.now() < 30_000) {
     const r = await supabase.auth.refreshSession().catch(() => null)
     if (r?.data.session) return r.data.session.access_token
