@@ -41,6 +41,7 @@
       "expo-router",
       "./plugins/withCmakeVersion",
       "./plugins/withLocaleFilters",
+      "./plugins/withoutScreenShareService",
       "expo-secure-store",
       "expo-font",
       [

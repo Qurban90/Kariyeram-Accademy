@@ -16,10 +16,21 @@ if (process.env.BUILD_TYPE === 'store' && process.env.EXPO_PUBLIC_ADS === '1' &&
   throw new Error('Reklam yoxlaması: store yığımında ADMOB_ANDROID_APP_ID real AdMob ID-si olmalıdır (və ya ADS=0).')
 }
 
+// Reklam SDK-sı manifestə reklam ID-si icazələrini özü əlavə edir. Reklamsız yığımda (EXPO_PUBLIC_ADS=1 deyilsə) onlar çıxarılır ki,
+// Play-dəki "reklam ID-si işlənmir" cavabı fayla uyğun olsun. Reklam açılanda özü qayıdır, burada heç nə dəyişmək lazım deyil.
+const AD_PERMISSIONS = [
+  'com.google.android.gms.permission.AD_ID',
+  'android.permission.ACCESS_ADSERVICES_AD_ID',
+  'android.permission.ACCESS_ADSERVICES_ATTRIBUTION',
+  'android.permission.ACCESS_ADSERVICES_TOPICS',
+]
+const adsOn = process.env.EXPO_PUBLIC_ADS === '1'
+
 module.exports = ({ config }) => ({
   ...config,
   android: {
     ...config.android,
+    blockedPermissions: [...(config.android?.blockedPermissions ?? []), ...(adsOn ? [] : AD_PERMISSIONS)],
     ...(Number.isInteger(versionCode) && versionCode > 0 ? { versionCode } : {}),
   },
   plugins: [
