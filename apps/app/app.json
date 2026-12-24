@@ -3,7 +3,7 @@
     "name": "Karyeram Accademy",
     "slug": "karyeram-accademy",
     "scheme": "karyeram",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "orientation": "default",
     "userInterfaceStyle": "light",
     "icon": "./assets/icon.png",

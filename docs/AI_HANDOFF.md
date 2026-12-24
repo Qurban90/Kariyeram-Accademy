@@ -213,11 +213,12 @@ Mənbə sahibin Google Drive qovluğudur (fənlər üzrə alt qovluqlar). 2026-1
 
 Play tələblərinin yoxlanmasından sonra edilib, `main`-də deyil. Mağaza yığımı #14 (versionCode 14, `d24a0fd`) yalnız daxili test (Internal testing) üçündür; qapalı testə bu dəyişikliklərlə yığılan fayl gedir.
 - **Canlı dərsin çatı gizlidir** (`config.liveChat`, sahibin qərarı): çatda şikayət və bloklama yoxdur. Serverdə də bağlıdır (`app_config.live_chat_enabled`, defolt `false`; migrasiya `20261225000002`), köhnə APK da yaza bilmir. Açmaq üçün əvvəl mesajdan şikayət yazılmalıdır.
-- **Canlı dərsdən şikayət:** "Şikayət" düyməsi → iştirakçı siyahısı → ümumi şikayət vərəqi və bloklama (`live/person`).
+- **Canlı dərsdən şikayət:** "Şikayət" düyməsi → iştirakçı siyahısı → ümumi şikayət vərəqi və bloklama (`live/report`: hədəf iştirakçının özüdür, şikayət dərsin adı ilə yazılır, bloklayan adamdan da olur; açıq şikayət varsa yeni qeyd ona əlavə olunur, migrasiya `20261225000003`). Şikayət etdiyin adamı, o səni bloklayıbsa da, bloklamaq olur.
 - **Mövzusu olmayan fənn** (Məntiq, Dünyagörüşü) Fənlərdə və reytinq süzgəcində göstərilmir; mövzu əlavə olunanda özü görünür. "DİM tipli / DİM formatında" sözləri tətbiqdən çıxarılıb.
 - **Reklam icazələri** reklamsız yığımda manifestdən çıxarılır (`app.config.js`, `EXPO_PUBLIC_ADS=1` olanda qayıdır). **Ekran paylaşma servisi** çıxarılır (`plugins/withoutScreenShareService.js`).
-- **Admin otağı → Şikayətlər:** `admin/moderation/list` və `act` üçün ekran. Admin iki mərhələli qoruma (aal2) ilə girməlidir.
+- **Admin otağı → Şikayətlər:** `admin/moderation/list` və `act` üçün ekran. Admin iki mərhələli qoruma (aal2) ilə girməlidir. Profil şikayəti "Tədbir görüldü" (`handled`) ilə də bağlanır. Mock E2E: şikayət → admin görür → bağlayır (`gates` ssenarisi).
+- **Versiya 1.0.1** (`app.json`, `apps/app/package.json`). `min_version` hələ qaldırılmayıb: yalnız Play keçidi işləyəndən sonra, sahibin icazəsi ilə.
 - **"Dövlət qurumu deyil" qeydi** (`NOT_GOVERNMENT`): Ayarlar → Tətbiq haqqında və şərtlər.
 - **İnternetsiz açılış (2026-12-24, test auditi):** vaxtı keçmiş token oflayn yenilənə bilmirdi və tətbiq hesabdan çıxmış kimi giriş ekranını açırdı. İndi "internet yoxdur" ekranı və "Yenidən cəhd" var, internet qayıdanda hesab özü açılır (`src/lib/sessionRestore.ts`, `auth.tsx`, `_layout.tsx`). Telefonda yoxlanmayıb.
 - **Hüquqi versiya 2026-12-25:** reklam cümləsi şərtlidir, Google ML Kit (QR) yazılıb. Sıra: veb → server → APK (razılıq serverdəki cari versiya ilə yazılır: server əvvəl getsə, köhnə mətnə baxan adama yeni versiya yazılar).
-- Yoxlanmayıb: real telefon (canlı dərs servis çıxarılandan sonra, QR skaner), birləşmiş AAB manifesti, inteqrasiya və tam E2E.
+- Yoxlanmayıb: real telefon (canlı dərs servis çıxarılandan sonra, dərsdəki şikayət vərəqi, QR skaner), birləşmiş AAB manifesti, inteqrasiya və tam E2E.
