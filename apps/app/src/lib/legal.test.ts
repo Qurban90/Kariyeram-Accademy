@@ -77,7 +77,7 @@ describe('mətn kodla uyğundur (D-901, D-903, D-904)', () => {
   })
   it('operator və e-poçt hər iki sənəddə var', () => {
     for (const doc of ['terms', 'privacy'] as const) {
-      expect(allText(doc)).toContain('Qurban Huseynzada')
+      expect(allText(doc)).toMatch(/Qurban (Hüseynzadə|Huseynzade)/)
       expect(allText(doc)).toContain(LEGAL_EMAIL)
     }
   })

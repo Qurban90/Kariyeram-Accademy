@@ -74,7 +74,7 @@ function MistakesInner() {
         )}>
         <View key={it.question_id} style={{ gap: space.lg }} testID={`review-${it.position}`}>
           <View style={st.meta}>
-            <Text style={st.topic} numberOfLines={2}>{it.position}. {it.topic}</Text>
+            <Text style={st.topic} numberOfLines={2}>{t.mistakes.head(it.position, it.topic)}</Text>
             {it.trap ? <Badge tone="trap" icon="alert" label={t.test.trap} /> : null}
           </View>
           <Text style={qs.stem} selectable={false}>{it.stem}</Text>

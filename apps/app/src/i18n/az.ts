@@ -8,6 +8,19 @@ export const LEGAL_VERSION = '2026-12-24'
 /** Operatorun əlaqə e-poçtu (sahibin qərarı 2026-12-20). */
 export const LEGAL_EMAIL = 'karyeramaccademy@gmail.com'
 
+const POSS_UNITS = ['', 'i', 'si', 'ü', 'ü', 'i', 'sı', 'si', 'i', 'u'] // bir, iki, üç, dörd, beş, altı, yeddi, səkkiz, doqquz
+const POSS_TENS = ['', 'u', 'si', 'u', 'ı', 'si', 'ı', 'i', 'i', 'ı'] // on, iyirmi, otuz, qırx, əlli, altmış, yetmiş, səksən, doxsan
+
+/**
+ * Rəqəm və mənsubiyyət şəkilçisi ("3-ü", "2-si", "40-ı"): şəkilçi rəqəmin son oxunan sözünə görədir. Tam ədəd üçündür, milyona qədər.
+ * Bu faylda qalır: mock E2E `az.ts`-i Node ilə birbaşa oxuyur, uzantısız nisbi import orada tapılmır.
+ */
+export function withPoss(n: number): string {
+  const suffix = n === 0 ? 'ı' // sıfır
+    : POSS_UNITS[n % 10] || POSS_TENS[Math.floor(n / 10) % 10] || (n % 1000 ? 'ü' : 'i') // yüz, min
+  return `${n}-${suffix}`
+}
+
 export const errors: Record<string, string> = {
   // Şəbəkə və ümumi
   network: 'İnternet bağlantısı yoxdur. Bağlantını yoxlayıb yenidən cəhd et.',
@@ -345,7 +358,7 @@ export const t = {
   },
   map: {
     lead: 'Hər kvadrat bir mövzudur. Toxun: fənnin dərsləri və testləri açılır.',
-    mastered: (n: number, all: number) => `${all} mövzudan ${n}-i mənimsənib`,
+    mastered: (n: number, all: number) => `${all} mövzudan ${withPoss(n)} mənimsənib`,
     legendNone: 'başlanmayıb', legendStarted: 'başlanıb', legendHalf: 'yarıdan çox', legendDone: 'mənimsənib', legendFading: 'solur: təkrar vaxtıdır',
     cellA11y: (name: string, pct: number) => `${name}: ${pct}%`,
   },
@@ -366,7 +379,7 @@ export const t = {
   },
   subjects: {
     title: 'Fənlər',
-    openTopics: (open: number, all: number) => (open === all ? `${all} mövzu, hamısı açıqdır` : `${all} mövzudan ${open}-i açıqdır`),
+    openTopics: (open: number, all: number) => (open === all ? `${all} mövzu, hamısı açıqdır` : `${all} mövzudan ${withPoss(open)} açıqdır`),
     answered: (seen: number, correct: number) => (seen > 0 ? `İşlədiyin ${seen} sualdan ${correct} sualı son dəfə düz cavablamısan.` : 'Bu fəndən hələ sual işləməmisən.'),
     due: (n: number) => `${n} təkrar`,
     soon: 'Suallar hazırlanır',
@@ -416,7 +429,7 @@ export const t = {
         title: 'İstifadə şərtləri',
         sections: [
           ['Xidmət', 'Karyeram Accademy dövlət qulluğu və magistratura imtahanlarına hazırlıq tətbiqidir: konspekt, test, izah, təkrar və vaxtlı sınaq. Tətbiq imtahanda müəyyən nəticə vəd etmir.'],
-          ['Xidməti kim göstərir', `Tətbiqi Qurban Huseynzada (fiziki şəxs, Bakı, Azərbaycan) idarə edir. Əlaqə: ${LEGAL_EMAIL}.`],
+          ['Xidməti kim göstərir', `Tətbiqi Qurban Hüseynzadə (fiziki şəxs, Naxçıvan, Azərbaycan) idarə edir. Əlaqə: ${LEGAL_EMAIL}.`],
           ['Yaş həddi', 'Tətbiq yalnız 18 yaşı tamam olanlar üçündür. Qeydiyyatda 18 yaşınızın tamam olduğunu təsdiq edirsiniz.'],
           ['Hesab', 'Hesab telefon nömrəsi və ya e-poçtla açılır: onu birdəfəlik kodla təsdiqləyir və parol qoyursunuz. Hesabdan yalnız siz istifadə edirsiniz; kodu və parolu başqasına verməyin. Hesab eyni anda yalnız bir cihazda aktiv olur.'],
           ['Məzmun', 'Suallar, izahlar və konspektlər Karyeram Accademy-nin və ya mənbə sahiblərinin mülkiyyətidir. Onları kopyalamaq, yaymaq, satmaq və ekran görüntüsü ilə paylaşmaq olmaz. Ekranlarda tələbə nömrəniz su nişanı kimi görünür.'],
@@ -431,7 +444,7 @@ export const t = {
       privacy: {
         title: 'Məxfilik siyasəti',
         sections: [
-          ['Məlumatı kim idarə edir', `Fərdi məlumatlarınızın operatoru Qurban Huseynzada-dır (fiziki şəxs, Bakı, Azərbaycan). Məxfilik, məlumatın surəti və ya silinməsi ilə bağlı sorğular üçün: ${LEGAL_EMAIL}.`],
+          ['Məlumatı kim idarə edir', `Fərdi məlumatlarınızın operatoru Qurban Hüseynzadədir (fiziki şəxs, Naxçıvan, Azərbaycan). Məxfilik, məlumatın surəti və ya silinməsi ilə bağlı sorğular üçün: ${LEGAL_EMAIL}.`],
           ['Hesab və öyrənmə məlumatı', 'Telefon nömrəniz və ya e-poçtunuz (giriş üçün); parolunuz (yalnız geri açılmayan şifrəli izi saxlanır, parolun özü saxlanmır); adınız və soyadınız, istəsəniz istifadəçi adınız və profil şəkliniz; tətbiqin verdiyi tələbə nömrəsi; qeydiyyatdakı məqsəd seçimləri və başlanğıc testinin cavabları; testlərdəki cavablarınız, cavab vaxtı, nəticələr, təkrar planı, seriya və statistika; verdiyiniz razılıqlar və onların versiyası. Hesab açmadan həll etdiyiniz başlanğıc testində hər cavab yoxlanmaq üçün serverə göndərilir, amma orada yazılmır: cavablar qeydiyyata qədər yalnız cihazınızda saxlanır.'],
           ['Sosial bölmə və canlı dərs', 'Dostluq sorğuları, təbriklər, şərhlər, bloklar, şikayətlər və sual xətası bildirişləri. Canlı dərsdə: qoşulma və çıxma vaxtı, iştirak müddəti, çat mesajları, əl qaldırma; müəllim icazə verəndə mikrofon və kamera ilə ötürdüyünüz səs və görüntü. Səs və görüntü yalnız dərs vaxtı real vaxtda ötürülür; hazırda canlı dərslər yazılmır.'],
           ['Telefon icazələri', 'Kamera: canlı dərsdə müəllim icazə verəndə görüntü ötürmək və dostunuzun QR kodunu oxumaq üçün; QR kod oxunanda şəkil çəkilmir və saxlanmır. Mikrofon: canlı dərsdə müəllim icazə verəndə danışmaq üçün. Şəkillər: tətbiq yalnız profil şəkli üçün özünüzün seçdiyiniz şəkli alır. Bildirişlər: xatırlatma göstərmək üçün. Tətbiq telefonun məkan və kontakt icazələrini istəmir. Verdiyiniz icazəni telefonun ayarlarında geri götürə bilərsiniz.'],
@@ -538,6 +551,7 @@ export const t = {
   reader: { size: (px: number) => `Şrift ölçüsü: ${px}. Dəyişmək üçün toxun` },
   mistakes: {
     title: 'Səhvlər', all: 'Suallar', pos: (i: number, n: number) => `${i} / ${n}`,
+    head: (question: number, topic: string) => `Sual ${question} · ${topic}`,
     prev: 'Əvvəlki', next: 'Növbəti səhv', nextQ: 'Növbəti sual', finish: 'Bitir',
     none: 'Bu testdə səhv yoxdur', noneSub: 'Hamısı düzdür. Bütün sualların izahına baxa bilərsən.',
     noAnswer: 'Cavab verməmisən',
