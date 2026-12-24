@@ -41,9 +41,9 @@ export default function Subjects() {
 
   return (
     <Screen tab avatar collapse title={t.subjects.title} band={band} dock={dock}>
-      <ErrorBox message={subjects.error ? (subjects.error as Error).message : progress.error ? (progress.error as Error).message : null}
-        onRetry={() => { void subjects.refetch(); void progress.refetch() }} />
-      {shown.map((s, i) => {
+      <ErrorBox message={subjects.error ? (subjects.error as Error).message : progress.error ? (progress.error as Error).message : topics.error ? (topics.error as Error).message : null}
+        onRetry={() => { void subjects.refetch(); void progress.refetch(); void topics.refetch() }} />
+      {(topics.error && !topics.data ? [] : shown).map((s, i) => {
         const nodes = pathOf((topics.data ?? []).filter((x) => x.subject_id === s.id), progress.data ?? [])
         const has = nodes.length > 0
         const mastered = nodes.filter((n) => n.level === 3).length
