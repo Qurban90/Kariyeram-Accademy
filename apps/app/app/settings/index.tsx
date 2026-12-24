@@ -4,7 +4,7 @@ import { useRef, useState } from 'react'
 import { ActivityIndicator } from 'react-native'
 import { ErrorBox, Group, ListRow, P, Screen, Section, usePalette } from '../../src/components/ui'
 import { config } from '../../src/config'
-import { t } from '../../src/i18n/az'
+import { NOT_GOVERNMENT, t } from '../../src/i18n/az'
 import { useAuth } from '../../src/lib/auth'
 import { useSettings } from '../../src/lib/settings'
 import { requestTourReplay } from '../../src/lib/tour'
@@ -119,6 +119,14 @@ export default function Settings() {
           />
         </Group>
         <ErrorBox message={tourErr} />
+      </Section>
+
+      <Section title={t.settings.about}>
+        <Group>
+          <ListRow testID="settings-terms" icon="file" title={t.legal.terms} onPress={() => router.push('/legal/terms')} />
+          <ListRow testID="settings-privacy-policy" icon="file" title={t.legal.privacy} onPress={() => router.push('/legal/privacy')} />
+        </Group>
+        <P dim small testID="not-government">{NOT_GOVERNMENT}</P>
       </Section>
 
       <P dim small>{t.settings.version(config.appVersion)}</P>

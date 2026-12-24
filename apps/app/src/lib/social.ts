@@ -52,8 +52,19 @@ export type ModerationReport = {
   status: 'open' | 'actioned' | 'dismissed'; action: string | null
   target: { user_id: string; no: number; name: string; username: string | null; avatar_url: string | null }
   comment_id: number | null; event_id: number | null; reporter_no: number | null; open_count: number
+  /** Şərh və ya nailiyyət indi gizlidirmi (profil şikayətində null). */
+  hidden?: boolean | null
 }
 export type ModerationAction = 'hide' | 'unhide' | 'dismiss' | 'clear_avatar' | 'reset_username' | 'reset_name'
+/**
+ * Şikayət üçün mümkün əməllər (server qaydası, `admin_moderation_act`): profil gizlədilmir, onun şəkli, istifadəçi adı və adı silinir.
+ * Bağlanmış şikayətdə yalnız gizlədilmiş məzmunu geri qaytarmaq olar.
+ */
+export function moderationActions(r: Pick<ModerationReport, 'kind' | 'status' | 'hidden' | 'target'>): ModerationAction[] {
+  if (r.status !== 'open') return r.kind !== 'profile' && r.hidden ? ['unhide'] : []
+  if (r.kind !== 'profile') return ['hide', 'dismiss']
+  return [...(r.target.avatar_url ? ['clear_avatar' as const] : []), ...(r.target.username ? ['reset_username' as const] : []), 'reset_name', 'dismiss']
+}
 
 /** `undefined` sahələri gövdəyə yazılmır (server "yoxdur" ilə "null"-u fərqləndirir). */
 function body(b: Record<string, unknown>): Record<string, unknown> {

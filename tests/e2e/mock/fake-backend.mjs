@@ -232,7 +232,7 @@ export class FakeBackend {
     this.refreshGrants = 0
     this.nextStudentNo = 1001
     /** Cari hüquqi versiya (artırılsa köhnə razılıq etibarsız olur, real `_consented` kimi). */
-    this.legalVersion = '2026-12-24'
+    this.legalVersion = '2026-12-25'
     /** app_config sətri (tək sətir). Testlər texniki iş və minimum versiyanı buradan dəyişir. */
     this.config = { id: 1, free_access: true, min_version: '0.0.0', maintenance: false, message: null, support_email: null, staff_mfa_required: true, ads_enabled: false }
     /** Mock-un tanımadığı sorğular (test sonda bunları xəta sayır: saxta backend tətbiqlə uyğunlaşdırılmalıdır). */

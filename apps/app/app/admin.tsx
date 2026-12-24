@@ -1,5 +1,5 @@
 /**
- * Admin otağı (FR-064): istifadəçi axtarışı, dayandırma/bərpa, rol (tələbə ↔ müəllim), audit jurnalı.
+ * Admin otağı (FR-064): istifadəçi axtarışı, dayandırma/bərpa, rol (tələbə ↔ müəllim), şikayətlər, audit jurnalı.
  * İcazə serverdə yoxlanır (is_admin); bu ekran yalnız rahatlıq üçündür. Əlaqə məlumatları maskalı gəlir.
  */
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
@@ -8,6 +8,7 @@ import { View } from 'react-native'
 import { Button, Card, Chip, Empty, ErrorBox, Field, H, Loading, P, Screen } from '../src/components/ui'
 import { t } from '../src/i18n/az'
 import { api, type AdminUser } from '../src/lib/api'
+import { moderationActions, type ModerationAction, type ModerationReport } from '../src/lib/social'
 import { checkAppConfig } from '../src/lib/appStatus'
 import { supabase } from '../src/lib/supabase'
 import { config } from '../src/config'
@@ -20,18 +21,19 @@ const HOURS = [24, 168, 720, 8760] as const
 const fmt = fmtDateTime
 
 export default function Admin() {
-  const [tab, setTab] = useState<'users' | 'audit' | 'metrics' | 'app'>('users')
+  const [tab, setTab] = useState<'users' | 'reports' | 'audit' | 'metrics' | 'app'>('users')
   return (
     <Screen back title={t.admin.title}>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
         <Chip testID="tab-users" label={t.admin.users} selected={tab === 'users'} onPress={() => setTab('users')} />
+        <Chip testID="tab-reports" label={t.admin.reports} selected={tab === 'reports'} onPress={() => setTab('reports')} />
         <Chip testID="tab-audit" label={t.admin.audit} selected={tab === 'audit'} onPress={() => setTab('audit')} />
         <Chip testID="tab-metrics" label={t.admin.metrics} selected={tab === 'metrics'} onPress={() => setTab('metrics')} />
         <Chip testID="tab-app" label={t.admin.app} selected={tab === 'app'} onPress={() => setTab('app')} />
       </View>
       {/* İstifadəçilər bölməsi gizlədilir, silinmir: tab dəyişəndə axtarış və nəticələr itməsin. */}
       <View style={tab === 'users' ? undefined : { display: 'none' }}><Users /></View>
-      {tab === 'audit' ? <Audit /> : tab === 'metrics' ? <Metrics /> : tab === 'app' ? <AppConfig /> : null}
+      {tab === 'reports' ? <Reports /> : tab === 'audit' ? <Audit /> : tab === 'metrics' ? <Metrics /> : tab === 'app' ? <AppConfig /> : null}
     </Screen>
   )
 }
@@ -118,6 +120,62 @@ function UserCard({ u, onChange }: { u: AdminUser; onChange: (u: AdminUser) => v
       )}
       <ErrorBox message={err} />
       {warn ? <P small style={{ color: colors.warn }}>{warn}</P> : null}
+    </Card>
+  )
+}
+
+/** Şikayətlər: şərh, nailiyyət və profil (Google Play istifadəçi məzmunu üçün işləyən moderasiya istəyir). */
+function Reports() {
+  const [status, setStatus] = useState<'open' | 'closed'>('open')
+  const q = useInfiniteQuery({
+    queryKey: ['admin-reports', status],
+    initialPageParam: undefined as number | undefined,
+    queryFn: ({ pageParam }) => api.adminReports({ status, before: pageParam }),
+    getNextPageParam: (last) => {
+      const xs = last?.reports ?? []
+      return xs.length === 50 ? xs[xs.length - 1]?.id : undefined
+    },
+  })
+  const reports = q.data?.pages.flatMap((p) => p?.reports ?? []) ?? []
+  return (
+    <View style={{ gap: space.md }}>
+      <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
+        <Chip testID="reports-open" label={t.admin.reportsOpen} selected={status === 'open'} onPress={() => setStatus('open')} />
+        <Chip testID="reports-closed" label={t.admin.reportsClosed} selected={status === 'closed'} onPress={() => setStatus('closed')} />
+      </View>
+      <P dim small>{t.admin.reportsNote}</P>
+      <ErrorBox message={q.error ? msg(q.error) : null} onRetry={q.error ? () => q.refetch() : undefined} />
+      {q.isLoading ? <Loading /> : reports.length === 0 ? (q.error ? null : (
+        <Empty icon="notebook" title={status === 'open' ? t.admin.reportsNone : t.admin.empty} action={t.system.checkAgain}
+          onAction={() => { void q.refetch() }} testID="admin-reports-empty" headingLevel={2} />
+      )) : reports.map((r) => <ReportCard key={r.id} r={r} onDone={() => q.refetch()} />)}
+      {q.hasNextPage && <Button variant="ghost" label={t.admin.more} loading={q.isFetchingNextPage} onPress={() => q.fetchNextPage()} />}
+    </View>
+  )
+}
+
+function ReportCard({ r, onDone }: { r: ModerationReport; onDone: () => Promise<unknown> }) {
+  const [busy, setBusy] = useState<ModerationAction | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+  const act = async (action: ModerationAction) => {
+    setBusy(action); setErr(null)
+    try { await api.adminModerate(r.id, action); await onDone() } catch (e) { setErr(msg(e)) } finally { setBusy(null) }
+  }
+  return (
+    <Card testID={`report-${r.id}`}>
+      <H level={2} look={3}>{t.abuse.reportTitle[r.kind]}: {t.abuse.reasons[r.reason]}</H>
+      <P small>{r.target.name} · № {r.target.no}</P>
+      {r.snapshot ? <P>{r.snapshot}</P> : null}
+      {r.note ? <P small dim>{t.admin.reportNote(r.note)}</P> : null}
+      <P small dim>{fmt(r.created_at)}{r.open_count > 1 ? ` · ${t.admin.reportCount(r.open_count)}` : ''}{r.hidden ? ` · ${t.admin.reportHidden}` : ''}</P>
+      {r.status !== 'open' ? <P small dim>{r.action ? t.admin.reportActions[r.action] ?? r.action : null}</P> : null}
+      <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap', marginTop: space.sm }}>
+        {moderationActions(r).map((a) => (
+          <Button key={a} small testID={`report-${r.id}-${a}`} variant={a === 'dismiss' || a === 'unhide' ? 'quiet' : 'danger'}
+            label={t.admin.reportActions[a]!} loading={busy === a} disabled={busy !== null && busy !== a} onPress={() => { void act(a) }} />
+        ))}
+      </View>
+      <ErrorBox message={err} />
     </Card>
   )
 }

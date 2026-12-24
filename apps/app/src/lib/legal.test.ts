@@ -6,8 +6,8 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { LEGAL_EMAIL, LEGAL_VERSION, t } from '../i18n/az'
-import { LEGAL_EN } from '../i18n/legal.en'
+import { LEGAL_EMAIL, LEGAL_VERSION, NOT_GOVERNMENT, t } from '../i18n/az'
+import { LEGAL_EN, NOT_GOVERNMENT_EN } from '../i18n/legal.en'
 import { COOLDOWN_MS, EVERY } from './ads'
 
 const root = join(__dirname, '..', '..', '..', '..')
@@ -59,9 +59,21 @@ describe('mətn kodla uyğundur (D-901, D-903, D-904)', () => {
     expect(terms).toContain(`ən azı ${COOLDOWN_MS / 60_000} dəqiqə`)
     expect(allText('privacy')).toContain('Google AdMob')
   })
+  it('reklam mətni şərtlidir: reklamsız mağaza yığımı üçün də doğrudur (Play, 2026-12-24)', () => {
+    for (const doc of ['terms', 'privacy'] as const) {
+      const ad = t.legal.docs[doc]!.sections.find(([h]) => h.startsWith('Reklam'))![1]
+      expect(ad, doc).toContain('reklam açıq olan versiya')
+    }
+  })
+  it('dövlət qurumu olmadığı və rəsmi mənbələr şərtlərdə yazılıb (Play tələbi)', () => {
+    const terms = allText('terms')
+    expect(terms).toContain(NOT_GOVERNMENT)
+    for (const url of ['https://e-qanun.az', 'https://www.dim.gov.az']) expect(terms).toContain(url)
+    expect(LEGAL_EN.docs.terms.sections.map(([, b]) => b).join(' ')).toContain(NOT_GOVERNMENT_EN)
+  })
   it('məlumat gedən hər xidmət məxfilik mətnində adla yazılıb (ADR 0018, 0020, 0021)', () => {
     const p = allText('privacy')
-    for (const name of ['Supabase', 'Cloudflare', 'GitHub', 'Resend', 'Gmail', 'Sentry', 'Have I Been Pwned', 'LiveKit', 'jsDelivr', 'Google AdMob']) expect(p, name).toContain(name)
+    for (const name of ['Supabase', 'Cloudflare', 'GitHub', 'Resend', 'Gmail', 'Sentry', 'Have I Been Pwned', 'LiveKit', 'jsDelivr', 'Google AdMob', 'Google ML Kit']) expect(p, name).toContain(name)
     // Səsli dərs saytına ad və tələbə nömrəsi gedir (su nişanı): `public/lesson/redeem`.
     expect(p).toMatch(/adınız və tələbə nömrəniz dərsin üzərində su nişanı/)
   })
@@ -91,7 +103,7 @@ describe('mətn kodla uyğundur (D-901, D-903, D-904)', () => {
 describe('ingiliscə tərcümə azərbaycanca mətnlə uyğundur', () => {
   const nums = (s: string) => (s.match(/\d+/g) ?? []).sort()
   const urls = (s: string) => (s.match(/https:\/\/[^\s,]+|\/account-delete|[\w.]+@[\w.]+\w/g) ?? []).map((u) => u.replace(/\.$/, '')).sort()
-  const NAMES = ['Supabase', 'Cloudflare', 'GitHub', 'Resend', 'Gmail', 'SMS', 'Sentry', 'Have I Been Pwned', 'LiveKit', 'jsDelivr', 'AdMob', 'SDK', 'IMEI', 'QR', 'PG', 'Google Play', 'App Store', 'Karyeram Accademy']
+  const NAMES = ['Supabase', 'Cloudflare', 'GitHub', 'Resend', 'Gmail', 'SMS', 'Sentry', 'Have I Been Pwned', 'LiveKit', 'jsDelivr', 'AdMob', 'ML Kit', 'SDK', 'IMEI', 'QR', 'PG', 'Google Play', 'App Store', 'Karyeram Accademy']
   for (const doc of ['terms', 'privacy'] as const) {
     it(`${doc}: bölmələr, rəqəmlər, ünvanlar və xidmət adları eynidir`, () => {
       const az = t.legal.docs[doc]!.sections, en = LEGAL_EN.docs[doc].sections

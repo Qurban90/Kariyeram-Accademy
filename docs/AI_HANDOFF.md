@@ -33,8 +33,8 @@ Budaq `karyeram/mixed-topics` (yayım auditinin düzəlişləri `karyeram/audit-
 - **Çoxfənli qarışıq test:** `/mix` (Təkrar və fənn otağından). `session/start` `subject`-siz və `mode: mixed` ilə; migrasiya `20261222000001`. Eyni migrasiya PostgREST-in 1000 sətir həddini də aradan qaldırır: bütöv Qanunvericilik (2181) və İnformatika (1199) testində sualların bir hissəsi heç vaxt düşmürdü (`candidates_json`).
 - **Səsli dərslər:** 15 dərs (`voiced_lessons`) karyeram-ders saytından WebView-da açılır; birdəfəlik bilet `lesson/ticket` → sayt `public/lesson/redeem`; migrasiya `20261222000002`. Saytın kodu repoda deyil: `KARYERAM ACC/Karyeram_Sayt/` (`worker.js`, `/api/app-enter`), `npx wrangler deploy` ilə.
 - **Deploy sırası:** server (`deploy-backend`) → dərs saytı → veb → APK. Əks sırada dərs "server xətası" verir.
-- **Şərtlərin yeni versiyası 2026-12-24 yazılıb, yayımlanmayıb** (migrasiya `20261224000001`): server və veb birlikdə deploy olunmalıdır. `SENTRY_DSN` yalnız bundan sonra təyin edilir. PostHog, Honeybadger və Google/Apple girişi mətndə yoxdur: qoşulsa, yeni versiya lazımdır.
-- **İngiliscə hüquqi mətn (2026-12-24, yayımlanmayıb):** `/legal/privacy-en` və `/legal/terms-en`, mənbə `apps/app/src/i18n/legal.en.ts`, surət `docs/legal/*.en.md`. Əsas mətn azərbaycancadır: orada cümlə dəyişəndə ingiliscəni də dəyiş (`legal.test.ts` rəqəmləri, ünvanları və xidmət adlarını tutuşdurur). Google Play-ə məxfilik ünvanı kimi ingiliscə səhifə verilə bilər. `/account-delete` yalnız azərbaycancadır. Açıq qalan: AdMob razılığını sonradan dəyişmək üçün düymə yoxdur (Google UMP "privacy options"; razılıq tələb olunan ölkələr üçün).
+- **Şərtlərin 2026-12-24 versiyası 2026-12-24-də yayımlanıb** (server #15, veb #13). **2026-12-25 versiyası yazılıb, yayımlanmayıb** (migrasiya `20261225000001`): server və veb birlikdə deploy olunmalıdır. `SENTRY_DSN` yalnız bundan sonra təyin edilir. PostHog, Honeybadger və Google/Apple girişi mətndə yoxdur: qoşulsa, yeni versiya lazımdır.
+- **İngiliscə hüquqi mətn (2026-12-24-də yayımlanıb):** `/legal/privacy-en` və `/legal/terms-en`, mənbə `apps/app/src/i18n/legal.en.ts`, surət `docs/legal/*.en.md`. Əsas mətn azərbaycancadır: orada cümlə dəyişəndə ingiliscəni də dəyiş (`legal.test.ts` rəqəmləri, ünvanları və xidmət adlarını tutuşdurur). Google Play-ə məxfilik ünvanı kimi ingiliscə səhifə verilə bilər. `/account-delete` yalnız azərbaycancadır. Açıq qalan: AdMob razılığını sonradan dəyişmək üçün düymə yoxdur (Google UMP "privacy options"; razılıq tələb olunan ölkələr üçün).
 - **Şərtlər 2026-12-20-də yenilənib:** köhnə hesab ilk testdə və ya dərsdə razılıq ekranına düşür. Bu, gözlənilən davranışdır.
 - Yoxlanmayıb: `test:int` (Docker yoxdur). ElevenLabs səslərinin kommersiya hüququ və dərslərdəki 3 GPL/GFDL şəkil sahibdən cavab gözləyir.
 
@@ -208,3 +208,13 @@ Mənbə sahibin Google Drive qovluğudur (fənlər üzrə alt qovluqlar). 2026-1
 - Server: `supabase/functions/_shared/handlers.ts` (API), `router.ts`, `live.ts`, `staff.ts`, `admin.ts`; `supabase/migrations/`.
 - Deploy: `.github/workflows/`, `.github/scripts/`, `supabase/prod/base.sql`, `docs/DEPLOYMENT.md`.
 - Sahibin addımları: `docs/MANAGER.md`.
+
+## Google Play qaydalarına uyğunlaşma (2026-12-24)
+
+Play tələblərinin yoxlanmasından sonra edilib, `main`-də deyil. Mağaza yığımı #14 (versionCode 14, `d24a0fd`) yalnız daxili test (Internal testing) üçündür; qapalı testə bu dəyişikliklərlə yığılan fayl gedir.
+- **Canlı dərsin çatı gizlidir** (`config.liveChat`, sahibin qərarı): çatda şikayət və bloklama yoxdur. Açmaq üçün əvvəl onlar yazılmalıdır. Server marşrutu qalır.
+- **Reklam icazələri** reklamsız yığımda manifestdən çıxarılır (`app.config.js`, `EXPO_PUBLIC_ADS=1` olanda qayıdır). **Ekran paylaşma servisi** çıxarılır (`plugins/withoutScreenShareService.js`).
+- **Admin otağı → Şikayətlər:** `admin/moderation/list` və `act` üçün ekran. Admin iki mərhələli qoruma (aal2) ilə girməlidir.
+- **"Dövlət qurumu deyil" qeydi** (`NOT_GOVERNMENT`): Ayarlar → Tətbiq haqqında və şərtlər.
+- **Hüquqi versiya 2026-12-25:** reklam cümləsi şərtlidir, Google ML Kit (QR) yazılıb. Sıra: server → veb → APK.
+- Yoxlanmayıb: real telefon (canlı dərs servis çıxarılandan sonra, QR skaner), birləşmiş AAB manifesti, inteqrasiya və tam E2E.

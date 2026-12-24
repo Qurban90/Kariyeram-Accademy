@@ -17,7 +17,7 @@ vi.mock('expo-crypto', () => ({ randomUUID: () => '11111111-2222-4333-8444-55555
 // auth.tsx supabase klientini yaradır: hook testdə çağırılmır, yalnız modul yüklənir.
 vi.mock('./auth', () => ({ useAuth: () => ({ session: null, profile: null }) }))
 
-import {
+import { moderationActions,
   checkCommentBody, feedLikeState, invalidationKeys, likeBegin, likeMutationOptions, likeSettle, markNotificationsRead, newClientId, nextPageParam,
   optimisticLike, readNotificationsMutationOptions, relationActions, setFeedLike, social, socialKeys, unreadAfterRead,
   SUMMARY_POLL, summaryAllowed, summaryPollAfter, summaryPollOnForeground, summaryRefreshOnForeground,
@@ -471,5 +471,19 @@ describe('tab nişanı sorğusu: nə vaxt işləyir və nə vaxt dayanır (saf)'
     expect(SUMMARY_POLL.staleMs).toBeLessThan(SUMMARY_POLL.intervalMs)
     // Bir saatda ön planda interval ilə ən çox 12 sorğu (əvvəl 60).
     expect(3_600_000 / SUMMARY_POLL.intervalMs).toBe(12)
+  })
+})
+
+describe('moderasiya əməlləri (admin_moderation_act)', () => {
+  const target = { user_id: 'u', no: 1, name: 'A', username: 'a', avatar_url: 'https://x/y.jpg' }
+  it('açıq şərh və nailiyyət gizlədilə bilər, profil yox', () => {
+    expect(moderationActions({ kind: 'comment', status: 'open', hidden: false, target })).toEqual(['hide', 'dismiss'])
+    expect(moderationActions({ kind: 'profile', status: 'open', hidden: null, target })).toEqual(['clear_avatar', 'reset_username', 'reset_name', 'dismiss'])
+    expect(moderationActions({ kind: 'profile', status: 'open', target: { ...target, username: null, avatar_url: null } })).toEqual(['reset_name', 'dismiss'])
+  })
+  it('baxılmış şikayətdə yalnız gizli məzmun qaytarılır', () => {
+    expect(moderationActions({ kind: 'event', status: 'actioned', hidden: true, target })).toEqual(['unhide'])
+    expect(moderationActions({ kind: 'event', status: 'dismissed', hidden: false, target })).toEqual([])
+    expect(moderationActions({ kind: 'profile', status: 'actioned', hidden: null, target })).toEqual([])
   })
 })
