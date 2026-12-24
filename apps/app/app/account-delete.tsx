@@ -67,6 +67,10 @@ export default function AccountDelete() {
         </Group>
       </Section>
 
+      <Section title={t.delPage.enTitle}>
+        <P testID="delpage-en">{t.delPage.en}</P>
+      </Section>
+
       {supportEmail ? (
         <View style={s.contactBox}>
           <P dim small>{t.delPage.contact}</P>

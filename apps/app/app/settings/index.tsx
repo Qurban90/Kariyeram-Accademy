@@ -1,10 +1,10 @@
 /** Ayarlar: hesab, bildirişlər, məxfilik, müəllim alətləri və bələdçi turu bölmələri. */
 import { router } from 'expo-router'
 import { useRef, useState } from 'react'
-import { ActivityIndicator } from 'react-native'
+import { ActivityIndicator, Linking } from 'react-native'
 import { ErrorBox, Group, ListRow, P, Screen, Section, usePalette } from '../../src/components/ui'
 import { config } from '../../src/config'
-import { NOT_GOVERNMENT, t } from '../../src/i18n/az'
+import { NOT_GOVERNMENT, OFFICIAL_LINKS, t } from '../../src/i18n/az'
 import { useAuth } from '../../src/lib/auth'
 import { useSettings } from '../../src/lib/settings'
 import { requestTourReplay } from '../../src/lib/tour'
@@ -127,6 +127,10 @@ export default function Settings() {
           <ListRow testID="settings-privacy-policy" icon="file" title={t.legal.privacy} onPress={() => router.push('/legal/privacy')} />
         </Group>
         <P dim small testID="not-government">{NOT_GOVERNMENT}</P>
+        <Group>
+          <ListRow testID="official-law" icon="book" title={t.settings.lawSource} sub="e-qanun.az" onPress={() => { void Linking.openURL(OFFICIAL_LINKS.law).catch(() => {}) }} />
+          <ListRow testID="official-exam" icon="book" title={t.settings.examSource} sub="dim.gov.az" onPress={() => { void Linking.openURL(OFFICIAL_LINKS.exam).catch(() => {}) }} />
+        </Group>
       </Section>
 
       <P dim small>{t.settings.version(config.appVersion)}</P>

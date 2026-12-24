@@ -87,6 +87,14 @@ describe('mətn kodla uyğundur (D-901, D-903, D-904)', () => {
     expect(app.expo.android.permissions.join(' ')).not.toMatch(/LOCATION|CONTACTS/)
     expect(allText('privacy')).toContain('məkan və kontakt icazələrini istəmir')
   })
+  it('məxfilik mətni tətbiqin və Play-dəki tərtibatçının adını deyir, hesab silmə səhifəsi də (Play tələbi)', () => {
+    for (const s of [allText('privacy'), LEGAL_EN.docs.privacy.sections[0]![1], t.delPage.lead, t.delPage.en]) {
+      expect(s).toContain('Karyeram Accademy')
+      expect(s).toContain('Qurban Huseynzada')
+    }
+    // Səhifədəki addımların düymə adları Hesab ekranındakı ilə eynidir.
+    for (const s of [t.delPage.steps.join(' '), t.delPage.en]) { expect(s).toContain(t.profile.deleteBtn); expect(s).toContain('SİL') }
+  })
   it('operator və e-poçt hər iki sənəddə var', () => {
     for (const doc of ['terms', 'privacy'] as const) {
       expect(allText(doc)).toMatch(/Qurban (Hüseynzadə|Huseynzade)/)

@@ -439,9 +439,12 @@ describe('bənd 10, 11, 14 · süni intellekt, XSS, SQL yeridilməsi', () => {
     expect(appSrc.filter((f) => html.test(readFileSync(f, 'utf8'))).map(rel)).toEqual([])
     const web = appSrc.filter((f) => /from 'react-native-webview'/.test(readFileSync(f, 'utf8'))).map(rel)
     expect(web).toEqual(['apps/app/src/components/LessonView.native.tsx'])
-    // İstifadəçi mətnindən keçid açılmır: yeganə Linking çağırışı sabit telefon nömrəsidir.
+    // İstifadəçi mətnindən keçid açılmır: Linking yalnız sabit telefon nömrəsini və iki sabit rəsmi ünvanı açır.
     const links = appSrc.flatMap((f) => [...readFileSync(f, 'utf8').matchAll(/Linking\.openURL\(([^)]*)\)/g)].map((m) => m[1]!))
-    expect(links.every((l) => /^`tel:\$\{config\.contactPhone\}`$/.test(l) || /^['"`](https:|mailto:|tel:)/.test(l) || /config\.|legal|SUPPORT|url\b/i.test(l)), links.join(' | ')).toBe(true)
+    // OFFICIAL_LINKS kodda yazılmış iki sabit https ünvanıdır: dəyərləri də burada bərkidilir.
+    const az = readFileSync(join(ROOT, 'apps/app/src/i18n/az.ts'), 'utf8')
+    expect(az).toContain("export const OFFICIAL_LINKS = { law: 'https://e-qanun.az', exam: 'https://www.dim.gov.az' }")
+    expect(links.every((l) => /^OFFICIAL_LINKS\.(law|exam)$/.test(l) || /^`tel:\$\{config\.contactPhone\}`$/.test(l) || /^['"`](https:|mailto:|tel:)/.test(l) || /config\.|legal|SUPPORT|url\b/i.test(l)), links.join(' | ')).toBe(true)
   })
 
   it('bənd 11: e-poçt şablonlarında yalnız kod dəyişəni var (istifadəçi mətni yoxdur)', () => {
