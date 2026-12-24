@@ -9,7 +9,7 @@ import { t } from '../src/i18n/az'
 import { api, type BoardRow } from '../src/lib/api'
 import { useAuth } from '../src/lib/auth'
 import { errorMessage } from '../src/lib/errorMsg'
-import { useSubjects } from '../src/lib/queries'
+import { useSubjects, useTopics } from '../src/lib/queries'
 import { colors, font, radius, space } from '../src/theme'
 
 const PODIUM = [colors.gold, colors.silver, colors.bronze]
@@ -17,6 +17,9 @@ const PODIUM = [colors.gold, colors.silver, colors.bronze]
 export default function Board() {
   const { profile } = useAuth()
   const subjects = useSubjects()
+  const topics = useTopics()
+  // Mövzusu olmayan fənn süzgəcdə göstərilmir (Fənlər ekranı ilə eyni qayda).
+  const open = new Set((topics.data ?? []).map((x) => x.subject_id))
   const [subject, setSubject] = useState<string | null>(null)
   const q = useQuery({ queryKey: ['board', subject], queryFn: () => api.board(subject ?? undefined) })
   // Gözlənilməz formalı cavabda (siyahı sahəsi yoxdur) ekran çökməsin (D-304).
@@ -30,7 +33,7 @@ export default function Board() {
       </View>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
         <Chip label={t.board.all} selected={subject === null} onPress={() => setSubject(null)} />
-        {(subjects.data ?? []).map((s) => <Chip key={s.id} label={s.name} selected={subject === s.id} onPress={() => setSubject(s.id)} />)}
+        {(subjects.data ?? []).filter((s) => open.size === 0 || open.has(s.id)).map((s) => <Chip key={s.id} label={s.name} selected={subject === s.id} onPress={() => setSubject(s.id)} />)}
       </View>
       {q.isLoading && <Loading />}
       <ErrorBox message={q.error ? errorMessage(q.error) : null} onRetry={() => q.refetch()} />

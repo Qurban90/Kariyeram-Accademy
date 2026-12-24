@@ -22,7 +22,11 @@ export default function Subjects() {
   useFocusRefresh([['progress']])
 
   const band = <Text testID="bank-note" style={st.lead}>{t.map.lead}</Text>
-  if (subjects.isLoading || progress.isLoading) return <Screen tab avatar title={t.subjects.title} band={band}><Loading /></Screen>
+  if (subjects.isLoading || progress.isLoading || topics.isLoading) return <Screen tab avatar title={t.subjects.title} band={band}><Loading /></Screen>
+
+  // Mövzusu olmayan fənn göstərilmir (yarımçıq görünməsin); məzmun yüklənəndə özü qayıdır. Mövzular yüklənməyibsə, hamısı görünür.
+  const open = new Set((topics.data ?? []).map((x) => x.subject_id))
+  const shown = (subjects.data ?? []).filter((s) => open.size === 0 || open.has(s.id))
 
   // Axtarış baş barmağın çatdığı yerdədir (altda); toxunanda ayrıca axtarış ekranı açılır.
   const dock = (
@@ -39,7 +43,7 @@ export default function Subjects() {
     <Screen tab avatar collapse title={t.subjects.title} band={band} dock={dock}>
       <ErrorBox message={subjects.error ? (subjects.error as Error).message : progress.error ? (progress.error as Error).message : null}
         onRetry={() => { void subjects.refetch(); void progress.refetch() }} />
-      {(subjects.data ?? []).map((s, i) => {
+      {shown.map((s, i) => {
         const nodes = pathOf((topics.data ?? []).filter((x) => x.subject_id === s.id), progress.data ?? [])
         const has = nodes.length > 0
         const mastered = nodes.filter((n) => n.level === 3).length

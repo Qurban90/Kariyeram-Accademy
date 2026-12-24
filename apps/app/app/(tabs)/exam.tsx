@@ -1,5 +1,5 @@
 /**
- * Sınaq tabı (ADR 0013): DİM formatında vaxtlı sınaq (imtahan rejimi: düzgün cavablar sonda) və keçmiş sınaqlar.
+ * Sınaq tabı (ADR 0013): vaxtlı sınaq (imtahan rejimi: düzgün cavablar sonda) və keçmiş sınaqlar.
  * Faiz və bal burada göstərilmir (ADR 0019): hazırlıq Profildə, sınağın nəticəsi sətrə toxunanda açılır.
  */
 import { useMemo, useState } from 'react'
