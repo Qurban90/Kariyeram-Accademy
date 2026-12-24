@@ -63,7 +63,8 @@
 | `live/settings` | `session, onlyHostAudio?, chatEnabled?` | `{onlyHostAudio, chatEnabled, silenced}` | Rejim açılanda danışanlar susdurulur |
 | `live/ban` | `session, target` | `{ok}` | Otaqdan çıxarılır |
 | `live/state` | `session, state: live\|ended\|cancelled` | `{state, room: closed\|pending\|skipped}` | Bitəndə LiveKit otağı silinir |
-| `live/chat` | `session, body: 1..500` | `{id}` | 10 saniyədə 5 mesaj |
+| `live/chat` | `session, body: 1..500` | `{id}` | 10 saniyədə 5 mesaj. `app_config.live_chat_enabled` defolt `false`: hamıya `chat_disabled` |
+| `live/person` | `session, target` | `{no, name}` | Şikayət üçün; hər ikisi dərsin iştirakçısı olmalıdır |
 | `live/attendance` | `session` | `{rows[]}` | Yalnız host |
 | `admin/users/find` | `query: 1..120` | `{users[]: id, student_no, display_name, role, suspended_until, suspension_reason, email (maskalı), phone (maskalı)}` | Yalnız admin; tələbə №, telefonun son ≥5 rəqəmi, dəqiq e-poçt və ya ad parçası; ən çox 20 |
 | `admin/users/suspend` | `user, hours: 1..87600, reason: 3..300` | `{ok, until, authBan}` | DB + GoTrue qadağası; adminə və özünə tətbiq olunmur; audit |

@@ -9,8 +9,9 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { FlatList, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native'
 import { Text } from '../../src/components/Text'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import { ReportSheet } from '../../src/components/ReportSheet'
 import { edgesBelowBanner, useTopInsetTaken } from '../../src/components/topInset'
-import { Button, ErrorBox, HoldButton, Icon, Loading, P, Sheet, type IconName } from '../../src/components/ui'
+import { Button, ErrorBox, Group, HoldButton, Icon, ListRow, Loading, P, Sheet, type IconName } from '../../src/components/ui'
 import { config } from '../../src/config'
 import { t } from '../../src/i18n/az'
 import { deskCount, initials, isHostRole, seatMap } from '../../src/live/model'
@@ -45,6 +46,10 @@ export default function LiveRoom() {
   const [panel, setPanel] = useState<'none' | 'chat' | 'host'>('none')
   const [onlyHost, setOnlyHost] = useState(true)
   const [chatOn, setChatOn] = useState(true)
+  // Şikayət: əvvəl iştirakçı seçilir, nömrəsi serverdən gəlir, sonra ümumi şikayət vərəqi açılır.
+  const [reportPick, setReportPick] = useState(false)
+  const [reportWho, setReportWho] = useState<{ no: number; name: string } | null>(null)
+  const [reportOpen, setReportOpen] = useState(false)
 
   const info = useQuery({
     queryKey: ['live-session', id],
@@ -119,6 +124,11 @@ export default function LiveRoom() {
   const act = async (f: () => Promise<unknown>) => {
     setErr(null)
     try { await f() } catch (e) { setErr(errorMessage(e)) }
+  }
+
+  const pickReport = async (target: string) => {
+    setReportPick(false)
+    await act(async () => { setReportWho(await api.person(id, target)); setReportOpen(true) })
   }
 
   const toggleHand = () => act(async () => {
@@ -238,8 +248,31 @@ export default function LiveRoom() {
         {!amHost && <Ctl testID="ctl-hand" icon="hand" label={hand ? t.live.lower : t.live.raise} on={hand} onPress={toggleHand} />}
         {config.liveChat && <Ctl testID="ctl-chat" icon="chat" label={t.live.chat} on={panel === 'chat'} onPress={() => setPanel(panel === 'chat' ? 'none' : 'chat')} />}
         {amHost && <Ctl testID="ctl-host" icon="sliders" label={t.live.host} on={panel === 'host'} onPress={() => setPanel(panel === 'host' ? 'none' : 'host')} badge={(hands.data ?? []).length} />}
+        <Ctl testID="ctl-report" icon="flag" label={t.live.report} onPress={() => setReportPick(true)} />
         <Ctl testID="ctl-leave" icon="exit" label={t.live.leave} danger onPress={leave} />
       </View>
+
+      <Sheet testID="live-report-pick" visible={reportPick} title={t.live.reportTitle} onClose={() => setReportPick(false)}>
+        {peers.some((p) => !p.isLocal) ? (
+          <>
+            <P dim small>{t.live.reportLead}</P>
+            <Group>
+              {peers.filter((p) => !p.isLocal).map((p) => (
+                <ListRow key={p.identity} testID={`live-report-${p.identity}`} title={p.name} sub={isHostRole(p.role) ? t.live.host : p.seat ? t.live.seat(p.seat) : undefined}
+                  onPress={() => { void pickReport(p.identity) }} />
+              ))}
+            </Group>
+          </>
+        ) : <P dim>{t.live.reportNone}</P>}
+        <Button variant="quiet" label={t.common.cancel} onPress={() => setReportPick(false)} />
+      </Sheet>
+      {reportWho ? (
+        <ReportSheet visible={reportOpen} target={{
+          kind: 'profile', target: reportWho.no, name: reportWho.name,
+          // Şikayətdən sonra bloklamaq da olur: vərəqə yalnız nömrə və ad lazımdır.
+          card: { no: reportWho.no, name: reportWho.name, username: null, avatar_url: null, premium: false, role: null, private: false },
+        }} onClose={() => setReportOpen(false)} onReported={() => {}} />
+      ) : null}
     </SafeAreaView>
   )
 }

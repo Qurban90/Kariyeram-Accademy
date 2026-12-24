@@ -212,9 +212,11 @@ Mənbə sahibin Google Drive qovluğudur (fənlər üzrə alt qovluqlar). 2026-1
 ## Google Play qaydalarına uyğunlaşma (2026-12-24)
 
 Play tələblərinin yoxlanmasından sonra edilib, `main`-də deyil. Mağaza yığımı #14 (versionCode 14, `d24a0fd`) yalnız daxili test (Internal testing) üçündür; qapalı testə bu dəyişikliklərlə yığılan fayl gedir.
-- **Canlı dərsin çatı gizlidir** (`config.liveChat`, sahibin qərarı): çatda şikayət və bloklama yoxdur. Açmaq üçün əvvəl onlar yazılmalıdır. Server marşrutu qalır.
+- **Canlı dərsin çatı gizlidir** (`config.liveChat`, sahibin qərarı): çatda şikayət və bloklama yoxdur. Serverdə də bağlıdır (`app_config.live_chat_enabled`, defolt `false`; migrasiya `20261225000002`), köhnə APK da yaza bilmir. Açmaq üçün əvvəl mesajdan şikayət yazılmalıdır.
+- **Canlı dərsdən şikayət:** "Şikayət" düyməsi → iştirakçı siyahısı → ümumi şikayət vərəqi və bloklama (`live/person`).
+- **Mövzusu olmayan fənn** (Məntiq, Dünyagörüşü) Fənlərdə və reytinq süzgəcində göstərilmir; mövzu əlavə olunanda özü görünür. "DİM tipli / DİM formatında" sözləri tətbiqdən çıxarılıb.
 - **Reklam icazələri** reklamsız yığımda manifestdən çıxarılır (`app.config.js`, `EXPO_PUBLIC_ADS=1` olanda qayıdır). **Ekran paylaşma servisi** çıxarılır (`plugins/withoutScreenShareService.js`).
 - **Admin otağı → Şikayətlər:** `admin/moderation/list` və `act` üçün ekran. Admin iki mərhələli qoruma (aal2) ilə girməlidir.
 - **"Dövlət qurumu deyil" qeydi** (`NOT_GOVERNMENT`): Ayarlar → Tətbiq haqqında və şərtlər.
-- **Hüquqi versiya 2026-12-25:** reklam cümləsi şərtlidir, Google ML Kit (QR) yazılıb. Sıra: server → veb → APK.
+- **Hüquqi versiya 2026-12-25:** reklam cümləsi şərtlidir, Google ML Kit (QR) yazılıb. Sıra: veb → server → APK (razılıq serverdəki cari versiya ilə yazılır: server əvvəl getsə, köhnə mətnə baxan adama yeni versiya yazılar).
 - Yoxlanmayıb: real telefon (canlı dərs servis çıxarılandan sonra, QR skaner), birləşmiş AAB manifesti, inteqrasiya və tam E2E.

@@ -247,7 +247,11 @@ describe('e-poçt OTP, kodla abunə, canlı dərs, ixrac və silmə', () => {
     expect(g.status, JSON.stringify(g.json)).toBe(200)
     const st = await api(teacher.token, 'live/settings', { session, onlyHostAudio: true })
     expect(st.json.silenced).toBe(1)
+    // Çat birinci versiyada serverdə bağlıdır (app_config.live_chat_enabled).
+    expect((await api(student.token, 'live/chat', { session, body: 'Müəllim, sualım var' })).status).not.toBe(200)
+    sql('update public.app_config set live_chat_enabled = true')
     expect((await api(student.token, 'live/chat', { session, body: 'Müəllim, sualım var' })).status).toBe(200)
+    sql('update public.app_config set live_chat_enabled = false')
     const chat = await http(`/rest/v1/live_chat?session_id=eq.${session}&select=body`, { method: 'GET', token: student.token })
     expect(chat.json).toEqual([{ body: 'Müəllim, sualım var' }])
     expect((await api(teacher.token, 'live/state', { session, state: 'live' })).json.state).toBe('live')

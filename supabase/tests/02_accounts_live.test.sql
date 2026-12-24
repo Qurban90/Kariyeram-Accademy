@@ -122,6 +122,9 @@ do $$
 declare a uuid := '00000000-0000-0000-0000-0000000000a1'; c uuid := '00000000-0000-0000-0000-0000000000c1';
         d uuid := '00000000-0000-0000-0000-0000000000d1'; s uuid := current_setting('test.sess')::uuid; r jsonb;
 begin
+  perform tests.ok(public.live_chat_post(a, s, 'salam')->>'error' = 'chat_disabled' and public.live_chat_post(c, s, 'salam')->>'error' = 'chat_disabled'
+                   and not exists (select 1 from public.live_chat where session_id = s), 'çat defolt bağlıdır: tələbə də, host da yaza bilmir');
+  update public.app_config set live_chat_enabled = true;
   for i in 1..5 loop r := public.live_chat_post(a, s, 'Sual ' || i); end loop;
   perform tests.ok(r ? 'id', 'chat mesajı yazıldı');
   perform tests.ok(public.live_chat_post(a, s, 'Altıncı')->>'error' = 'rate_limited', '10 saniyədə 5-dən çox mesaj olmaz');
@@ -130,6 +133,23 @@ begin
   perform public.live_settings(c, s, null, false);
   perform tests.ok(public.live_chat_post(a, s, 'x')->>'error' in ('chat_disabled', 'rate_limited'), 'chat bağlıdır');
   perform tests.ok(public.live_chat_post(c, s, 'Host yaza bilir') ? 'id', 'host chat bağlı olanda da yazır');
+  update public.app_config set live_chat_enabled = false;
+end $$;
+
+-- ============ 5b. Canlı dərsdən şikayət: iştirakçının nömrəsi ============
+do $$
+declare a uuid := '00000000-0000-0000-0000-0000000000a1'; b uuid := '00000000-0000-0000-0000-0000000000b1';
+        c uuid := '00000000-0000-0000-0000-0000000000c1'; d uuid := '00000000-0000-0000-0000-0000000000d1';
+        s uuid := current_setting('test.sess')::uuid; r jsonb;
+begin
+  r := public.live_person(a, s, b);
+  perform tests.ok((r->>'no')::bigint = (select student_no from public.profiles where id = b) and r->>'name' like 'Tələbə %', 'iştirakçı digər iştirakçının nömrəsini alır');
+  perform tests.ok((public.live_person(a, s, c)->>'no')::bigint = (select student_no from public.profiles where id = c), 'aparıcıdan da şikayət etmək olur');
+  perform tests.ok(public.live_person(d, s, a)->>'error' = 'not_participant', 'dərsdə olmayan nömrə ala bilmir');
+  perform tests.ok(public.live_person(a, s, d)->>'error' = 'not_found', 'dərsə qoşulmamış hədəf tapılmır');
+  perform tests.ok(public.live_person(a, s, a)->>'error' = 'self_target', 'özünə baxmaq olmur');
+  perform tests.ok(not has_function_privilege('authenticated', 'public.live_person(uuid, uuid, uuid)', 'execute')
+                   and not has_function_privilege('anon', 'public.live_person(uuid, uuid, uuid)', 'execute'), 'live_person yalnız serverdən çağırılır');
 end $$;
 
 -- ============ 6. Bloklama, webhook, vəziyyət, davamiyyət ============

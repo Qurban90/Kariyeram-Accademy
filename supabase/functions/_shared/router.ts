@@ -242,6 +242,7 @@ export const routes: Record<string, Handler> = {
   'live/ban': (c, b) => live.ban(c.db, c.live, c.userId, uuid(b, 'session'), uuid(b, 'target')),
   'live/state': (c, b) => live.setState(c.db, c.live, c.userId, uuid(b, 'session'), oneOf(b, 'state', ['live', 'ended', 'cancelled'])!),
   'live/chat': (c, b) => live.chat(c.db, c.userId, uuid(b, 'session'), str(b, 'body', 1, 500)!),
+  'live/person': (c, b) => live.person(c.db, c.userId, uuid(b, 'session'), uuid(b, 'target')),
   'live/attendance': (c, b) => live.attendance(c.db, c.userId, uuid(b, 'session')),
 }
 

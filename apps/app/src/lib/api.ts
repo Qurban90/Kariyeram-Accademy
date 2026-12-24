@@ -350,6 +350,7 @@ export const api = {
   setRole: (session: string, target: string, role: 'speaker' | 'audience' | 'cohost') => call('live/role', { session, target, role }),
   settings: (session: string, s: { onlyHostAudio?: boolean; chatEnabled?: boolean }) =>
     call<{ onlyHostAudio: boolean; chatEnabled: boolean; silenced: number }>('live/settings', { session, ...s }),
+  person: (session: string, target: string) => call<{ no: number; name: string }>('live/person', { session, target }),
   ban: (session: string, target: string) => call('live/ban', { session, target }),
   setState: (session: string, state: 'live' | 'ended' | 'cancelled') => call<{ state: string }>('live/state', { session, state }),
   chat: (session: string, body: string) => call<{ id: number }>('live/chat', { session, body }),

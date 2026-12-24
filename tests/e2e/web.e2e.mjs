@@ -417,8 +417,9 @@ try {
     await tid('ctl-hand').click()
     await page.waitForTimeout(800)
     expect(sql(`select count(*) from public.live_hands where session_id = '${liveId}' and resolved_at is null`) === '1', 'əl qaldırılmadı')
-    // Çat birinci buraxılışda gizlidir (`config.liveChat`); EXPO_PUBLIC_LIVE_CHAT=on ilə yığılanda (e2e-full.yml) yoxlanır.
+    // Çat birinci buraxılışda gizlidir (`config.liveChat`); EXPO_PUBLIC_LIVE_CHAT=on ilə yığılanda yoxlanır.
     if (await tid('ctl-chat').count() === 0) { await shot('10-oxu-zali'); return }
+    sql('update public.app_config set live_chat_enabled = true')
     await tid('ctl-chat').click()
     await tid('chat-input').fill('Salam, sual verə bilərəm?')
     await tid('chat-send').click()
