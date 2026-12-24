@@ -173,7 +173,7 @@ export const routes: Record<string, Handler> = {
     p_maintenance: bool(b, 'maintenance', true) ?? null, p_message: typeof b.message === 'string' ? str(b, 'message', 0, 500)! : null,
     p_staff_mfa: bool(b, 'staffMfaRequired', true) ?? null,
   })),
-  // Dalğa 3 · moderasiya (S5): admin + aal2 (mfaGate); UI bu dalğada yoxdur.
+  // Dalğa 3 · moderasiya (S5): admin + aal2 (mfaGate); ekran: Admin otağı → Şikayətlər.
   'admin/moderation/list': (c, b) => adminOps.moderationList(c.db, c.avatars, c.userId, oneOf(b, 'status', ['open', 'closed'], true),
     int(b, 'before', 1, Number.MAX_SAFE_INTEGER, true)),
   'admin/moderation/act': (c, b) => adminOps.moderationAct(c.db, c.avatars, c.userId, id(b, 'report'), oneOf(b, 'action', adminOps.MODERATION_ACTIONS)!, c.log),

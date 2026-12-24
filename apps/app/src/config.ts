@@ -16,6 +16,11 @@ export const config = {
   authEmail: methods.includes('email') || !methods.includes('phone'),
   /** Google/Apple düymələri: hələ yalnız "tezliklə" deyir. Mağaza yığımında "off" (işləməyən düymə rədd səbəbidir). */
   socialLogin: process.env.EXPO_PUBLIC_SOCIAL_LOGIN !== 'off',
+  /**
+   * Canlı dərsin yazışması (çat). Birinci buraxılışda gizlidir (sahibin qərarı 2026-12-24): çatda şikayət və bloklama yoxdur,
+   * Google Play isə istifadəçi məzmunu üçün bunu tələb edir. "on" yalnız sınaq üçündür.
+   */
+  liveChat: process.env.EXPO_PUBLIC_LIVE_CHAT === 'on',
   /** app.json "version": serverə x-app-version başlığı ilə gedir (minimum versiya yoxlaması). */
   appVersion: Constants.expoConfig?.version ?? '0.0.0',
   /** Sorğu vaxt limiti (ms). */

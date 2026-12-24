@@ -11,6 +11,7 @@ import { Text } from '../../src/components/Text'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { edgesBelowBanner, useTopInsetTaken } from '../../src/components/topInset'
 import { Button, ErrorBox, HoldButton, Icon, Loading, P, Sheet, type IconName } from '../../src/components/ui'
+import { config } from '../../src/config'
 import { t } from '../../src/i18n/az'
 import { deskCount, initials, isHostRole, seatMap } from '../../src/live/model'
 import { supportsScreenShare } from '../../src/live/platform'
@@ -213,7 +214,7 @@ export default function LiveRoom() {
         </ScrollView>
         {panel !== 'none' && (
           <View style={[st.side, wide ? { width: 360, borderLeftWidth: 1 } : { height: 320, borderTopWidth: 1 }]}>
-            {panel === 'chat' ? (
+            {panel === 'chat' && config.liveChat ? (
               <ChatPanel session={id} enabled={chatOn} peers={peers} me={me} />
             ) : (
               <HostPanel
@@ -235,7 +236,7 @@ export default function LiveRoom() {
         {amHost && <Ctl testID="ctl-cam" icon="camera" label={t.live.cam} on={!!lk.state.me?.camera} onPress={lk.toggleCamera} />}
         {amHost && supportsScreenShare && <Ctl testID="ctl-screen" icon="screen" label={t.live.screen} on={!!lk.state.me?.screen} onPress={lk.toggleScreen} />}
         {!amHost && <Ctl testID="ctl-hand" icon="hand" label={hand ? t.live.lower : t.live.raise} on={hand} onPress={toggleHand} />}
-        <Ctl testID="ctl-chat" icon="chat" label={t.live.chat} on={panel === 'chat'} onPress={() => setPanel(panel === 'chat' ? 'none' : 'chat')} />
+        {config.liveChat && <Ctl testID="ctl-chat" icon="chat" label={t.live.chat} on={panel === 'chat'} onPress={() => setPanel(panel === 'chat' ? 'none' : 'chat')} />}
         {amHost && <Ctl testID="ctl-host" icon="sliders" label={t.live.host} on={panel === 'host'} onPress={() => setPanel(panel === 'host' ? 'none' : 'host')} badge={(hands.data ?? []).length} />}
         <Ctl testID="ctl-leave" icon="exit" label={t.live.leave} danger onPress={leave} />
       </View>
@@ -291,7 +292,7 @@ function HostPanel({ session, state, isMainHost, onlyHost, chatOn, hands, peers,
       {state === 'live' && <Button testID="host-end" variant="danger" label={t.live.end} onPress={() => setAsk({ kind: 'end' })} />}
       <View style={{ flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' }}>
         <Button testID="host-onlyhost" small variant={onlyHost ? 'primary' : 'quiet'} label={`${t.live.onlyHost}: ${onlyHost ? t.common.yes : t.common.no}`} onPress={() => onSettings({ onlyHostAudio: !onlyHost })} />
-        <Button small variant={chatOn ? 'primary' : 'quiet'} label={`${t.live.chatOn}: ${chatOn ? t.common.yes : t.common.no}`} onPress={() => onSettings({ chatEnabled: !chatOn })} />
+        {config.liveChat && <Button small variant={chatOn ? 'primary' : 'quiet'} label={`${t.live.chatOn}: ${chatOn ? t.common.yes : t.common.no}`} onPress={() => onSettings({ chatEnabled: !chatOn })} />}
       </View>
       {onlyHost && <P dim small>{t.live.onlyHostNote}</P>}
 
