@@ -681,6 +681,32 @@ async function failureFlow(ctx) {
   const { page, tid, fake } = ctx
   const uid = () => fake.userByKey(PHONE_KEY).id
 
+  await ctx.step('yeni istifadəçi internetsiz: tanıtım ekranı və üstündə bildiriş; bağlayanda ekran qalır; internet qayıdanda mini test açılır', async () => {
+    const broken = ctx.breakRoute('public/diagnostic', '/functions/v1/api/public/diagnostic', { abort: true })
+    await page.goto(`${ctx.origin}/`)
+    await waitPath(ctx, /\/welcome\/test$/)
+    await tid('offline-notice').waitFor({ timeout: 20_000 })
+    expect((await tid('offline-notice').innerText()).includes(t.guest.offlineText), 'bildirişdə "interneti yoxla" mətni yoxdur')
+    await tid('offline-notice-close').click()
+    await tid('offline-notice').waitFor({ state: 'detached' })
+    await tid('offline-preview').waitFor()
+    await tid('welcome-have-account').waitFor()
+    // Hələ internet yoxdur: təkrar cəhd ekranı boşaltmır, bildiriş yenidən çıxır.
+    await tid('diag-retry').click()
+    await tid('offline-notice').waitFor({ timeout: 20_000 })
+    expect(await tid('offline-preview').count() === 1, 'təkrar cəhddə tanıtım ekranı itdi')
+    // İnternet qayıdır: heç bir düyməyə basılmadan mini test özü açılır.
+    const release = ctx.expectFail(FAKE_SUPABASE_URL)
+    await ctx.context.setOffline(true)
+    await tid('offline-banner').waitFor({ timeout: 10_000 })
+    broken.heal()
+    await ctx.context.setOffline(false)
+    await tid('diag-stem').waitFor({ timeout: 20_000 })
+    release()
+    expect(await tid('offline-notice').count() === 0, 'test açılandan sonra bildiriş qaldı')
+    expect(await tid('offline-preview').count() === 0, 'test açılandan sonra tanıtım ekranı qaldı')
+  })
+
   await ctx.step('hazırlıq: girişli hesab (qarşılamadan "hesabım var")', async () => {
     await page.goto(`${ctx.origin}/`)
     await waitPath(ctx, /\/welcome\/test$/)

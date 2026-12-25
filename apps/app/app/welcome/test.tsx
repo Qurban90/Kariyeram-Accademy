@@ -1,17 +1,19 @@
 /**
  * Tətbiqin ilk açılışı (ADR 0019): qeydiyyatsız mini test. "Hesabım var" birbaşa girişə aparır.
  * Girişsiz mini səviyyə testi: hər fəndən bir sual göstərilir, cavabdan sonra izah açılır.
+ * İnternet yoxdursa boş xəta ekranı deyil, tətbiqin nə etdiyini göstərən ekran və üstündə bildiriş pəncərəsi açılır.
  * Cavablar lokal yaddaşa və seansdaxili nəticəyə yazılır; bitdikdə və ya keçildikdə /welcome/result açılır.
  */
 import { router } from 'expo-router'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { AnswerFeedback, AnswerOptions, makeQuestionStyles } from '../../src/components/QuestionParts'
-import { Badge, Bar, Button, Dock, ErrorBox, Loading, P, RoomTheme, Screen, Text, useSheet } from '../../src/components/ui'
+import { Badge, Bar, Button, Dock, ErrorBox, Group, H, ListRow, Loading, P, RoomTheme, Screen, Section, Sheet, Text, useSheet } from '../../src/components/ui'
 import { t } from '../../src/i18n/az'
 import { ApiFailure, publicDiagnostic, publicDiagnosticAnswer, type DiagnosticAnswer, type DiagnosticItem } from '../../src/lib/api'
 import { markWelcomeSeen, resetDiag, saveDiagAnswer } from '../../src/lib/guest'
 import { tapResult, tapSelect } from '../../src/lib/haptics'
+import { connectivity, onReconnect } from '../../src/lib/online'
 import { guestFailure, type GuestFailureKind } from '../../src/onboarding/guestErrors'
 import { guestRun, resetGuestRun } from '../../src/onboarding/guestResult'
 import { space, type Palette } from '../../src/theme'
@@ -35,6 +37,9 @@ function GuestTestInner() {
   const [chosen, setChosen] = useState<number | null>(null)
   const [ans, setAns] = useState<DiagnosticAnswer | null>(null)
   const [err, setErr] = useState<ApiFailure | null>(null)
+  /** İnternetsiz açılış: tanıtım ekranı təkrar cəhd zamanı da yerində qalır (yalnız düymə fırlanır). */
+  const [preview, setPreview] = useState(false)
+  const [notice, setNotice] = useState(false)
   const shownAt = useRef(Date.now())
   const alive = useRef(true)
   const loadGen = useRef(0)
@@ -62,10 +67,16 @@ function GuestTestInner() {
       setChosen(null)
       setAns(null)
       shownAt.current = Date.now()
+      setPreview(false)
+      setNotice(false)
       setPhase('asking')
     } catch (e) {
       if (!alive.current || loadGen.current !== gen) return
-      setErr(e instanceof ApiFailure ? e : new ApiFailure('internal', 0))
+      const f = e instanceof ApiFailure ? e : new ApiFailure('internal', 0)
+      const offline = guestFailure(f.code).kind === 'offline'
+      setErr(f)
+      setPreview(offline)
+      setNotice(offline)
       setPhase('failed')
     }
   }, [])
@@ -78,6 +89,9 @@ function GuestTestInner() {
       loadGen.current += 1
     }
   }, [load])
+
+  // İnternet qayıdanda test özü açılır, düyməyə basmaq lazım deyil.
+  useEffect(() => (preview ? onReconnect(connectivity, () => { void load() }) : undefined), [preview, load])
 
   const next = () => {
     if (i + 1 < items.length) {
@@ -130,6 +144,46 @@ function GuestTestInner() {
     <Button small variant="quiet" testID="welcome-have-account" label={t.welcome.haveAccount}
       onPress={() => { void markWelcomeSeen().then(() => router.replace({ pathname: '/sign-in', params: { intent: 'login' } })) }} />
   )
+
+  if (preview && (phase === 'loading' || phase === 'failed')) {
+    const retry = () => { setNotice(false); void load() }
+    const p = t.guest.preview
+    return (
+      <View style={st.root}>
+        <Screen
+          back={back}
+          title={t.test.title}
+          right={haveAccount}
+          dock={(
+            <Dock>
+              <Button testID="diag-retry" label={t.common.retry} loading={phase === 'loading'} style={st.act} onPress={retry} />
+              <Button
+                testID="diag-without-test"
+                variant="quiet"
+                label={t.guest.withoutTest}
+                onPress={() => router.replace({ pathname: '/welcome/result', params: { reason: 'failed' } })}
+              />
+            </Dock>
+          )}
+        >
+          <H level={2} look={1}>{t.auth.tagline}</H>
+          <Section title={t.guest.previewTitle} testID="offline-preview">
+            <Group>
+              <ListRow icon="target" title={p.tests} sub={p.testsSub} />
+              <ListRow icon="timer" title={p.exam} sub={p.examSub} />
+              <ListRow icon="volume" title={p.lessons} sub={p.lessonsSub} />
+              <ListRow icon="repeat" title={p.review} sub={p.reviewSub} />
+            </Group>
+          </Section>
+        </Screen>
+        <Sheet testID="offline-notice" visible={notice} title={t.guest.offlineTitle} onClose={() => setNotice(false)}>
+          <P>{t.guest.offlineText}</P>
+          <Button testID="offline-notice-retry" label={t.common.retry} onPress={retry} />
+          <Button testID="offline-notice-close" variant="quiet" label={t.common.close} onPress={() => setNotice(false)} />
+        </Sheet>
+      </View>
+    )
+  }
 
   if (phase === 'loading') {
     return (
