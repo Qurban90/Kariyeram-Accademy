@@ -70,7 +70,7 @@ function TestRunnerInner() {
   const qc = useQueryClient()
   const timeUpFired = useRef(false)
   const finishing = useRef(false)
-  /** Son sualdakı seçim (D-202): göndərilməyibsə "Yenidən cəhd et" onu yenidən göndərir, sonra bitirir. */
+  /** Bitirmə anında ekrandakı seçim (D-202): göndərilməyibsə "Yenidən cəhd et" onu yenidən göndərir, sonra bitirir. */
   const finalChoice = useRef<{ chosen: number | null; ms: number } | null>(null)
 
   const subjectName = subjects.data?.find((s) => s.id === subject)?.name ?? ''
@@ -331,7 +331,8 @@ function TestRunnerInner() {
         {counts.marked.length ? <P dim small>{t.run.markedList(counts.marked.join(', '))}</P> : null}
         <Button testID="finish-back" label={t.run.backToQuestions} onPress={() => setSheet('none')} />
         <HoldButton testID="finish-now" variant="danger" label={t.run.finishNow} hint={t.hold.hint} loading={phase === 'sending'} onConfirm={() => {
-          if (q.position >= q.total && phase === 'asking') { finalChoice.current = { chosen, ms: Date.now() - shownAt.current }; void finishWithLast() }
+          // Yarıda bitirəndə də ekrandakı seçim göndərilir: pəncərə onu "cavablı" sayır. Seçimsiz sual boş qalır.
+          if (phase === 'asking' && (chosen !== null || q.position >= q.total)) { finalChoice.current = { chosen, ms: Date.now() - shownAt.current }; void finishWithLast() }
           else void finish()
         }} />
       </Sheet>

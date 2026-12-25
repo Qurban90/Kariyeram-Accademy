@@ -1366,6 +1366,30 @@ async function mixFlow(ctx) {
     await page.goto(`${ctx.origin}/room/${SUBJECTS[0].id}`)
     await tid('lesson-hw').waitFor({ timeout: 20_000 })
   })
+
+  await ctx.step('sınaq yarıda bitirilir: ekranda seçilmiş cavab da serverə gedir, qalan suallar boş qalır', async () => {
+    await page.goto(`${ctx.origin}/`)
+    await waitPath(ctx, /^\/$/)
+    await tid('tab-exam').click()
+    await tid('exam-start').click()
+    await waitPath(ctx, /^\/test\//)
+    const s = fake.sessionList().at(-1)
+    await stemIs(ctx, s.items[0].q.stem)
+    await tid('opt-0').click()
+    await tid('confirm').click()
+    await expectCursor(s, 1)
+    // 2-ci sualda seçim edilir, amma "növbəti" basılmır: sınaq paletdən bitirilir.
+    await stemIs(ctx, s.items[1].q.stem)
+    await tid('opt-1').click()
+    await tid('exam-palette').click()
+    await tid('exam-finish-open').click()
+    await tid('finish-sheet').waitFor()
+    await hold(ctx, tid('finish-now'), () => waitPath(ctx, /^\/result\//))
+    await tid('score').waitFor()
+    expect(s.state === 'finished', 'sınaq bitmədi')
+    expect(s.items[1].answered && s.items[1].chosen === 1, 'yarıda bitirəndə ekrandakı seçilmiş cavab itdi')
+    expect(s.items.slice(2).every((i) => !i.answered), 'baxılmamış sual cavablı sayıldı')
+  })
 }
 
 /** Motivasiya pəncərəsi (ADR 0019) və zəif internet: gec gələn cavab, birdəfəlik qırılma, təkrar basış. */
