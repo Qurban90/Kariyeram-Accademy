@@ -6,6 +6,7 @@
  * - Səhifənin öz geri düyməsi yalnız dərs açılandan sonra var: ona qədər və xətada üstdəki örtük öz geri düyməsini göstərir.
  * - Ekrandan çıxanda WebView sökülür (səs dayanır), qayıdanda yeni bilet alınır; dərs qaldığı yeri özü yadda saxlayır.
  */
+import { requireOptionalNativeModule } from 'expo'
 import { router, useFocusEffect } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import { useCallback, useEffect, useMemo, useReducer, useRef, type ComponentType, type RefAttributes } from 'react'
@@ -47,6 +48,18 @@ function keepAwake(on: boolean): void {
   try {
     const m = require('expo-keep-awake') as typeof import('expo-keep-awake')
     void (on ? m.activateKeepAwakeAsync(AWAKE) : m.deactivateKeepAwake(AWAKE)).catch(() => {})
+  } catch { /* modul yoxdur */ }
+}
+
+/**
+ * Tam ekranda telefon özü yana çevrilir (avtomatik fırlanma söndürülmüş olsa da), çıxanda əvvəlki rejimə qayıdır.
+ * Səhifənin öz `screen.orientation.lock` istəyi WebView-da etibarlı deyil. Native hissə yoxdursa (köhnə APK) dərs yenə işləyir.
+ */
+function landscape(on: boolean): void {
+  try {
+    if (!requireOptionalNativeModule('ExpoScreenOrientation')) return
+    const m = require('expo-screen-orientation') as typeof import('expo-screen-orientation')
+    void (on ? m.lockAsync(m.OrientationLock.LANDSCAPE) : m.unlockAsync()).catch(() => {})
   } catch { /* modul yoxdur */ }
 }
 
@@ -99,7 +112,8 @@ export function LessonView({ id, title }: { id: string; title: string }) {
   useEffect(() => {
     if (!ready) return
     keepAwake(true)
-    return () => keepAwake(false)
+    // Tam ekranda ikən dərs bağlansa və ya səhifə düşsə telefon yan vəziyyətdə ilişib qalmasın.
+    return () => { keepAwake(false); landscape(false) }
   }, [ready])
   useFocusEffect(useCallback(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -144,7 +158,7 @@ export function LessonView({ id, title }: { id: string; title: string }) {
                 const m = parseLessonMessage(nativeEvent.data, nativeEvent.url)
                 if (!m) return
                 if (m.type === 'back') { leave(); return }
-                if (m.type === 'fullscreen') { nav.current = { ...nav.current, fullscreen: m.on }; return }
+                if (m.type === 'fullscreen') { nav.current = { ...nav.current, fullscreen: m.on }; landscape(m.on); return }
                 if (m.type === 'ready') nav.current = { ...nav.current, dirtyHistory: nativeEvent.canGoBack }
                 const e = messageEvent(m, run, Date.now())
                 if (e) dispatch(e)
